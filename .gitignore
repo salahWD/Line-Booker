@@ -6,3 +6,4 @@ src/public/css/app.css
 *.log
 .env.production
 .local/
+.pgdata/
