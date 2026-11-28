@@ -8,14 +8,18 @@
     "node": ">=20"
   },
   "scripts": {
+    "db:start": "node scripts/db-local.js start",
+    "db:stop": "node scripts/db-local.js stop",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node database/seeds/seed.js",
+    "predb:reset": "node scripts/db-local.js start",
     "db:reset": "node scripts/reset.js && node scripts/migrate.js && node database/seeds/seed.js",
     "create-admin": "node scripts/create-admin.js",
     "css:build": "tailwindcss -i src/public/css/input.css -o src/public/css/app.css --minify",
     "css:watch": "tailwindcss -i src/public/css/input.css -o src/public/css/app.css --watch",
     "build": "npm run css:build",
+    "predev": "node scripts/db-local.js start",
     "dev": "concurrently -k -n css,web -c blue,green \"npm:css:watch\" \"node --watch src/server.js\"",
     "start": "node src/server.js",
     "worker": "node src/worker.js",

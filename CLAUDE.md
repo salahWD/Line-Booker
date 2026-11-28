@@ -43,7 +43,9 @@ npm run create-admin -- --email … --password …   # real admin on a live site
   - Hostinger throttles rapid SSH connections (banner timeouts), so batch commands into one session.
   - A Hostinger "website" connected to GitHub just copies the repo into `public_html` (a static site that publicly serves the source). The app needs a **Node.js web app** instead, which builds into `hbuilds/` and runs through Passenger.
   - The live settings are in `~/dawri/.env` (the app reads them via `ENV_FILE`; the secrets were generated on the server, so don't copy them out). Node binaries: `/opt/alt/alt-nodejs22/root/usr/bin/node`.
-- **Local test DB:** a portable MariaDB 11.8 in the session scratchpad, started with `mariadbd.exe --defaults-file=<datadir>/my.ini` on port 3307 (root/root). It matches `.env`.
+- **Local DB:** a portable MariaDB 11.8 in `.local/mariadb` (gitignored), with data in `.local/mariadb-data` and port 3307 (root/root, matching `.env`).
+  - [scripts/db-local.js](scripts/db-local.js) starts it detached (`npm run db:start`, also run before `dev` and `db:reset`) and stops it (`npm run db:stop`). The log is `.local/mariadb.log`.
+  - It keeps running after the dev server stops. After a reboot, `npm run dev` starts it again.
 - `.env` is not in git. Copy `.env.example` and set random `SESSION_SECRET` and `OTP_SECRET`.
 - The seed is tied to today's date (live queues, slots, appointments). Run `npm run db:reset` again before a demo.
 - With the mock SMS/push providers, OTP codes and messages appear at `/dev/notifications` and in the console.

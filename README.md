@@ -11,16 +11,17 @@ Everything else (operator console, waiting-room display, notes, reviews, reports
 
 ## Quick start (development)
 
-Requirements: **Node.js 20+** and **MariaDB 10.6+ or MySQL 8** (for example from XAMPP, Laragon, the MariaDB installer or `docker run -e MARIADB_ROOT_PASSWORD=root -p 3306:3306 mariadb:11.8`).
+Requirements: **Node.js 20+** and **MariaDB 10.6+ or MySQL 8**.
+
+**Database on Windows without installing anything:** extract the MariaDB Windows ZIP from [mariadb.org/download](https://mariadb.org/download/) into `.local/mariadb` (gitignored), so that `.local/mariadb/bin/mariadbd.exe` exists, and use a local `DATABASE_URL` such as `mysql://root:root@127.0.0.1:3307/booking`.
+- `npm run db:start` starts it in the background. On the first run it creates `.local/mariadb-data` with that user, password and port, and creates the database.
+- `npm run dev` and `npm run db:reset` run `db:start` first, so after a reboot `npm run dev` is enough. `npm run db:stop` stops it.
+- If something already listens on that port (XAMPP, Laragon, Docker, an installed MariaDB), the script only creates the database.
 
 ```bash
 npm install
 cp .env.example .env        # set DATABASE_URL, SESSION_SECRET and OTP_SECRET
-
-# Create an empty UTF-8 database once (name must match DATABASE_URL):
-#   CREATE DATABASE booking CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-npm run db:reset            # empties the DB, applies migrations, loads Arabic demo data
+npm run db:reset            # starts the local DB, empties it, applies migrations, loads Arabic demo data
 npm run css:build           # builds src/public/css/app.css (Tailwind)
 npm run dev                 # web server + jobs + CSS watcher → http://localhost:3000
 ```
@@ -210,6 +211,7 @@ confirmed ─check-in on the day─▶ checked_in (ticket in the line) ─▶ co
 
 | Command | What it does |
 |---|---|
+| `npm run db:start` / `db:stop` | Start (in the background) / stop the portable local MariaDB in `.local/` |
 | `npm run db:generate` | Generate a new SQL migration after editing `src/models/schema/*` |
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:seed` | Load demo data (empty DB only) |
