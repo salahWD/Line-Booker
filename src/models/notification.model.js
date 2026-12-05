@@ -72,18 +72,28 @@ export async function listForTicket(ticketId, tx) {
 
 // ── Push tokens ────────────────────────────────────────────────
 
-export async function upsertPushToken(userId, token, userAgent, tx) {
+/** Saves a browser's FCM token for a customer and/or a guest device (the browser's latest owner wins). */
+export async function upsertPushToken({ userId, deviceHash, token, userAgent }, tx) {
+  const owner = { userId: userId ?? null, deviceHash: deviceHash ?? null };
   await exec(tx)
     .insert(pushTokens)
-    .values({ userId, token, userAgent })
-    .onDuplicateKeyUpdate({ set: { userId, userAgent, lastSeenAt: new Date(), revokedAt: null } });
+    .values({ ...owner, token, userAgent })
+    .onDuplicateKeyUpdate({ set: { ...owner, userAgent, lastSeenAt: new Date(), revokedAt: null } });
 }
 
-export async function activePushTokens(userId, tx) {
+/** Active tokens of a customer's devices, or of one guest device. */
+export async function activePushTokens({ userId, deviceHash }, tx) {
+  const owner = userId ? eq(pushTokens.userId, userId) : deviceHash ? eq(pushTokens.deviceHash, deviceHash) : null;
+  if (!owner) return [];
   return exec(tx)
     .select()
     .from(pushTokens)
-    .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.revokedAt)));
+    .where(and(owner, isNull(pushTokens.revokedAt)));
+}
+
+/** A guest logged in: the push tokens of their device now belong to the account too. */
+export async function claimDevicePushTokens(deviceHash, userId, tx) {
+  await exec(tx).update(pushTokens).set({ userId }).where(eq(pushTokens.deviceHash, deviceHash));
 }
 
 export async function revokePushToken(token, tx) {

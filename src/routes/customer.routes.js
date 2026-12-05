@@ -5,7 +5,8 @@ import * as book from '../controllers/booking.controller.js';
 import * as push from '../controllers/push.controller.js';
 import { requireCustomer } from '../middleware/auth.js';
 import { paymentProofUpload } from '../middleware/upload.js';
-import { bookingLimiter, uploadLimiter } from '../middleware/rateLimits.js';
+import { bookingLimiter, uploadLimiter, apiLimiter } from '../middleware/rateLimits.js';
+import { ensureDevice } from '../middleware/device.js';
 
 export const customerRoutes = numericIdParams(Router());
 
@@ -27,5 +28,6 @@ customerRoutes.post('/me/appointments/:ref/review', requireCustomer, me.addRevie
 customerRoutes.get('/me/payments/:id/proof', requireCustomer, me.proof);
 
 // Push notification devices
-customerRoutes.post('/push/tokens', requireCustomer, push.register);
-customerRoutes.post('/push/tokens/mock', requireCustomer, push.registerMock);
+// Guests can turn on push too: the token is saved against their device key.
+customerRoutes.post('/push/tokens', apiLimiter, ensureDevice, push.register);
+customerRoutes.post('/push/tokens/mock', apiLimiter, ensureDevice, push.registerMock);

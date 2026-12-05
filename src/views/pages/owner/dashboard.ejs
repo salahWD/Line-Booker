@@ -1,36 +1,46 @@
-<%
-  const sum = (key) => today.reduce((s, r) => s + (r[key] || 0), 0);
-%>
+<%# Owner overview: today's numbers first, then each branch, then the company link and plan. %>
+<% const sum = (key) => today.reduce((s, r) => s + (r[key] || 0), 0); %>
 <h1 class="page-title mb-6"><%= t('owner.overview') %></h1>
 
-<div class="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-  <div class="stat"><span class="stat-label"><%= t('owner.waitingNow') %></span><span class="stat-value num"><%= sum('waiting_now') %></span></div>
-  <div class="stat"><span class="stat-label"><%= t('owner.todayTickets') %></span><span class="stat-value num"><%= sum('tickets_today') %></span></div>
-  <div class="stat"><span class="stat-label"><%= t('owner.todayAppointments') %></span><span class="stat-value num"><%= sum('appointments_today') %></span></div>
-  <div class="stat"><span class="stat-label"><%= t('owner.awaitingPayments') %></span><span class="stat-value num"><%= sum('awaiting_payments') %></span></div>
-</div>
+<dl class="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+  <div class="stat"><dt class="stat-label"><%= t('owner.waitingNow') %></dt><dd class="stat-value num text-teal"><%= sum('waiting_now') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.todayTickets') %></dt><dd class="stat-value num"><%= sum('tickets_today') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.todayAppointments') %></dt><dd class="stat-value num"><%= sum('appointments_today') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.awaitingPayments') %></dt><dd class="stat-value num <%= sum('awaiting_payments') ? 'text-warn' : '' %>"><%= sum('awaiting_payments') %></dd></div>
+</dl>
 
 <% if (!today.length) { %>
-  <%- include('../../partials/empty', { message: t('home.empty'), icon: '🏢', action: { href: '/owner/branches/new', label: t('owner.newBranch') } }) %>
+  <%- include('../../partials/empty', { message: t('home.empty'), iconName: 'building', action: { href: '/owner/branches/new', label: t('owner.newBranch') } }) %>
 <% } else { %>
-  <section class="card table-wrap">
-    <table class="table">
-      <thead>
-        <tr><th><%= t('common.branch') %></th><th><%= t('owner.waitingNow') %></th><th><%= t('owner.todayTickets') %></th><th><%= t('owner.todayAppointments') %></th><th><%= t('owner.awaitingPayments') %></th><th><%= t('owner.avgRating') %></th></tr>
-      </thead>
-      <tbody>
-        <% today.forEach((r) => { %>
-          <tr>
-            <td><a class="font-semibold text-brand-700 hover:underline" href="/owner/branches/<%= r.branch_id %>"><%= r.branch_name %></a></td>
-            <td class="num"><%= r.waiting_now %></td>
-            <td class="num"><%= r.tickets_today %></td>
-            <td class="num"><%= r.appointments_today %></td>
-            <td class="num"><%= r.awaiting_payments %></td>
-            <td class="num"><%= ratings[r.branch_id] ? `⭐ ${ratings[r.branch_id].avg} (${ratings[r.branch_id].count})` : '—' %></td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </section>
-  <p class="hint mt-3">🔒 <%= t('owner.paymentReadonly') %></p>
+  <ul class="rows mb-8" aria-label="<%= t('owner.branches') %>">
+    <% today.forEach((r) => { %>
+      <li>
+        <a href="/owner/branches/<%= r.branch_id %>" class="row-link">
+          <span class="display min-w-0 flex-1 truncate text-lg"><%= r.branch_name %></span>
+          <span class="text-sm text-muted"><span class="num text-base font-semibold text-teal"><%= r.waiting_now %></span> <%= t('branch.waiting') %></span>
+          <span class="hidden text-sm text-muted sm:inline"><%= t('owner.todayAppointments') %> <span class="num text-base font-semibold text-ink"><%= r.appointments_today %></span></span>
+          <%- icon('chevron-fwd') %>
+        </a>
+      </li>
+    <% }) %>
+  </ul>
 <% } %>
+
+<ul class="rows">
+  <li class="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5" x-data="copyText" data-text="<%= companyLink %>">
+    <%- icon('link', 'text-gold') %>
+    <a href="<%= companyLink %>" target="_blank" rel="noopener" class="num min-w-0 flex-1 truncate font-semibold hover:text-gold-hi" dir="ltr"><%= companyLink.replace(/^https?:\/\//, '') %></a>
+    <button type="button" class="btn btn-ghost btn-sm" @click="copy"><%- icon('copy') %><span x-text="label"><%= t('common.copy') %></span></button>
+  </li>
+  <li>
+    <a href="/owner/plan" class="row-link">
+      <%- icon('layers', 'text-gold') %>
+      <span class="min-w-0 flex-1">
+        <span class="font-semibold"><%= plan ? plan.name : '—' %></span>
+        <span class="muted"> · <%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, timezone) }) : t('plans.activeForever') %></span>
+      </span>
+      <span class="hidden text-sm text-muted sm:inline"><%= t('plans.branchesUsed', { active: allowance.active, max: allowance.max }) %></span>
+      <%- icon('chevron-fwd') %>
+    </a>
+  </li>
+</ul>

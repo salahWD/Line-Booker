@@ -1,72 +1,73 @@
-<h1 class="page-title mb-6"><%= t('me.hello', { name: currentUser.name }) %></h1>
+<%# The customer's things, soonest first: live numbers, then upcoming appointments; the past folded away. %>
+<%
+  const nothing = !activeTickets.length && !upcoming.length;
+  const pastCount = past.length + pastTickets.length;
+%>
+<h1 class="page-title mb-6"><%= t('nav.myArea') %></h1>
 
-<section class="mb-8" aria-labelledby="tickets-title">
-  <h2 id="tickets-title" class="section-title mb-3"><%= t('me.activeTickets') %></h2>
-  <% if (!activeTickets.length) { %>
-    <%- include('../../partials/empty', { message: t('me.noTickets'), icon: '🎟️', action: { href: '/', label: t('me.browse') } }) %>
-  <% } else { %>
+<% if (nothing) { %>
+  <%- include('../../partials/empty', { message: t('me.empty'), iconName: 'ticket', action: { href: '/', label: t('me.browse') } }) %>
+<% } %>
+
+<% if (activeTickets.length) { %>
+  <section class="mb-8" aria-label="<%= t('me.activeTickets') %>">
     <ul class="grid gap-3 sm:grid-cols-2">
       <% activeTickets.forEach((tk) => { %>
         <li>
-          <a href="/t/<%= tk.trackingToken %>" class="card flex items-center justify-between gap-3 border-brand-200 hover:border-brand-400">
-            <div>
-              <p class="num text-3xl font-bold text-brand-700"><%= tk.displayCode %></p>
-              <p class="muted"><%= tk.lineName %> · <%= tk.branchName %></p>
-            </div>
+          <a href="/t/<%= tk.trackingToken %>" class="ticket flex items-center justify-between gap-3 transition-transform duration-150 hover:-translate-y-0.5">
+            <span>
+              <span class="num font-display block text-4xl font-semibold leading-tight text-gold"><%= tk.displayCode %></span>
+              <span class="muted"><%= tk.lineName %> · <%= tk.branchName %></span>
+            </span>
             <%- include('../../partials/badge', { kind: 'ticket', value: tk.status }) %>
           </a>
         </li>
       <% }) %>
     </ul>
-  <% } %>
-</section>
+  </section>
+<% } %>
 
-<section class="mb-8" aria-labelledby="upcoming-title">
-  <h2 id="upcoming-title" class="section-title mb-3"><%= t('appointment.upcoming') %></h2>
-  <% if (!upcoming.length) { %>
-    <%- include('../../partials/empty', { message: t('appointment.none'), icon: '📅' }) %>
-  <% } else { %>
-    <ul class="grid gap-3 sm:grid-cols-2">
-      <% upcoming.forEach((row) => { const a = row.appointment; %>
+<% if (upcoming.length) { %>
+  <section class="mb-8" aria-labelledby="upcoming-title">
+    <h2 id="upcoming-title" class="section-title mb-3"><%= t('appointment.upcoming') %></h2>
+    <ul class="rows">
+      <% upcoming.forEach((row) => { const a = row.appointment; const pay = ['unpaid', 'awaiting_verification', 'rejected'].includes(a.paymentStatus); %>
         <li>
-          <a href="/me/appointments/<%= a.reference %>" class="card flex flex-col gap-2 hover:border-brand-300">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <p class="font-bold"><%= row.branchName %></p>
-                <p class="muted"><%= row.lineName %></p>
-              </div>
-              <span class="num text-xs text-slate-500"><%= a.reference %></span>
-            </div>
-            <p class="font-semibold">📅 <%= fmt.date(a.localDate, row.timezone) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></p>
-            <div class="flex flex-wrap gap-2">
-              <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
-              <% if (a.paymentStatus !== 'not_required') { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
-            </div>
+          <a href="/me/appointments/<%= a.reference %>" class="row-link">
+            <span class="num w-16 shrink-0 font-display text-2xl font-semibold text-gold"><%= fmt.hhmm(a.localTime) %></span>
+            <span class="min-w-0 flex-1">
+              <span class="block font-semibold"><%= fmt.date(a.localDate, row.timezone) %></span>
+              <span class="muted block truncate"><%= row.lineName %> · <%= row.branchName %></span>
+            </span>
+            <% if (pay) { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } else if (a.status !== 'confirmed') { %><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %><% } %>
+            <%- icon('chevron-fwd') %>
           </a>
         </li>
       <% }) %>
     </ul>
-  <% } %>
-</section>
+  </section>
+<% } %>
 
-<% if (past.length || pastTickets.length) { %>
-  <section aria-labelledby="past-title" class="card">
-    <h2 id="past-title" class="section-title mb-3"><%= t('appointment.past') %></h2>
-    <ul class="divide-y divide-slate-100">
+<% if (pastCount) { %>
+  <details class="disclosure border-y border-line">
+    <summary><span><%= t('appointment.past') %> <span class="num font-normal text-muted">(<%= pastCount %>)</span></span><%- icon('chevron-fwd', 'chev') %></summary>
+    <ul class="disclosure__body divide-y divide-line text-sm">
       <% past.forEach((row) => { const a = row.appointment; %>
-        <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-          <a href="/me/appointments/<%= a.reference %>" class="font-semibold text-brand-700 hover:underline"><%= row.branchName %> — <%= row.lineName %></a>
-          <span class="muted num"><%= a.localDate %> <%= fmt.hhmm(a.localTime) %></span>
-          <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
+        <li>
+          <a href="/me/appointments/<%= a.reference %>" class="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:text-gold-hi">
+            <span><%= row.lineName %> · <%= row.branchName %></span>
+            <span class="flex items-center gap-3"><span class="num text-muted"><%= a.localDate %></span><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></span>
+          </a>
         </li>
       <% }) %>
       <% pastTickets.forEach((tk) => { %>
-        <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-          <a href="/t/<%= tk.trackingToken %>" class="font-semibold hover:underline">🎟️ <span class="num"><%= tk.displayCode %></span> — <%= tk.lineName %></a>
-          <span class="muted num"><%= tk.serviceDate %></span>
-          <%- include('../../partials/badge', { kind: 'ticket', value: tk.status }) %>
+        <li>
+          <a href="/t/<%= tk.trackingToken %>" class="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:text-gold-hi">
+            <span><span class="num font-semibold"><%= tk.displayCode %></span> · <%= tk.lineName %></span>
+            <span class="flex items-center gap-3"><span class="num text-muted"><%= tk.serviceDate %></span><%- include('../../partials/badge', { kind: 'ticket', value: tk.status }) %></span>
+          </a>
         </li>
       <% }) %>
     </ul>
-  </section>
+  </details>
 <% } %>

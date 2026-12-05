@@ -1,29 +1,70 @@
-/* Tailwind v4 entry. Build: npm run css:build (or css:watch during development). */
+/* Tailwind v4 entry. Build: npm run css:build (or css:watch during development).
+   One visual world for the whole app (see DESIGN.md): a deep green-black ground, brass for action
+   and selection, teal for live, amber for attention, a Kufi display face for titles. */
 @import "tailwindcss";
+@import "./landing.css";
 
 @source "../../views";
 @source "../js";
 
-/* ── Design tokens ──────────────────────────────────────────── */
-@theme {
+/* Page-to-page transitions (same-origin navigations cross-fade in browsers that support it). */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
+/* ── Design tokens (the only place the values live) ────────── */
+@theme static {
   --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Reem Kufi Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
 
-  --color-brand-50: #effaf8;
-  --color-brand-100: #d6f2ec;
-  --color-brand-200: #ade3d8;
-  --color-brand-300: #7bcdbf;
-  --color-brand-400: #49b0a2;
-  --color-brand-500: #2b9487;
-  --color-brand-600: #1f776d;
-  --color-brand-700: #1c5f58;
-  --color-brand-800: #1a4c47;
-  --color-brand-900: #183f3b;
+  /* Grounds and surfaces, darkest to lightest. */
+  --color-ground: #0b1311;
+  --color-ground-2: #0e1815;
+  --color-surface: #13201c;
+  --color-surface-2: #1a2a25;
+  --color-surface-3: #22352f;
+  --color-line: rgb(236 231 214 / 0.1);
+  --color-line-strong: rgb(236 231 214 / 0.2);
 
-  --color-ink: #17222b;
-  --color-canvas: #f5f7f6;
+  /* Text: ink 15:1, ink-2 12:1, muted 7:1, faint 4.6:1 on the surface. */
+  --color-ink: #f1efe6;
+  --color-ink-2: #d6d8cf;
+  --color-muted: #a5b0aa;
+  --color-faint: #808c86;
 
-  --radius-card: 1rem;
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+  /* Brass: primary action, current selection, the brand's highlights. */
+  --color-gold: #d2b16f;
+  --color-gold-hi: #e2c78d;
+  --color-gold-ink: #17120a;
+
+  /* States. Teal also means "live" (a line, a confirmed payment). */
+  --color-teal: #62c6b6;
+  --color-ok: #62c6b6;
+  --color-warn: #e7b24a;
+  --color-danger: #ec8b7c;
+  --color-info: #93b7dc;
+
+  /* Bone: the light band of the landing page, and the backing of QR codes. */
+  --color-bone: #f1eee5;
+  --color-bone-2: #e7e2d5;
+  --color-bone-ink: #13201c;
+  --color-bone-muted: #53605a;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 40px -26px rgb(0 0 0 / 0.75);
+  --shadow-pop: 0 24px 60px -28px rgb(0 0 0 / 0.85);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ── Self-hosted font (IBM Plex Sans Arabic; Arabic + Latin subsets) ─ */
@@ -80,9 +121,28 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
+    background: var(--color-ground);
+  }
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-line);
   }
   body {
-    @apply bg-canvas text-ink font-sans antialiased leading-relaxed;
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-gold);
+    scrollbar-color: var(--color-surface-3) var(--color-ground);
+  }
+  ::selection {
+    background: var(--color-gold);
+    color: var(--color-gold-ink);
   }
   /* Numbers (ticket codes, times, amounts) never flip direction inside Arabic text. */
   .num {
@@ -91,10 +151,21 @@
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-500;
+    outline: 2px solid var(--color-gold);
+    outline-offset: 3px;
   }
   [x-cloak] {
     display: none !important;
+  }
+  summary {
+    cursor: pointer;
+  }
+  summary::marker {
+    color: var(--color-faint);
+  }
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -103,118 +174,650 @@
   .container-app {
     @apply mx-auto w-full max-w-5xl px-4 sm:px-6;
   }
-  .card {
-    @apply rounded-[var(--radius-card)] border border-slate-200/80 bg-white p-4 shadow-[var(--shadow-card)] sm:p-5;
+
+  /* Icons sit on the text's centre line when inline; flex rows ignore this. */
+  .l-icon {
+    display: inline-block;
+    vertical-align: -0.22em;
   }
+  .stars {
+    display: inline-flex;
+    gap: 0.125rem;
+    color: var(--color-surface-3);
+  }
+  .stars .l-icon {
+    width: 1rem;
+    height: 1rem;
+    fill: currentColor;
+    stroke-width: 1.25;
+  }
+  .stars .is-on {
+    color: var(--color-gold);
+  }
+
+  /* Surfaces. A linked card lifts 2px and takes a brass edge on hover. */
+  .card {
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 1rem;
+    box-shadow: var(--shadow-card);
+  }
+  @media (min-width: 640px) {
+    .card { padding: 1.25rem; }
+  }
+  a.card,
+  .card-link {
+    display: block;
+    transition: transform 150ms var(--ease-soft), border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    a.card:hover,
+    .card-link:hover {
+      transform: translateY(-2px);
+      border-color: rgb(210 177 111 / 0.45);
+    }
+  }
+  .panel {
+    border-radius: 1rem;
+    background: var(--color-surface-2);
+    padding: 0.75rem;
+  }
+
+  /* Type. Titles take the brand's Kufi face; everything that is read or operated stays in Plex. */
   .page-title {
-    @apply text-2xl font-bold tracking-tight text-ink sm:text-3xl;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.75rem;
+    line-height: 1.3;
+    word-spacing: 0.14em;
+    text-wrap: balance;
+    color: var(--color-ink);
+  }
+  @media (min-width: 640px) {
+    .page-title { font-size: 2.125rem; }
+  }
+  .display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    word-spacing: 0.14em;
+    text-wrap: balance;
   }
   .section-title {
-    @apply text-lg font-semibold text-ink;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--color-ink);
   }
   .muted {
-    @apply text-sm text-slate-500;
+    font-size: 0.875rem;
+    color: var(--color-muted);
   }
+  .link {
+    color: var(--color-gold);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.35em;
+    text-decoration-color: rgb(210 177 111 / 0.4);
+    transition: color 150ms var(--ease-soft), text-decoration-color 150ms var(--ease-soft);
+  }
+  .link:hover {
+    color: var(--color-gold-hi);
+    text-decoration-color: var(--color-gold-hi);
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    transition: color 150ms var(--ease-soft);
+  }
+  .back-link .l-icon { width: 1rem; height: 1rem; transition: transform 150ms var(--ease-soft); }
+  .back-link:hover { color: var(--color-gold-hi); }
+  .back-link:hover .l-icon { transform: translateX(2px); }
 
+  /* Buttons: one pill shape, one press. Brass is the primary action. */
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-base font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    padding: 0.55rem 1.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 150ms var(--ease-soft), background-color 150ms var(--ease-soft), border-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
+  }
+  .btn .l-icon { width: 1.15rem; height: 1.15rem; }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:not(:disabled):hover { transform: translateY(-1px); }
+  }
+  .btn:not(:disabled):active {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: 90ms;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.45;
   }
   .btn-primary {
-    @apply bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800;
+    background: var(--color-gold);
+    color: var(--color-gold-ink);
   }
+  .btn-primary:not(:disabled):hover { background: var(--color-gold-hi); }
   .btn-secondary {
-    @apply border border-slate-300 bg-white text-ink hover:bg-slate-50;
+    border-color: var(--color-line-strong);
+    color: var(--color-ink);
+  }
+  .btn-secondary:not(:disabled):hover {
+    border-color: var(--color-gold);
+    background: rgb(210 177 111 / 0.1);
   }
   .btn-danger {
-    @apply bg-rose-600 text-white hover:bg-rose-700;
+    border-color: rgb(236 139 124 / 0.45);
+    background: rgb(236 139 124 / 0.12);
+    color: var(--color-danger);
   }
+  .btn-danger:not(:disabled):hover { background: rgb(236 139 124 / 0.2); }
   .btn-warning {
-    @apply bg-amber-500 text-ink hover:bg-amber-400;
+    background: var(--color-warn);
+    color: var(--color-gold-ink);
   }
+  .btn-warning:not(:disabled):hover { background: #efc36a; }
   .btn-ghost {
-    @apply text-brand-700 hover:bg-brand-50;
+    color: var(--color-gold);
   }
+  .btn-ghost:not(:disabled):hover { background: rgb(210 177 111 / 0.1); }
   .btn-sm {
-    @apply min-h-9 rounded-lg px-3 py-1 text-sm;
+    min-height: 2.25rem;
+    padding: 0.3rem 0.95rem;
+    font-size: 0.875rem;
   }
+  .btn-sm .l-icon { width: 1rem; height: 1rem; }
   .btn-lg {
-    @apply min-h-14 px-6 text-lg;
+    min-height: 3.25rem;
+    padding: 0.75rem 1.6rem;
+    font-size: 1.0625rem;
+  }
+  .btn-icon {
+    width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
   }
 
+  /* Forms: inset fields on the darker ground; brass focus. */
   .label {
-    @apply mb-1 block text-sm font-semibold text-slate-700;
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-2);
   }
   .input {
-    @apply block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-ink placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 focus:outline-none aria-[invalid=true]:border-rose-500;
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-ground-2);
+    padding: 0.55rem 0.9rem;
+    font-size: 1rem;
+    color: var(--color-ink);
+    transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
   }
+  .input::placeholder { color: var(--color-faint); }
+  .input:hover { border-color: rgb(236 231 214 / 0.3); }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-gold);
+    box-shadow: 0 0 0 3px rgb(210 177 111 / 0.18);
+  }
+  .input[aria-invalid="true"] { border-color: var(--color-danger); }
+  .input:disabled { opacity: 0.55; cursor: not-allowed; }
+  select.input {
+    appearance: none;
+    padding-inline-end: 2.4rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5b0aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 1.05rem;
+    background-position: left 0.9rem center;
+  }
+  select.input option { background: var(--color-surface); color: var(--color-ink); }
+  textarea.input { line-height: 1.7; }
   .hint {
-    @apply mt-1 text-xs text-slate-500;
+    margin-top: 0.35rem;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--color-muted);
   }
+  .hint > .l-icon,
+  .muted > .l-icon { width: 1.05em; height: 1.05em; margin-inline-end: 0.2rem; }
   .field-error {
-    @apply mt-1 text-sm font-medium text-rose-600;
+    margin-top: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-danger);
   }
   .checkbox {
-    @apply size-5 rounded border-slate-300 accent-brand-600;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+    accent-color: var(--color-gold);
   }
+  .file-input {
+    display: block;
+    width: 100%;
+    font-size: 0.875rem;
+    color: var(--color-muted);
+  }
+  .file-input::file-selector-button {
+    margin-inline-end: 0.75rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 999px;
+    background: transparent;
+    padding: 0.45rem 1rem;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
+  }
+  .file-input::file-selector-button:hover { border-color: var(--color-gold); background: rgb(210 177 111 / 0.1); }
 
+  /* Status badges: a tint, its own colour for the text, a quiet edge. */
   .badge {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    padding: 0.1rem 0.65rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
   }
-  .badge-gray { @apply bg-slate-100 text-slate-700; }
-  .badge-green { @apply bg-emerald-100 text-emerald-800; }
-  .badge-amber { @apply bg-amber-100 text-amber-800; }
-  .badge-red { @apply bg-rose-100 text-rose-800; }
-  .badge-blue { @apply bg-sky-100 text-sky-800; }
-  .badge-brand { @apply bg-brand-100 text-brand-800; }
+  .badge-gray { @apply border-line bg-ink/5 text-muted; }
+  .badge-green { @apply border-ok/25 bg-ok/12 text-ok; }
+  .badge-amber { @apply border-warn/25 bg-warn/12 text-warn; }
+  .badge-red { @apply border-danger/25 bg-danger/12 text-danger; }
+  .badge-blue { @apply border-info/25 bg-info/12 text-info; }
+  .badge-brand { @apply border-gold/30 bg-gold/12 text-gold-hi; }
 
   .alert {
-    @apply flex items-start gap-3 rounded-xl border px-4 py-3 text-sm;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-radius: 1rem;
+    border: 1px solid var(--color-line);
+    padding: 0.85rem 1rem;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: var(--color-ink);
   }
-  .alert-success { @apply border-emerald-200 bg-emerald-50 text-emerald-900; }
-  .alert-error { @apply border-rose-200 bg-rose-50 text-rose-900; }
-  .alert-info { @apply border-sky-200 bg-sky-50 text-sky-900; }
-  .alert-warning { @apply border-amber-200 bg-amber-50 text-amber-900; }
+  .alert > .l-icon { margin-top: 0.2rem; width: 1.15rem; height: 1.15rem; }
+  .alert-success { @apply border-ok/25 bg-ok/8; }
+  .alert-success > .l-icon { color: var(--color-ok); }
+  .alert-error { @apply border-danger/30 bg-danger/8; }
+  .alert-error > .l-icon { color: var(--color-danger); }
+  .alert-info { @apply border-info/25 bg-info/8; }
+  .alert-info > .l-icon { color: var(--color-info); }
+  .alert-warning { @apply border-warn/30 bg-warn/8; }
+  .alert-warning > .l-icon { color: var(--color-warn); }
 
+  /* Date chips (booking). */
   .chip {
-    @apply flex min-w-24 shrink-0 flex-col items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-sm hover:border-brand-400;
+    display: flex;
+    min-width: 6rem;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    padding: 0.6rem 0.85rem;
+    text-align: center;
+    font-size: 0.875rem;
+    transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), transform 150ms var(--ease-soft);
   }
-  .chip-active {
-    @apply border-brand-600 bg-brand-600 text-white hover:border-brand-600;
+  .chip:hover { border-color: rgb(210 177 111 / 0.6); }
+  .chip-active,
+  .chip-active:hover {
+    border-color: var(--color-gold);
+    background: var(--color-gold);
+    color: var(--color-gold-ink);
   }
 
+  /* A step marker where the order matters (booking: date, then time). */
+  .step {
+    display: inline-grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    border: 1px solid rgb(210 177 111 / 0.5);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-gold);
+  }
+
+  /* Time slots (booking, reschedule): a radio drawn as a tile. Booked-out times are dashed. */
+  .slot {
+    display: flex;
+    min-height: 3.25rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    padding: 0.4rem 0.5rem;
+    transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
+  }
+  .slot:hover { border-color: rgb(210 177 111 / 0.6); }
+  .peer:checked + .slot {
+    border-color: var(--color-gold);
+    background: var(--color-gold);
+    color: var(--color-gold-ink);
+  }
+  .peer:focus-visible + .slot {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  .slot.is-blocked,
+  .slot.is-blocked:hover {
+    border-style: dashed;
+    border-color: var(--color-line);
+    background: transparent;
+    color: var(--color-faint);
+  }
+
+  /* Tables: quiet rules, tabular numerals, a faint row hover. */
   .table-wrap {
     @apply -mx-4 overflow-x-auto sm:mx-0;
   }
   .table {
-    @apply w-full min-w-[36rem] text-sm;
+    width: 100%;
+    min-width: 36rem;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
   }
   .table th {
-    @apply border-b border-slate-200 px-3 py-2 text-start font-semibold whitespace-nowrap text-slate-600;
+    border-bottom: 1px solid var(--color-line-strong);
+    padding: 0.6rem 0.75rem;
+    text-align: start;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-muted);
   }
   .table td {
-    @apply border-b border-slate-100 px-3 py-2 align-top;
+    border-bottom: 1px solid var(--color-line);
+    padding: 0.65rem 0.75rem;
+    vertical-align: top;
   }
+  /* Number cells isolate left-to-right; keep them on the row's start edge like the headers. */
+  .table td.num,
+  .table th.num { text-align: right; }
+  .table tbody tr:last-child td { border-bottom-color: transparent; }
+  .table tbody tr { transition: background-color 150ms var(--ease-soft); }
+  .table tbody tr:hover { background: rgb(236 231 214 / 0.025); }
 
   .stat {
-    @apply flex flex-col gap-1 rounded-[var(--radius-card)] border border-slate-200/80 bg-white p-4 shadow-[var(--shadow-card)];
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 1rem 1.1rem;
   }
   .stat-value {
-    @apply text-2xl font-bold text-ink;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
   }
   .stat-label {
-    @apply text-sm text-slate-500;
+    font-size: 0.875rem;
+    color: var(--color-muted);
   }
 
   .skeleton {
-    @apply animate-pulse rounded-lg bg-slate-200;
+    @apply animate-pulse rounded-lg bg-surface-2;
   }
 
+  .live-dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--color-teal);
+    box-shadow: 0 0 0 3px rgb(98 198 182 / 0.16);
+  }
+
+  /* Staff navigation (sidebar on wide screens, a scrolling strip on phones). */
   .nav-link {
-    @apply rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap text-slate-600 hover:bg-slate-100 hover:text-ink;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    border-radius: 0.875rem;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-muted);
+    transition: color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
   }
-  .nav-link-active {
-    @apply bg-brand-50 text-brand-800;
+  .nav-link .l-icon { width: 1.15rem; height: 1.15rem; color: var(--color-faint); transition: color 150ms var(--ease-soft); }
+  .nav-link:hover { background: var(--color-surface-2); color: var(--color-ink); }
+  .nav-link-active,
+  .nav-link-active:hover {
+    background: rgb(210 177 111 / 0.12);
+    color: var(--color-gold-hi);
   }
+  .nav-link-active .l-icon { color: var(--color-gold); }
+
+  .staff-shell { min-height: 100dvh; }
+  .staff-side { display: none; }
+  .staff-top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-ground);
+  }
+  .staff-strip {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    padding: 0 1rem 0.6rem;
+    scrollbar-width: none;
+  }
+  .staff-strip::-webkit-scrollbar { display: none; }
+  .staff-strip .nav-link { padding: 0.45rem 0.75rem; font-size: 0.875rem; }
+  @media (min-width: 1024px) {
+    .staff-shell {
+      display: grid;
+      grid-template-columns: 16.5rem minmax(0, 1fr);
+    }
+    .staff-side {
+      position: sticky;
+      top: 0;
+      display: flex;
+      height: 100dvh;
+      flex-direction: column;
+      gap: 1.5rem;
+      overflow-y: auto;
+      border-inline-end: 1px solid var(--color-line);
+      background: var(--color-ground-2);
+      padding: 1.25rem 0.9rem;
+    }
+    .staff-top { display: none; }
+  }
+
+  /* Title of the public company and branch pages. */
+  .masthead__title {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2rem, 1.4rem + 2.6vw, 3.1rem);
+    line-height: 1.25;
+    word-spacing: 0.14em;
+    text-wrap: balance;
+  }
+  .masthead__lead {
+    margin-top: 0.75rem;
+    max-width: 40rem;
+    font-size: 1.0625rem;
+    line-height: 1.85;
+    color: var(--color-muted);
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    font-size: 0.9375rem;
+    color: var(--color-muted);
+  }
+  .meta-row > * { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .meta-row .l-icon { width: 1.05rem; height: 1.05rem; color: var(--color-gold); }
+
+  /* One entrance per public page: the masthead settles in; nothing else animates on load. */
+  .rise-in { animation: l-fade-up 520ms var(--ease-enter) both; }
+  .rise-in-2 { animation-delay: 70ms; }
+  .rise-in-3 { animation-delay: 140ms; }
+
+  /* Facts in a row, split by hairlines (not boxes inside boxes). */
+  .facts {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    border-block: 1px solid var(--color-line);
+  }
+  .facts > div { padding: 0.7rem 0.25rem; }
+  .facts > div + div { border-inline-start: 1px solid var(--color-line); padding-inline-start: 0.9rem; }
+  .facts dt { font-size: 0.75rem; color: var(--color-muted); }
+  .facts dd { margin-top: 0.15rem; font-weight: 600; }
+
+  /* The customer's ticket: the landing hero's device, life size, with a torn-stub divider. */
+  .ticket,
+  .glow-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 1.75rem;
+    border: 1px solid var(--color-line-strong);
+    background: linear-gradient(180deg, var(--color-surface-2), var(--color-surface));
+    box-shadow: var(--shadow-pop);
+    padding: 1.25rem 1.25rem 1.4rem;
+  }
+  @media (min-width: 640px) {
+    .ticket,
+    .glow-card { padding: 1.6rem 1.75rem 1.75rem; }
+  }
+  .ticket::before,
+  .glow-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(28rem 16rem at 88% -30%, rgb(210 177 111 / 0.17), transparent 65%);
+  }
+  .ticket__num {
+    font-family: var(--font-display);
+    font-size: clamp(3.5rem, 2.6rem + 5vw, 5rem);
+    font-weight: 600;
+    line-height: 1.05;
+    color: var(--color-gold);
+  }
+  .ticket__tear {
+    position: relative;
+    margin: 1.4rem -1.25rem;
+    border-top: 1px dashed var(--color-line-strong);
+  }
+  @media (min-width: 640px) {
+    .ticket__tear { margin-inline: -1.75rem; }
+  }
+  .ticket__tear::before,
+  .ticket__tear::after {
+    content: "";
+    position: absolute;
+    top: -0.7rem;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-ground);
+  }
+  .ticket__tear::before { inset-inline-start: -0.7rem; }
+  .ticket__tear::after { inset-inline-end: -0.7rem; }
+
+  .prefix-field {
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-ground-2);
+    transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
+  }
+  .prefix-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(210 177 111 / 0.18); }
+  .prefix-field > span { display: flex; align-items: center; padding-inline: 0.85rem; background: var(--color-surface-2); font-size: 0.875rem; color: var(--color-muted); }
+  .prefix-field > input { min-width: 0; flex: 1; border: 0; background: transparent; padding: 0.55rem 0.85rem; color: var(--color-ink); outline: none; }
+
+  /* Fold-away information: a row that opens in place (hours, reviews, history, notes). */
+  .disclosure > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 1rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    list-style: none;
+  }
+  .disclosure > summary::-webkit-details-marker { display: none; }
+  .disclosure > summary .l-icon { width: 1.1rem; height: 1.1rem; color: var(--color-faint); transition: transform 200ms var(--ease-soft); }
+  .disclosure[open] > summary .l-icon.chev { transform: rotate(-90deg); }
+  .disclosure > summary:hover { color: var(--color-gold-hi); }
+  .disclosure__body { padding-bottom: 1.1rem; }
+
+  /* A list of rows inside one surface; each row is one tap. */
+  .rows {
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .rows > li + li { border-top: 1px solid var(--color-line); }
+  .row-link {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.1rem;
+    transition: background-color 150ms var(--ease-soft);
+  }
+  @media (min-width: 640px) {
+    .row-link { padding: 1.15rem 1.4rem; }
+  }
+  .row-link:hover { background: rgb(236 231 214 / 0.03); }
+  .row-link > .l-icon:last-child { color: var(--color-faint); transition: transform 150ms var(--ease-soft), color 150ms var(--ease-soft); }
+  .row-link:hover > .l-icon:last-child { color: var(--color-gold); transform: translateX(-3px); }
+
+  /* Public footer on app pages: the landing footer, condensed. */
+  .l-footer.is-slim { padding-block: 2rem; margin-top: 3rem; }
+  @media (max-width: 767px) { .l-footer.is-slim { padding-bottom: 2rem; } }
 }
 
 /* Respect users who prefer less motion. */

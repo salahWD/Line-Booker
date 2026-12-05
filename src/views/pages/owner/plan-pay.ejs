@@ -1,0 +1,22 @@
+<a class="back-link" href="/owner/plan"><%- icon('back') %> <%= t('plans.title') %></a>
+<h1 class="page-title mb-6 mt-2"><%= t('plans.payTitle', { name: plan.name }) %></h1>
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="lg:col-span-1">
+    <%- include('../../partials/plan-card', { plan }) %>
+    <% if (activeBranches > plan.maxBranches) { %>
+      <p class="alert alert-warning mt-3"><%= t('plans.tooManyBranches', { count: activeBranches, max: plan.maxBranches }) %></p>
+    <% } %>
+  </div>
+  <div class="lg:col-span-2">
+    <% if (free) { %>
+      <form method="post" action="/owner/plan/<%= plan.id %>/pay" class="card space-y-4">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <p class="alert alert-success"><%- icon('check-circle') %> <%= t('plans.freeConfirm') %></p>
+        <button type="submit" class="btn btn-primary btn-lg"><%= t('plans.activateFree') %></button>
+      </form>
+    <% } else { %>
+      <%- include('../../partials/pay-panel', { panel }) %>
+    <% } %>
+  </div>
+</div>

@@ -1,127 +1,110 @@
 <%
   const tz = view.timezone;
   const latestSubmission = view.submissions[0]?.submission;
+  const showPayBadge = ['held', 'confirmed'].includes(a.status) && ['unpaid', 'awaiting_verification', 'rejected'].includes(a.paymentStatus);
 %>
-<a class="text-sm text-brand-700 hover:underline" href="/me">‹ <%= t('appointment.myAppointments') %></a>
-<div class="mb-6 mt-2 flex flex-wrap items-start justify-between gap-3">
-  <div>
-    <h1 class="page-title"><%= view.branchName %></h1>
-    <p class="muted"><%= view.businessName %> · <%= view.lineName %></p>
-  </div>
-  <div class="flex flex-wrap gap-2">
-    <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
-    <% if (a.paymentStatus !== 'not_required') { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
-  </div>
-</div>
+<%# One appointment: when, its state, the one thing to do next, then everything else folded. %>
+<div class="mx-auto max-w-2xl space-y-5">
+  <a class="back-link" href="/me"><%- icon('back') %><%= t('appointment.myAppointments') %></a>
 
-<div class="grid gap-6 lg:grid-cols-3">
-  <div class="space-y-6 lg:col-span-2">
-    <section class="card">
-      <dl class="grid gap-4 sm:grid-cols-3">
-        <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-bold"><%= fmt.date(a.localDate, tz) %></dd></div>
-        <div><dt class="muted"><%= t('common.time') %></dt><dd class="num text-xl font-bold"><%= fmt.hhmm(a.localTime) %></dd></div>
-        <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-bold tracking-wider"><%= a.reference %></dd></div>
-      </dl>
-    </section>
+  <section class="ticket">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span class="text-muted"><%= view.branchName %> · <%= view.lineName %></span>
+      <span class="flex flex-wrap gap-1.5">
+        <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
+        <% if (showPayBadge) { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
+      </span>
+    </div>
+    <p class="ticket__num num mt-5"><%= fmt.hhmm(a.localTime) %></p>
+    <p class="display mt-1 text-xl"><%= fmt.date(a.localDate, tz) %></p>
+    <p class="muted mt-3"><%= t('common.reference') %> <span class="num text-ink-2"><%= a.reference %></span></p>
+  </section>
 
-    <%# ── Payment state messages ─────────────────────────── %>
-    <% if (a.status === 'held' && a.paymentStatus === 'unpaid' && a.holdExpiresAt) { %>
-      <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
-        <span aria-hidden="true">⏳</span>
-        <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
-      </div>
-    <% } %>
-    <% if (a.paymentStatus === 'awaiting_verification') { %>
-      <p class="alert alert-info"><span aria-hidden="true">🔎</span><span><%= t('payment.awaitingNote') %></span></p>
-    <% } %>
-    <% if (a.paymentStatus === 'confirmed') { %>
-      <p class="alert alert-success"><span aria-hidden="true">✅</span><span><%= t('payment.confirmedNote') %></span></p>
-    <% } %>
-    <% if (a.paymentStatus === 'rejected') { %>
-      <p class="alert alert-error"><span aria-hidden="true">⚠️</span><span><%= t('payment.rejectedNote', { reason: latestSubmission?.reviewNote || '' }) %></span></p>
-    <% } %>
-    <% if (a.status === 'expired') { %>
-      <p class="alert alert-error"><span aria-hidden="true">⌛</span><span><%= t('appointment.holdExpired') %></span></p>
-    <% } %>
+  <%# The one message that matters now. %>
+  <% if (a.status === 'held' && a.paymentStatus === 'unpaid' && a.holdExpiresAt) { %>
+    <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
+      <%- icon('hourglass') %>
+      <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
+    </div>
+  <% } else if (a.paymentStatus === 'awaiting_verification') { %>
+    <p class="alert alert-info"><%- icon('search') %><span><%= t('payment.awaitingNote') %></span></p>
+  <% } else if (a.paymentStatus === 'rejected') { %>
+    <p class="alert alert-error"><%- icon('alert') %><span><%= t('payment.rejectedNote', { reason: latestSubmission?.reviewNote || '' }) %></span></p>
+  <% } else if (a.status === 'expired') { %>
+    <p class="alert alert-error"><%- icon('hourglass') %><span><%= t('appointment.holdExpired') %></span></p>
+  <% } %>
 
-    <% if (panel && a.paymentStatus === 'unpaid') { %>
-      <%- include('../../partials/pay-panel', { panel }) %>
-    <% } %>
+  <% if (panel && a.paymentStatus === 'unpaid') { %>
+    <%- include('../../partials/pay-panel', { panel }) %>
+  <% } %>
 
-    <%# ── Check-in / ticket ───────────────────────────────── %>
-    <% if (view.ticket) { %>
-      <a href="/t/<%= view.ticket.trackingToken %>" class="card flex items-center justify-between border-brand-300 bg-brand-50">
-        <span><span class="muted block"><%= t('ticket.yourNumber') %></span><span class="num text-3xl font-bold text-brand-700"><%= view.ticket.displayCode %></span></span>
-        <%- include('../../partials/badge', { kind: 'ticket', value: view.ticket.status }) %>
-      </a>
-    <% } else if (canCheckIn) { %>
-      <form method="post" action="/me/appointments/<%= a.reference %>/check-in" class="card flex flex-wrap items-center justify-between gap-3">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <p class="muted"><%= t('appointment.checkInNotYet', { minutes: view.lineCheckinOpenMinutes }) %></p>
-        <button type="submit" class="btn btn-primary">📍 <%= t('appointment.checkIn') %></button>
-      </form>
-    <% } %>
+  <%# On the day: the ticket in the line, or the check-in button. %>
+  <% if (view.ticket) { %>
+    <a href="/t/<%= view.ticket.trackingToken %>" class="row-link rounded-[var(--radius-card)] border border-gold/40 bg-surface">
+      <span class="flex-1"><span class="muted block"><%= t('ticket.yourNumber') %></span><span class="num font-display text-3xl font-semibold text-gold"><%= view.ticket.displayCode %></span></span>
+      <%- include('../../partials/badge', { kind: 'ticket', value: view.ticket.status }) %>
+      <%- icon('chevron-fwd') %>
+    </a>
+  <% } else if (canCheckIn) { %>
+    <form method="post" action="/me/appointments/<%= a.reference %>/check-in">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn btn-primary btn-lg w-full"><%- icon('pin') %><%= t('appointment.checkIn') %></button>
+    </form>
+  <% } %>
 
-    <%# ── Review ───────────────────────────────────────────── %>
-    <% if (view.review) { %>
-      <section class="card">
-        <h2 class="section-title mb-2"><%= t('reviews.title') %></h2>
-        <p class="text-amber-500"><%= '★'.repeat(view.review.rating) %><span class="text-slate-300"><%= '★'.repeat(5 - view.review.rating) %></span></p>
-        <% if (view.review.comment) { %><p class="mt-1"><%= view.review.comment %></p><% } %>
-        <% if (view.review.ownerReply) { %><p class="mt-2 rounded-lg bg-brand-50 p-2 text-sm"><strong><%= t('branch.ownerReply') %>:</strong> <%= view.review.ownerReply %></p><% } %>
-      </section>
-    <% } else if (canReview) { %>
-      <form method="post" action="/me/appointments/<%= a.reference %>/review" class="card space-y-3">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <h2 class="section-title"><%= t('reviews.title') %></h2>
-        <fieldset>
-          <legend class="label"><%= t('reviews.rating') %></legend>
-          <div class="flex flex-row-reverse justify-end gap-1">
-            <% [5, 4, 3, 2, 1].forEach((n) => { %>
-              <label class="cursor-pointer">
-                <input type="radio" name="rating" value="<%= n %>" class="peer sr-only" required>
-                <span class="flex size-11 items-center justify-center rounded-lg border border-slate-300 text-lg peer-checked:border-amber-400 peer-checked:bg-amber-100" aria-label="<%= t('reviews.stars', { n }) %>"><%= n %>★</span>
-              </label>
-            <% }) %>
-          </div>
-        </fieldset>
-        <%- include('../../partials/field', { name: 'comment', label: t('reviews.comment'), type: 'textarea', attrs: 'maxlength="1000"' }) %>
-        <button class="btn btn-primary" type="submit"><%= t('reviews.submit') %></button>
-      </form>
-    <% } %>
-
-    <%- include('../../partials/notes', { notes: view.notes, action: `/me/appointments/${a.reference}/notes`, staff: false, tz }) %>
-  </div>
-
-  <aside class="space-y-6">
-    <% if (canReschedule || canCancel) { %>
-      <section class="card space-y-3">
-        <% if (canReschedule) { %>
-          <a href="/me/appointments/<%= a.reference %>/reschedule" class="btn btn-secondary w-full"><%= t('appointment.reschedule') %></a>
-        <% } %>
+  <% if (canReschedule || canCancel) { %>
+    <div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <% if (canReschedule) { %><a href="/me/appointments/<%= a.reference %>/reschedule" class="btn btn-secondary"><%- icon('calendar') %><%= t('appointment.reschedule') %></a><% } %>
         <% if (canCancel) { %>
-          <form method="post" action="/me/appointments/<%= a.reference %>/cancel" data-confirm="<%= t('appointment.cancelConfirm') %>">
+          <form method="post" action="/me/appointments/<%= a.reference %>/cancel" data-confirm="<%= t('appointment.cancelConfirm') %><%= a.paymentStatus === 'confirmed' || a.paymentStatus === 'awaiting_verification' ? ` ${t('appointment.cancelPaidNote')}` : '' %>" class="<%= canReschedule ? '' : 'col-span-2' %>">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="btn btn-danger w-full"><%= t('appointment.cancel') %></button>
           </form>
-          <% if (a.paymentStatus === 'confirmed' || a.paymentStatus === 'awaiting_verification') { %><p class="hint"><%= t('appointment.cancelPaidNote') %></p><% } %>
         <% } %>
-        <p class="hint"><%= t('appointment.cancelTooLate', { hours: view.cancellationCutoffHours }) %></p>
-        <% if (view.cancellationPolicyText) { %><p class="text-sm text-slate-600"><strong><%= t('branch.cancellationPolicy') %>:</strong> <%= view.cancellationPolicyText %></p><% } %>
-      </section>
-    <% } %>
+      </div>
+      <p class="hint"><%= t('appointment.cancelTooLate', { hours: view.cancellationCutoffHours }) %></p>
+    </div>
+  <% } %>
 
-    <section class="card">
-      <h2 class="section-title mb-3"><%= t('appointment.history') %></h2>
-      <ol class="relative space-y-3 border-s border-slate-200 ps-4">
+  <%# Review: stars first, a comment only if they want. %>
+  <% if (view.review) { %>
+    <p class="flex items-center gap-3"><span aria-label="<%= t('reviews.stars', { n: view.review.rating }) %>"><%- stars(view.review.rating) %></span><% if (view.review.comment) { %><span class="text-sm text-muted"><%= view.review.comment %></span><% } %></p>
+    <% if (view.review.ownerReply) { %><p class="text-sm leading-7 text-ink-2"><span class="text-gold"><%= t('branch.ownerReply') %>:</span> <%= view.review.ownerReply %></p><% } %>
+  <% } else if (canReview) { %>
+    <form method="post" action="/me/appointments/<%= a.reference %>/review" class="card space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <fieldset>
+        <legend class="section-title mb-3"><%= t('reviews.title') %></legend>
+        <div class="flex flex-row-reverse justify-end gap-1.5">
+          <% [5, 4, 3, 2, 1].forEach((n) => { %>
+            <label class="cursor-pointer">
+              <input type="radio" name="rating" value="<%= n %>" class="peer sr-only" required>
+              <span class="slot min-h-11 w-14 flex-row gap-1" aria-label="<%= t('reviews.stars', { n }) %>"><span class="num font-semibold"><%= n %></span><%- icon('star', 'size-4') %></span>
+            </label>
+          <% }) %>
+        </div>
+      </fieldset>
+      <textarea name="comment" rows="2" class="input" maxlength="1000" aria-label="<%= t('reviews.comment') %>" placeholder="<%= t('reviews.comment') %>"></textarea>
+      <button class="btn btn-primary" type="submit"><%= t('reviews.submit') %></button>
+    </form>
+  <% } %>
+
+  <div>
+    <%- include('../../partials/notes', { notes: view.notes, action: `/me/appointments/${a.reference}/notes`, staff: false, tz }) %>
+    <details class="disclosure border-b border-line">
+      <summary><span class="flex items-center gap-2"><%- icon('clock', 'text-gold') %><%= t('appointment.history') %></span><%- icon('chevron-fwd', 'chev') %></summary>
+      <ol class="disclosure__body space-y-2 text-sm">
         <% view.events.forEach(({ event }) => { %>
-          <li>
-            <span class="absolute -start-1.5 mt-1.5 size-3 rounded-full bg-brand-400" aria-hidden="true"></span>
-            <p class="font-semibold"><%= t(`appointment.events.${event.type}`) %></p>
-            <p class="muted num"><%= fmt.dateTime(event.createdAt, tz) %></p>
-          </li>
+          <li class="flex justify-between gap-3"><span><%= t(`appointment.events.${event.type}`) %></span><span class="num text-muted"><%= fmt.dateTime(event.createdAt, tz) %></span></li>
         <% }) %>
       </ol>
-    </section>
-  </aside>
+    </details>
+    <% if (view.cancellationPolicyText) { %>
+      <details class="disclosure border-b border-line">
+        <summary><span class="flex items-center gap-2"><%- icon('file', 'text-gold') %><%= t('branch.cancellationPolicy') %></span><%- icon('chevron-fwd', 'chev') %></summary>
+        <p class="disclosure__body text-sm leading-7 text-muted"><%= view.cancellationPolicyText %></p>
+      </details>
+    <% } %>
+  </div>
 </div>

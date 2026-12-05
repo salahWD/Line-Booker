@@ -13,6 +13,17 @@ adminRoutes.get('/businesses/new', c.newBusiness);
 adminRoutes.post('/businesses', c.createBusiness);
 adminRoutes.post('/businesses/:id/active', c.toggleBusiness);
 
+// Plans offered to businesses, and their requests (approve after checking the Whish transfer)
+adminRoutes.get('/plans', c.plans);
+adminRoutes.get('/plans/new', c.newPlan);
+adminRoutes.post('/plans', c.createPlan);
+adminRoutes.get('/plans/:id', c.editPlan);
+adminRoutes.post('/plans/:id', c.updatePlan);
+adminRoutes.get('/plan-requests', c.planRequests);
+adminRoutes.post('/plan-requests/:id/approve', c.approvePlan);
+adminRoutes.post('/plan-requests/:id/reject', c.rejectPlan);
+adminRoutes.get('/plan-requests/:id/proof', c.planProof);
+
 adminRoutes.get('/settings', c.settings);
 adminRoutes.post('/settings', c.saveSettings);
 

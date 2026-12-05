@@ -1,12 +1,14 @@
 // Owner management of branches (settings, fee, hours, holidays) and their lines.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import * as branchModel from '../models/branch.model.js';
+import * as businessModel from '../models/business.model.js';
 import * as lineModel from '../models/line.model.js';
 import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import * as realtime from './realtime.service.js';
 import { randomToken } from '../utils/codes.js';
-import { conflict } from '../utils/errors.js';
+import { badRequest, conflict } from '../utils/errors.js';
+import { t } from '../locales/ar.js';
 
 const slugTaken = () => conflict('الرابط المختصر مستخدم لفرع آخر. اختر رابطاً مختلفاً.');
 
@@ -14,6 +16,23 @@ async function ownedBranch(user, branchId) {
   const branch = await access.getBranchForStaff(user, branchId);
   access.assertOwnerOf(user, branch.businessId);
   return branch;
+}
+
+/**
+ * The plan's branch limit counts ACTIVE branches. The business row is locked so two
+ * "add branch" requests at the same time cannot both squeeze past the limit.
+ */
+async function assertBranchAllowed(tx, businessId) {
+  const business = await businessModel.lock(businessId, tx);
+  const active = await branchModel.countActiveByBusiness(businessId, tx);
+  if (active >= business.maxBranches) throw badRequest(t('plans.branchLimit', { max: business.maxBranches }));
+}
+
+/** How many more active branches the plan allows (for the owner's branch list). */
+export async function branchAllowance(user) {
+  const business = await businessModel.findById(user.businessId);
+  const active = await branchModel.countActiveByBusiness(user.businessId);
+  return { max: business.maxBranches, active, remaining: Math.max(0, business.maxBranches - active) };
 }
 
 export async function listForOwner(user) {
@@ -24,6 +43,7 @@ export async function create(user, data, ip) {
   access.assertOwnerOf(user, user.businessId);
   try {
     return await transaction(async (tx) => {
+      if (data.isActive) await assertBranchAllowed(tx, user.businessId);
       const branch = await branchModel.create({ ...data, businessId: user.businessId, displayToken: randomToken() }, tx);
       await audit.log(tx, { actor: user, action: 'branch.create', entityType: 'branch', entityId: branch.id, after: data, ip });
       return branch;
@@ -38,6 +58,7 @@ export async function update(user, branchId, data, ip) {
   const branch = await ownedBranch(user, branchId);
   try {
     return await transaction(async (tx) => {
+      if (data.isActive && !branch.isActive) await assertBranchAllowed(tx, branch.businessId);
       const updated = await branchModel.update(branch.id, data, tx);
       const changes = audit.diff(branch, data);
       if (Object.keys(changes.after).length) {

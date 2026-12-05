@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { normalizePhone } from '../utils/phone.js';
 import { t } from '../locales/ar.js';
+import { RESERVED_SLUGS } from '../config/constants.js';
 
 /** Trimmed text; empty → null. */
 export const optionalText = (max = 500) =>
@@ -55,5 +56,14 @@ export const slug = z
   .toLowerCase()
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'أحرف إنجليزية صغيرة وأرقام وشرطات فقط')
   .max(80);
+
+/**
+ * A company link: site.com/<companySlug>. At least 3 characters, and never a word the site
+ * itself uses at the root (login, admin, …).
+ */
+export const companySlug = slug
+  .min(3, 'الرابط 3 أحرف على الأقل')
+  .max(50)
+  .refine((v) => !RESERVED_SLUGS.has(v), 'هذا الرابط محجوز، اختر رابطاً آخر');
 
 export const money = z.coerce.number().min(0).max(100_000_000).transform((v) => v.toFixed(2));

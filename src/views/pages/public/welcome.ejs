@@ -1,7 +1,8 @@
 <div class="mx-auto max-w-md">
-  <form method="post" action="/welcome" class="card space-y-4">
+  <form method="post" action="/welcome" class="glow-card space-y-4">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="next" value="<%= next %>">
+    <span class="flex size-12 items-center justify-center rounded-full bg-gold/12 text-gold"><%- icon('user', 'size-6') %></span>
     <h1 class="page-title"><%= t('auth.welcomeTitle') %></h1>
     <p class="muted"><%= t('auth.welcomeIntro') %></p>
     <%- include('../../partials/field', { name: 'name', label: t('common.name'), required: true, attrs: 'autocomplete="name" autofocus maxlength="80"' }) %>

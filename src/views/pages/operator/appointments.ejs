@@ -30,7 +30,7 @@
 </form>
 
 <% if (!list.length) { %>
-  <%- include('../../partials/empty', { message: t('common.noResults'), icon: '📅' }) %>
+  <%- include('../../partials/empty', { message: t('common.noResults'), iconName: 'calendar' }) %>
 <% } else { %>
   <div class="card table-wrap">
     <table class="table">
@@ -44,8 +44,8 @@
         <% list.forEach((row) => { const a = row.appointment; %>
           <tr>
             <td class="num whitespace-nowrap"><%= a.localDate %> <strong><%= fmt.hhmm(a.localTime) %></strong></td>
-            <td><a class="font-semibold text-brand-700 hover:underline" href="/operator/appointments/<%= a.id %>"><%= row.customerName || '—' %></a><br><span class="num text-xs text-slate-500"><%= fmt.maskPhone(row.customerPhone) %></span></td>
-            <td><%= row.branchName %><br><span class="text-xs text-slate-500"><%= row.lineName %></span></td>
+            <td><a class="font-semibold text-gold hover:underline" href="/operator/appointments/<%= a.id %>"><%= row.customerName || '—' %></a><br><span class="num text-xs text-muted"><%= fmt.maskPhone(row.customerPhone) %></span></td>
+            <td><%= row.branchName %><br><span class="text-xs text-muted"><%= row.lineName %></span></td>
             <td><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></td>
             <td><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %></td>
             <td class="num text-xs"><%= a.reference %></td>

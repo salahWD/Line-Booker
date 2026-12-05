@@ -2,10 +2,21 @@
 
 An Arabic-first (RTL), mobile-first web app built around **two features**:
 
-1. **Live lines ("take a number").** A customer takes a number in a branch line (for example a hospital clinic). They see how many people are ahead, the pace of the line and an estimated wait and call time, so they can leave and come back. Shortly before their turn their phone gets a **push notification** (Firebase), with **SMS as the fallback**, then a "your turn" alert. The tracker page rings and vibrates when they are called.
+1. **Live lines ("take a number").** Anyone takes a number in a branch line (for example a hospital clinic), with no account needed unless the owner made that line login-only. They see how many people are ahead, the pace of the line and an estimated wait and call time, so they can leave and come back. Shortly before their turn their phone gets a **push notification** (Firebase), with **SMS as the fallback**, then a "your turn" alert. The tracker page rings and vibrates when they are called.
 2. **Paid date-and-time appointments.** Owners publish free time slots. The customer picks one and the slot is **held** while they pay the branch's fee through the **platform's Whish Money link**. The **platform admin** checks the Whish account and confirms (or rejects) the payment manually. Only then is the appointment confirmed.
 
-Everything else (operator console, waiting-room display, notes, reviews, reports, admin tools) supports these two flows.
+**Booked dates always come first.** A booked time is reserved for its customer, and the line is served in the free time around the bookings:
+- a walk-in's estimated wait skips the booked times;
+- a free slot today can't be booked while the people already in the line are projected to still be served then. Example: 10 people × 5 minutes on one counter means nobody can book the next 50 minutes.
+
+**Businesses sign up themselves.**
+1. The main page (`/`) explains the service, lists the plans and lets customers search for a business.
+2. A business registers at `/register`, chooses a plan and pays through the platform's Whish link.
+3. The platform admin checks the money arrived and approves the plan. The company dashboard opens and the company's own link (`site.com/<company>`) goes live.
+
+The plan sets how many branches the company may have. With a one-branch plan the company link opens the branch page directly; otherwise it shows the branches as cards, and each branch has `site.com/<company>/<branch>`.
+
+Everything else (operator console, waiting-room display, notes, reviews, reports, admin tools) supports these flows.
 
 ---
 
@@ -37,6 +48,8 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 | Platform admin | `admin@dawri.test` | `Admin@2026` |
 | Owner (fictional hospital: Beirut-Hamra + Jounieh) | `owner@arz.test` | `Owner@2026` |
 | Owner (fictional paperwork center: Tripoli + Saida) | `owner@nokhba.test` | `Owner@2026` |
+| Owner (one-branch dental clinic, link `/dr-samir`) | `owner@samir.test` | `Owner@2026` |
+| Owner (salon that just registered, plan request waiting) | `owner@zahra.test` | `Owner@2026` |
 | Operator (Hamra) | `reem@arz.test` | `Operator@2026` |
 | Operator (Hamra + Jounieh) | `jad@arz.test` | `Operator@2026` |
 | Operator (Tripoli + Saida) | `omar@nokhba.test` | `Operator@2026` |
@@ -47,7 +60,11 @@ The Hamra branch is a 24/7 hospital in the demo, so its lines are always open. T
 
 ### Things to try
 
-- **Customer:** `/b/arz-hamra` → "خذ رقماً" → the tracker page `/t/…`. Pick the alert lead time and enable notifications.
+- **Landing page:** `/` → search "الأرز" → the company page `/arz-hospital` (branch cards) → a branch: "احجز موعداً" or "خذ رقماً". `/dr-samir` is a one-branch company: its link opens the branch.
+- **New business:** `/register` → choose "الأساسية" → pay panel → "قمت بالتحويل". The dashboard stays on the plan page until the admin approves at `/admin/plan-requests`. The free trial plan activates at once.
+- **Booked time vs. line:** add walk-ins on a line (operator console → "إضافة زبون حاضر"). Today's slots inside the line's projected busy time then show as "للدور" on the booking page and can't be booked.
+- **Guest:** in a private window, `/arz-hospital/arz-hamra` → "خذ رقماً" (no login) → the tracker page `/t/…`. Pick the alert lead time and enable notifications. Open the same link in another browser: it shows the number read-only. Back on the branch page the button now says "رقمك L-00x". Log in from the tracker ("سجّل دخولك برقم هاتفك") and the number moves to the account (حجوزاتي).
+- **Login-only line:** "تصديق المستندات" at `/nokhba-center/nokhba-tripoli` requires a login before taking a number (Owner → line settings → "يتطلب تسجيل الدخول لأخذ رقم").
 - **Operator** (`reem@arz.test`): `/operator` → pediatrics console. Press "call next" and watch the tracker ring and the display update.
 - **Display:** Owner → Branches → branch → "رابط شاشة الانتظار" (`/display/<token>`). Click "تفعيل الصوت" once to allow the chime.
 - **Appointments:** book `/book/arz-hamra/2` → pay panel (Whish button + QR) → "قمت بالتحويل" → as admin `/admin/payments` → confirm.
@@ -121,12 +138,18 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 ## Feature 1 — live lines
 
 - **Lines.** A branch has one or more named lines (e.g. "عيادة الأطفال"). Each line has its own numbering (`A-012`), average minutes per customer, number of counters, ordering policy and display.
-- **Taking a number** requires a verified phone, so the customer can be alerted and duplicates can be prevented.
+- **Taking a number** needs no account. A logged-in customer's ticket belongs to their account; anyone else is a **guest**, known by their device:
+  - The first time, the browser gets a random 256-bit key in an httpOnly cookie (`did`, one year). The ticket stores only its SHA-256 (`device_hash`). The ticket number or a user id is never trusted from the browser.
+  - Only the account or the device that took a number may change it (alert time, push, cancel). Anyone else who opens the `/t/…` link sees it **read-only** (no alarm, no controls); their change requests get 404.
+  - One active ticket per device and line (a unique index, like the one per customer). Taking a number again returns the same ticket, and the branch page shows "رقمك A-012".
+  - Guests get push on that device and the in-page alarm, **never SMS** (no verified phone). Logging in with OTP moves the device's numbers and push tokens to the account, which adds the SMS fallback.
+  - Owners can make a line **login-only** ("يتطلب تسجيل الدخول لأخذ رقم"). Booking a date always needs a login.
+  - Guest joins are rate-limited per IP (customers per account).
   - From the branch page this works only if the line allows remote joining and the branch is open.
   - The QR poster link `/join/<line token>` (shown in the branch settings) always works.
   - Operators can add walk-ins without a phone.
-  - If the customer already has an active ticket in that line, they get the same ticket back.
-  - If they have an appointment today on that line, taking a number becomes a **check-in**. A walk-in ticket taken earlier is upgraded instead of creating a second one. Unique indexes on an "active" generated column guarantee this at database level too.
+  - If the customer (or guest device) already has an active ticket in that line, they get the same ticket back.
+  - If a logged-in customer has an appointment today on that line, taking a number becomes a **check-in**. A walk-in ticket taken earlier is upgraded instead of creating a second one. Unique indexes on an "active" generated column guarantee this at database level too.
 - **Ordering policy** (per line, explained to customers on the page):
   - `fifo`: everyone by arrival time.
   - `booked_first`: on-time appointment holders by appointment time, then walk-ins.
@@ -146,8 +169,35 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 - **Alerts** (`alert.service`), checked after every queue change and by the job sweep every 15 s:
   - **Approaching** is sent once, when the estimate drops to the customer's chosen lead time (10–60 min) or only `alert_ahead_threshold` people are left.
   - **Your turn** is sent on call and again on recall.
-  - Delivery is FCM web push to all of the customer's devices (high urgency, requireInteraction, vibration). It falls back to SMS when there is no device or the push fails.
+  - Delivery is FCM web push to all of the customer's devices (high urgency, requireInteraction, vibration). It falls back to SMS when there is no device or the push fails. A guest gets push on their device only; their approaching alert waits until they turn push on.
 - **Live screens.** The tracker, operator console, branch page and display use SSE. They reconnect with backoff, re-fetch after every reconnection, show a "disconnected" banner, and poll every 30 s as a safety net.
+
+## Businesses, plans and company links
+
+```
+/register ──▶ business + owner account (no plan: nothing public, dashboard shows only "خطتي")
+   │ choose a plan → Whish link + QR → transfer reference (+ optional proof)
+   ▼
+plan request: pending (one per business at a time)
+   │ platform admin checks the Whish account ─▶ approve → plan active: branch limit + expiry,
+   │                                             company pages and bookings go live
+   │                                          ─▶ reject (reason shown to the owner)
+   ▼
+renewing the same plan early extends it from its current end date. Price 0 = activated at once.
+```
+
+- **Plans** are managed by the admin (`/admin/plans`): name, price, currency, number of branches, and duration in days (empty = never expires).
+- **Live business** = active (not suspended) + approved plan that has not expired. Public pages, "take a number" and bookings require it. When a plan expires, the company link stops and the owner is asked to renew.
+- **Company links** live at the site root. Words the site uses (`login`, `admin`, `register`…) are reserved. Old `/b/<branch>` links redirect to the company link.
+- The admin can still create a business directly and give it a plan (no payment request).
+
+## Booked dates vs. the live line
+
+[src/services/timeline.service.js](src/services/timeline.service.js) projects today's line. Each appointment still to be served reserves one counter for its slot. Walk-ins fill the time around the bookings, in call order, at the line's pace (live pace, else history, else the configured average). Missing people are discounted by the no-show rate.
+- **Estimates** (tracker, branch page, operator console, "approaching" alerts) come from this projection, so a walk-in behind a booking sees the later time.
+- **Booking today:** a slot that starts before the projected end of the walk-in line is shown disabled ("للدور") and refused by `hold()` / `reschedule()`. The check runs under the line lock (line first, then the appointment), so a booking and a new ticket can't race.
+- An appointment holder who hasn't arrived only keeps the rest of their slot. A late holder joins the line as a walk-in.
+- The per-line call order (first-come / booked-first / interleave) is still the owner's choice. Only the estimates and the booking block follow the projection.
 
 ## Feature 2 — paid appointments
 
@@ -224,7 +274,7 @@ confirmed ─check-in on the day─▶ checked_in (ticket in the line) ─▶ co
 
 ## Critical-workflow checks
 
-`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated businesses, users and lines, runs **34 checks** through the same services the routes use, and deletes everything afterwards:
+`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated businesses, users and lines, runs **53 checks** through the same services the routes use (plus a real HTTP run of the guest flow on a random local port), and deletes everything afterwards:
 
 - **Branch isolation:** another business's owner and unassigned operators get 404 on branches, lines, tickets, appointments and notes.
 - **Simultaneous bookings:** 20 parallel bookings on a capacity-1 slot → exactly 1 succeeds; on capacity 3 → exactly 3. Expired holds and rejected payments release the slot.
@@ -235,11 +285,24 @@ confirmed ─check-in on the day─▶ checked_in (ticket in the line) ─▶ co
   - Check-in never creates a duplicate ticket.
   - A staff cancellation of a checked-in appointment also removes its ticket.
   - The "approaching" alert is sent once even with parallel checks.
+- **Guests:**
+  - A guest takes a number with no account; the same device gets the same ticket back.
+  - Another device or account with the link can watch but gets 404 on cancel and alert changes.
+  - A login-only line refuses guests (401). A guest's "your turn" goes by push, never SMS.
+  - Logging in moves the guest's number and push tokens to the account (unless the account already holds a number in that line).
+  - Over HTTP: the device cookie is set, the owner sees the controls, another browser sees none, the owner can cancel, and booking sends a guest to the login page.
 - **Note privacy:** customers never receive internal notes and cannot write internal or shared ones.
 - **Payment permissions:**
   - Submitting proof only sets "awaiting verification".
   - Customer, owner and operator cannot confirm.
   - The admin can confirm once, and who and when are recorded and audited.
+- **Plans:**
+  - A new business is not public until its plan is approved, and only one request can wait at a time.
+  - Owners can't approve; the admin's approval sets the branch limit and the expiry, and the limit is enforced.
+  - Reserved words can't be company links.
+- **Booked dates vs. the line:**
+  - With 10 walk-ins × 5 minutes, today's slots in the next 50 minutes are blocked and later ones can be booked.
+  - Walk-ins who join afterwards are projected around the booked time.
 
 ## Assumptions & limitations
 

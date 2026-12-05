@@ -11,13 +11,13 @@
 </div>
 
 <% if (!list.length) { %>
-  <%- include('../../partials/empty', { message: t('branch.noReviews'), icon: '⭐' }) %>
+  <%- include('../../partials/empty', { message: t('branch.noReviews'), iconName: 'star' }) %>
 <% } %>
 <ul class="space-y-4">
   <% list.forEach(({ review, customerName, branchName, lineName, reference }) => { %>
     <li class="card space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-amber-500 text-lg" aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%= '★'.repeat(review.rating) %><span class="text-slate-300"><%= '★'.repeat(5 - review.rating) %></span></p>
+        <p aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%- stars(review.rating) %></p>
         <p class="muted"><%= customerName %> · <%= branchName %> — <%= lineName %> · <span class="num"><%= reference %></span></p>
       </div>
       <% if (review.comment) { %><p><%= review.comment %></p><% } %>

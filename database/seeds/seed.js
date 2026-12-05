@@ -1,4 +1,5 @@
-// Demo data (Arabic, Lebanon): two fictional businesses, branches, lines, staff, customers,
+// Demo data (Arabic, Lebanon): subscription plans, three fictional businesses (two multi-branch,
+// one single-branch) plus one newly registered business waiting for plan approval, branches, lines, staff, customers,
 // 30 days of simulated history (for reports and waiting estimates), live queues for today,
 // and appointments in every state. Run on an empty database: `npm run db:reset`.
 import { DateTime } from 'luxon';
@@ -59,9 +60,28 @@ await db.insert(s.platformSettings).values({
   updatedById: admin.id,
 });
 
+// ── Plans (businesses subscribe; the admin approves after checking the Whish transfer) ──
+const plansData = {
+  trial: { name: 'تجريبية مجانية', description: 'جرّب دوري لفرع واحد لمدة أسبوعين.', price: '0', currency: 'USD', maxBranches: 1, durationDays: 14, sortOrder: 0 },
+  basic: { name: 'الأساسية', description: 'لمؤسسة بفرع واحد: رابط الشركة هو صفحة الفرع.', price: '15.00', currency: 'USD', maxBranches: 1, durationDays: 30, sortOrder: 1 },
+  growth: { name: 'النمو', description: 'لعدة فروع مع صفحة شركة تعرض كل الفروع.', price: '39.00', currency: 'USD', maxBranches: 5, durationDays: 30, sortOrder: 2 },
+  enterprise: { name: 'المؤسسات', description: 'للشبكات الكبيرة والمستشفيات.', price: '99.00', currency: 'USD', maxBranches: 25, durationDays: 30, sortOrder: 3 },
+};
+const plans = {};
+for (const [key, data] of Object.entries(plansData)) plans[key] = await insert(s.plans, data);
+
+/** Business row fields for an approved plan that started `daysAgo` days ago. */
+const planFields = (plan, daysAgo) => ({
+  planId: plan.id,
+  maxBranches: plan.maxBranches,
+  planStartedAt: NOW.minus({ days: daysAgo }).toJSDate(),
+  planExpiresAt: NOW.minus({ days: daysAgo }).plus({ days: plan.durationDays }).toJSDate(),
+});
+
 // ── Businesses, owners, branches, lines ──────────────────────────
 const businessesData = [
   {
+    plan: 'growth',
     business: { name: 'مستشفى الأرز التخصصي', slug: 'arz-hospital', phone: '+9611350000', description: 'مستشفى خاص متعدد الاختصاصات' },
     owner: { name: 'سامي حداد', email: 'owner@arz.test', phone: '+96171000001' },
     branches: [
@@ -104,6 +124,7 @@ const businessesData = [
     ],
   },
   {
+    plan: 'growth',
     business: { name: 'مركز النخبة لخدمات المعاملات', slug: 'nokhba-center', phone: '+9616430000', description: 'إنجاز المعاملات الرسمية وتصديق المستندات' },
     owner: { name: 'ليلى منصور', email: 'owner@nokhba.test', phone: '+96176000001' },
     branches: [
@@ -119,7 +140,7 @@ const businessesData = [
         hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '08:00', closeTime: '15:00' })).concat([{ weekday: 6, openTime: '08:00', closeTime: '13:00' }]),
         lines: [
           { name: 'المعاملات العامة', codePrefix: 'T', avgMinutesPerCustomer: 8, countersCount: 2, queuePolicy: 'interleave', slots: { minutes: 15, from: '08:30', to: '13:30', capacity: 2 } },
-          { name: 'تصديق المستندات', codePrefix: 'D', avgMinutesPerCustomer: 6, countersCount: 1, queuePolicy: 'fifo', slots: { minutes: 15, from: '09:00', to: '12:00', capacity: 1 } },
+          { name: 'تصديق المستندات', codePrefix: 'D', avgMinutesPerCustomer: 6, countersCount: 1, queuePolicy: 'fifo', requireLogin: true, slots: { minutes: 15, from: '09:00', to: '12:00', capacity: 1 } },
         ],
       },
       {
@@ -139,6 +160,31 @@ const businessesData = [
       },
     ],
     operators: [{ name: 'عمر الحسن', email: 'omar@nokhba.test', phone: '+96176000002', branches: ['nokhba-tripoli', 'nokhba-saida'] }],
+  },
+  {
+    // One-branch plan: site.com/dr-samir opens the branch page directly.
+    plan: 'basic',
+    business: { name: 'عيادة د. سمير نصر لطب الأسنان', slug: 'dr-samir', phone: '+9611200300', description: 'طب وتجميل الأسنان للكبار والصغار' },
+    owner: { name: 'سمير نصر', email: 'owner@samir.test', phone: '+96178000001' },
+    branches: [
+      {
+        name: 'عيادة الأشرفية',
+        slug: 'samir-achrafieh',
+        city: 'بيروت',
+        address: 'الأشرفية، شارع مونو، بناية الياسمين',
+        phone: '+9611200301',
+        feeAmount: '10.00',
+        currency: 'USD',
+        feeType: 'deposit',
+        cancellationPolicyText: 'الإلغاء مجاني قبل 12 ساعة.',
+        cancellationCutoffHours: 12,
+        hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '09:00', closeTime: '18:00' })).concat([{ weekday: 6, openTime: '09:00', closeTime: '14:00' }]),
+        lines: [
+          { name: 'طب الأسنان', codePrefix: 'D', description: 'د. سمير نصر', avgMinutesPerCustomer: 20, countersCount: 1, queuePolicy: 'booked_first', slots: { minutes: 30, from: '09:00', to: '17:00', capacity: 1 } },
+        ],
+      },
+    ],
+    operators: [],
   },
 ];
 
@@ -167,9 +213,23 @@ const guestNames = ['أبو أحمد', 'أم خليل', 'زياد', 'هالة', 
 const allLines = []; // { line, branch, config }
 const owners = {};
 for (const data of businessesData) {
-  const business = await insert(s.businesses, data.business);
+  const plan = plans[data.plan];
+  const business = await insert(s.businesses, { ...data.business, ...planFields(plan, 20) });
   const owner = await insert(s.users, { role: 'business_owner', ...data.owner, passwordHash: hash('Owner@2026'), businessId: business.id });
   owners[business.slug] = owner;
+  // The request that the admin approved 20 days ago (shown in the owner's plan history).
+  await db.insert(s.planRequests).values({
+    businessId: business.id,
+    planId: plan.id,
+    requestedById: owner.id,
+    amount: plan.price,
+    currency: plan.currency,
+    status: 'approved',
+    transactionRef: `WH-${business.id}${plan.id}2026`,
+    reviewedById: admin.id,
+    reviewedAt: NOW.minus({ days: 20 }).toJSDate(),
+    createdAt: NOW.minus({ days: 20, hours: 3 }).toJSDate(),
+  });
 
   const branchBySlug = {};
   for (const b of data.branches) {
@@ -191,6 +251,21 @@ for (const data of businessesData) {
     const operator = await insert(s.users, { role: 'branch_operator', ...fields, passwordHash: hash('Operator@2026'), businessId: business.id });
     await db.insert(s.operatorBranches).values(branchSlugs.map((slug) => ({ userId: operator.id, branchId: branchBySlug[slug].id })));
   }
+}
+
+// A business that registered today, paid, and waits for the admin to approve its plan.
+{
+  const business = await insert(s.businesses, { name: 'صالون زهرة للتجميل', slug: 'zahra-salon', phone: '+9613555000' });
+  const owner = await insert(s.users, { role: 'business_owner', name: 'زهرة خليل', email: 'owner@zahra.test', phone: '+9613555001', passwordHash: hash('Owner@2026'), businessId: business.id });
+  await db.insert(s.planRequests).values({
+    businessId: business.id,
+    planId: plans.growth.id,
+    requestedById: owner.id,
+    amount: plans.growth.price,
+    currency: plans.growth.currency,
+    transactionRef: 'WH-55120934',
+    createdAt: NOW.minus({ minutes: 40 }).toJSDate(),
+  });
 }
 
 // ── Helpers to create rows ───────────────────────────────────────
@@ -663,10 +738,13 @@ Staff logins (/staff/login):
   Platform admin   admin@dawri.test   / Admin@2026
   Owner (hospital) owner@arz.test     / Owner@2026
   Owner (center)   owner@nokhba.test  / Owner@2026
+  Owner (1 branch) owner@samir.test   / Owner@2026   → company link /dr-samir opens the branch
+  Owner (pending)  owner@zahra.test   / Owner@2026   → plan request waiting in Admin → طلبات الخطط
   Operator         reem@arz.test      / Operator@2026   (Hamra)
   Operator         jad@arz.test       / Operator@2026   (Hamra + Jounieh)
   Operator         omar@nokhba.test   / Operator@2026   (Tripoli + Saida)
 
+Company links: /arz-hospital · /nokhba-center · /dr-samir     New business sign-up: /register
 Customer login (/login): phone 70 123 401 → the code appears on /dev/notifications
 Demo customer's live ticket: /t/${demoTicket?.trackingToken ?? '—'}
 `);

@@ -7,6 +7,18 @@ export const STAFF_ROLES = ['platform_admin', 'business_owner', 'branch_operator
 export const CURRENCIES = ['USD', 'LBP'];
 export const FEE_TYPES = ['deposit', 'full'];
 
+// ── Plans (businesses subscribe; the platform admin approves after checking the payment) ──
+export const PLAN_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
+
+// Company links live at the site root (site.com/<slug>), so a slug must never shadow a page.
+export const RESERVED_SLUGS = new Set([
+  'admin', 'owner', 'operator', 'staff', 'login', 'logout', 'register', 'signup', 'welcome', 'me', 'book',
+  'b', 't', 'join', 'lines', 'display', 'dev', 'internal', 'webhooks', 'healthz', 'vendor', 'fonts', 'css',
+  'js', 'images', 'icons', 'push', 'plans', 'pricing', 'about', 'help', 'contact', 'terms', 'privacy',
+  'search', 'api', 'uploads', 'static', 'assets', 'favicon.ico', 'robots.txt', 'manifest.webmanifest',
+  'firebase-messaging-sw.js', 'www', 'mail', 'app', 'dawri',
+]);
+
 // ── Live lines ────────────────────────────────────────
 export const QUEUE_POLICIES = ['fifo', 'booked_first', 'interleave'];
 export const TICKET_SOURCES = ['walk_in', 'appointment'];

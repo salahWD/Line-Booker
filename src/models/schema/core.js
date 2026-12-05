@@ -3,12 +3,37 @@
 // Column names are camelCase here and snake_case in MySQL (drizzle `casing: 'snake_case'`).
 import { sql } from 'drizzle-orm';
 import {
-  mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint,
-  index, unique, check, primaryKey,
+  mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
+  index, uniqueIndex, unique, check, primaryKey,
 } from 'drizzle-orm/mysql-core';
-import { roleEnum, currencyEnum, feeTypeEnum } from './enums.js';
+import { roleEnum, currencyEnum, feeTypeEnum, planRequestStatusEnum } from './enums.js';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
 
+// Subscription plans offered to businesses (managed by the platform admin).
+export const plans = mysqlTable(
+  'plans',
+  {
+    id: id(),
+    name: varchar({ length: 80 }).notNull(),
+    description: text(),
+    price: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
+    currency: currencyEnum().notNull().default('USD'),
+    maxBranches: smallint().notNull().default(1),
+    durationDays: int(), // null = never expires
+    isActive: boolean().notNull().default(true),
+    sortOrder: smallint().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('plans_price_non_negative', sql`${t.price} >= 0`),
+    check('plans_max_branches', sql`${t.maxBranches} between 1 and 500`),
+    check('plans_duration', sql`${t.durationDays} is null or ${t.durationDays} >= 1`),
+  ],
+);
+
+// A business is live (public pages, bookings, tickets) while it is active AND has an approved
+// plan that has not expired. The plan's branch limit is copied here when a request is approved.
 export const businesses = mysqlTable('businesses', {
   id: id(),
   name: varchar({ length: 160 }).notNull(),
@@ -16,6 +41,10 @@ export const businesses = mysqlTable('businesses', {
   phone: varchar({ length: 20 }),
   description: text(),
   isActive: boolean().notNull().default(true),
+  planId: int().references(() => plans.id),
+  maxBranches: smallint().notNull().default(0),
+  planStartedAt: ts(),
+  planExpiresAt: ts(), // null with a plan = never expires
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -43,6 +72,35 @@ export const users = mysqlTable(
       sql`(${t.role} in ('business_owner', 'branch_operator')) = (${t.businessId} is not null)`,
     ),
     index('users_business_idx').on(t.businessId),
+  ],
+);
+
+// "I want this plan" + the Whish transfer details. The platform admin checks the money arrived
+// in the platform's Whish account, then approves (plan activated) or rejects (reason shown).
+// One pending request per business at a time (generated flag inside a unique index).
+export const planRequests = mysqlTable(
+  'plan_requests',
+  {
+    id: id(),
+    businessId: int().notNull().references(() => businesses.id),
+    planId: int().notNull().references(() => plans.id),
+    requestedById: int().notNull().references(() => users.id),
+    amount: decimal({ precision: 12, scale: 2 }).notNull(),
+    currency: currencyEnum().notNull(),
+    status: planRequestStatusEnum().notNull().default('pending'),
+    transactionRef: varchar({ length: 80 }),
+    proofPath: varchar({ length: 255 }),
+    proofMime: varchar({ length: 60 }),
+    proofSize: int(),
+    reviewedById: int().references(() => users.id),
+    reviewedAt: ts(),
+    reviewNote: text(),
+    createdAt: createdAt(),
+    pendingFlag: tinyint().generatedAlwaysAs(sql.raw(`(case when status = 'pending' then 1 end)`), { mode: 'stored' }),
+  },
+  (t) => [
+    uniqueIndex('plan_requests_one_pending').on(t.businessId, t.pendingFlag),
+    index('plan_requests_status_idx').on(t.status, t.createdAt),
   ],
 );
 

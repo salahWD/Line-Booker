@@ -3,10 +3,12 @@
 import { transaction } from '../config/db.js';
 import * as slotModel from '../models/slot.model.js';
 import * as branchModel from '../models/branch.model.js';
+import * as lineModel from '../models/line.model.js';
 import * as access from './access.service.js';
 import * as audit from './audit.service.js';
+import { lineTimeline } from './timeline.service.js';
 import { dateRange, weekdayOf, localToDate, todayIn, addDays, hhmm, dayChip } from '../utils/dates.js';
-import { badRequest, notFound } from '../utils/errors.js';
+import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { LIMITS } from '../config/constants.js';
 import { t } from '../locales/ar.js';
 
@@ -130,12 +132,43 @@ const earliestFor = (branch) => new Date(Date.now() + branch.minNoticeMinutes * 
 
 export async function bookableDates(line, branch) {
   const window = Math.min(branch.bookingWindowDays, LIMITS.bookingWindowDays);
-  const lastDate = addDays(todayIn(branch.timezone), window);
+  const today = todayIn(branch.timezone);
+  const lastDate = addDays(today, window);
   const dates = await slotModel.bookableDates(line.id, earliestFor(branch), lastDate);
-  return dates.map((d) => ({ ...d, ...dayChip(d.date, branch.timezone) }));
+  // Today: slots inside the live line's projected busy time don't count as free.
+  const todayRow = dates.find((d) => d.date === today);
+  if (todayRow) {
+    const slots = await bookableSlots(line, branch, today);
+    todayRow.remaining = slots.filter((x) => !x.blockedByLine).reduce((sum, x) => sum + x.remaining, 0);
+  }
+  return dates.filter((d) => d.remaining > 0).map((d) => ({ ...d, ...dayChip(d.date, branch.timezone) }));
 }
 
+/**
+ * Free slots of a day. Booked dates have priority over the line, but a slot can't be taken while
+ * the people already waiting in the line are projected to still be served at that time: those
+ * slots come back with blockedByLine = true (shown disabled).
+ */
 export async function bookableSlots(line, branch, date) {
   const slots = await slotModel.bookableSlots(line.id, date, earliestFor(branch));
-  return slots.map((s) => ({ id: s.id, time: hhmm(s.localTime), remaining: s.capacity - s.reservedCount, duration: s.durationMinutes }));
+  const timeline = date === todayIn(branch.timezone) && slots.length ? await lineTimeline(line, branch) : null;
+  return slots.map((s) => ({
+    id: s.id,
+    time: hhmm(s.localTime),
+    remaining: s.capacity - s.reservedCount,
+    duration: s.durationMinutes,
+    blockedByLine: timeline ? timeline.blocksSlot(s.startsAt) : false,
+  }));
+}
+
+/**
+ * Booking guard, called inside the booking transaction: for a slot today, lock the line
+ * (line first, then the appointment/slot — the app-wide lock order) and refuse the slot if
+ * the walk-in line is projected to still run at its start time.
+ */
+export async function assertSlotFreeFromLine(tx, line, branch, slot) {
+  if (slot.localDate !== todayIn(branch.timezone)) return;
+  await lineModel.lock(line.id, tx);
+  const timeline = await lineTimeline(line, branch, { tx });
+  if (timeline.blocksSlot(slot.startsAt)) throw conflict(t('appointment.slotLineBusy'));
 }

@@ -1,0 +1,25 @@
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <h1 class="page-title"><%= t('plans.adminTitle') %></h1>
+  <a class="btn btn-primary" href="/admin/plans/new"><%- icon('plus') %> <%= t('plans.newPlan') %></a>
+</div>
+<% if (!list.length) { %>
+  <%- include('../../partials/empty', { message: t('landing.noPlans'), iconName: 'inbox' }) %>
+<% } else { %>
+  <div class="card table-wrap">
+    <table class="table">
+      <thead><tr><th><%= t('plans.name') %></th><th><%= t('plans.price') %></th><th><%= t('plans.maxBranches') %></th><th><%= t('plans.durationDays') %></th><th><%= t('common.status') %></th><th></th></tr></thead>
+      <tbody>
+        <% list.forEach((p) => { %>
+          <tr>
+            <td><span class="font-semibold"><%= p.name %></span><% if (p.description) { %><br><span class="text-xs text-muted"><%= p.description %></span><% } %></td>
+            <td class="num"><%= Number(p.price) <= 0 ? t('plans.free') : fmt.money(p.price, p.currency) %></td>
+            <td class="num"><%= p.maxBranches %></td>
+            <td class="num"><%= p.durationDays ?? '∞' %></td>
+            <td><span class="badge <%= p.isActive ? 'badge-green' : 'badge-gray' %>"><%= p.isActive ? t('common.active') : t('common.inactive') %></span></td>
+            <td><a class="btn btn-secondary btn-sm" href="/admin/plans/<%= p.id %>"><%= t('common.edit') %></a></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>

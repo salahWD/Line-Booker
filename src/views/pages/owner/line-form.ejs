@@ -2,7 +2,7 @@
   const l = line || {};
   const action = line ? `/owner/lines/${line.id}` : `/owner/branches/${branch.id}/lines`;
 %>
-<a class="text-sm text-brand-700 hover:underline" href="/owner/branches/<%= branch.id %>#lines">‹ <%= branch.name %></a>
+<a class="back-link" href="/owner/branches/<%= branch.id %>#lines"><%- icon('back') %><%= branch.name %></a>
 <h1 class="page-title mb-6 mt-2"><%= line ? `${t('owner.editLine')} — ${line.name}` : t('owner.newLine') %></h1>
 
 <form method="post" action="<%= action %>" class="max-w-3xl space-y-6" novalidate>
@@ -25,9 +25,9 @@
     <fieldset class="space-y-2">
       <legend class="sr-only"><%= t('owner.queuePolicy') %></legend>
       <% policies.forEach((p) => { const current = old.queuePolicy ?? l.queuePolicy ?? 'interleave'; %>
-        <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
-          <input type="radio" name="queuePolicy" value="<%= p %>" class="mt-1 accent-brand-600" <%= current === p ? 'checked' : '' %>>
-          <span><span class="font-semibold"><%= t(`policy.names.${p}`) %></span><span class="block text-sm text-slate-600"><%= t(`policy.${p}`, { ratio: l.interleaveRatio ?? 2 }) %></span></span>
+        <label class="flex items-start gap-3 rounded-xl border border-line p-3 has-[:checked]:border-gold has-[:checked]:bg-gold/10">
+          <input type="radio" name="queuePolicy" value="<%= p %>" class="mt-1 accent-gold" <%= current === p ? 'checked' : '' %>>
+          <span><span class="font-semibold"><%= t(`policy.names.${p}`) %></span><span class="block text-sm text-muted"><%= t(`policy.${p}`, { ratio: l.interleaveRatio ?? 2 }) %></span></span>
         </label>
       <% }) %>
     </fieldset>
@@ -44,6 +44,7 @@
       <%- include('../../partials/field', { name: 'alertAheadThreshold', label: t('owner.alertAhead'), type: 'number', required: true, value: l.alertAheadThreshold ?? 2, attrs: 'min="0" max="20" dir="ltr"' }) %>
     </div>
     <%- include('../../partials/checkbox', { name: 'allowRemoteJoin', label: t('owner.allowRemoteJoin'), checked: line ? l.allowRemoteJoin : true }) %>
+    <%- include('../../partials/checkbox', { name: 'requireLogin', label: t('owner.requireLogin'), hint: t('owner.requireLoginHint'), checked: line ? l.requireLogin : false }) %>
     <%- include('../../partials/checkbox', { name: 'isActive', label: t('common.active'), checked: line ? l.isActive : true }) %>
   </section>
 

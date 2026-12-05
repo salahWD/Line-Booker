@@ -1,0 +1,102 @@
+# Design: one visual world for the whole app
+
+Every screen shares the landing page's world: a deep green-black ground, brass for action, teal for
+"live", a Kufi display face for titles. The landing page (`/`) plays it loud (a Persuade page); the
+public company/branch pages, the customer screens and the staff dashboards play it quietly (screens
+people operate).
+
+Files:
+- Tokens and app components: `src/public/css/input.css` (`@theme static` holds every value once).
+- Landing: `src/public/css/landing.css` (classes start with `l-`; its `--l-*` names point at the theme
+  tokens), `src/views/layouts/landing.ejs`, `src/views/pages/public/landing.ejs`, `src/public/js/landing.js`.
+- Icons: `src/utils/icons.js`, available in every view as `icon(name, cls)` and `stars(rating)`.
+
+## Idea
+The page proves the product's one mechanism instead of claiming it: **booked times come first and the
+line flows around them.** The landing hero shows a live ticket counting down; the pinned "moment"
+section plays a day agenda where walk-ins fill the gaps between bookings. The customer's real ticket
+page (`/t/:token`) is the same object at life size, so the promise and the product look alike.
+
+## Tokens (`input.css`, `@theme static`)
+| Role | Token | Value |
+|---|---|---|
+| Ground / ground 2 | `ground`, `ground-2` | `#0b1311` / `#0e1815` (deep green-black, from the brand's green) |
+| Surfaces | `surface`, `surface-2`, `surface-3` | `#13201c`, `#1a2a25`, `#22352f` |
+| Lines | `line`, `line-strong` | ink at 10% / 20% |
+| Text | `ink`, `ink-2`, `muted`, `faint` | `#f1efe6`, `#d6d8cf`, `#a5b0aa` (7:1), `#808c86` (4.6:1, placeholders) |
+| Brass (primary action, selection) | `gold`, `gold-hi`, `gold-ink` | `#d2b16f`, hover `#e2c78d`, text on brass `#17120a` |
+| Live, success | `teal` = `ok` | `#62c6b6` |
+| Attention (called, held, awaiting) | `warn` | `#e7b24a` |
+| Danger (no-show, rejected) | `danger` | `#ec8b7c` |
+| Info (waiting, awaiting check) | `info` | `#93b7dc` |
+| Bone (landing plans band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#f1eee5`, `#13201c`, `#53605a` |
+
+Use the tokens as Tailwind utilities (`bg-surface`, `text-muted`, `border-line`, `bg-gold/10`). Never
+reach for Tailwind's stock palette (`slate`, `emerald`…) in views.
+
+Dark everywhere: customers read the tracker on phones in waiting rooms and on the street, and staff
+keep the console open at a desk all day; the light text keeps 7:1 or more. No violet, no gradient
+text, no glass blur, no emoji or Unicode glyphs as icons.
+
+## Type
+- Display: **Reem Kufi Variable** (self-hosted, `@fontsource-variable/reem-kufi`), weight 500–600,
+  `word-spacing: 0.14em` (its word space is narrow after ر/د/و). Never letter-spacing on Arabic.
+  Used for page titles (`.page-title`), `.display` headings, ticket numbers and big times/amounts.
+- Text: IBM Plex Sans Arabic 400/600 for everything read or operated: labels, buttons, tables, data.
+- Digits stay Western (`latn`). `.num` isolates codes, times and amounts left-to-right; never put it on
+  a mixed Arabic + number string ("12–15 دقيقة") or on Arabic words.
+
+## Layout: minimal, user-first
+Every screen answers "what does this person want to do here?" and puts that first; the rest waits.
+- **One primary action per screen, in reach.** Branch: each service has its two buttons (take a number,
+  book). Ticket: the number and when it's your turn. Booking: day, time, confirm (the confirm bar
+  sticks to the bottom on phones). Operator: "call next" with who is next.
+- **Numbers over sentences.** Show the count, the time, the amount; drop paragraphs that explain the UI.
+  A short hint only where a choice could go wrong (the booking fee, blocked times).
+- **Fold the rest.** Hours, reviews, queue rules, notes, history and policies sit in `.disclosure`
+  rows (open in place, no modals).
+- **Lists are rows, not card grids** (`.rows` + `.row-link`): branches, upcoming appointments, lines.
+- **Show state only when it matters.** A badge when something needs attention (unpaid, awaiting,
+  closed), not for the normal case.
+
+## Components (`input.css`)
+- `.card` (surface, hairline, soft offset shadow); a linked card lifts 2px and takes a brass edge.
+- `.glow-card` / `.ticket`: a card with the brass light at the top. `.ticket` adds the torn-stub divider
+  (`.ticket__tear`) and the display number (`.ticket__num`). Used for the customer ticket, appointment
+  times, sign-in forms and the operator's "call next" panel.
+- `.masthead__title`: the public company/branch page title (Kufi, fluid size), with `.meta-row` under it.
+- `.facts`: label/value pairs in a row split by hairlines. Use it instead of boxes inside boxes.
+- `.rows` / `.row-link`: a list inside one surface, one tap per row, chevron at the end.
+- `.disclosure` (+ `.disclosure__body`, a `chev` icon in the summary): fold-away information.
+- `.btn` + `-primary` (brass) / `-secondary` (hairline) / `-danger` / `-warning` / `-ghost`, sizes
+  `-sm` `-lg` `-icon`: one pill shape, hover up 1px, press to .985.
+- `.input` (inset on ground-2, brass focus), `.prefix-field`, `.file-input`, `.checkbox`, `.label`, `.hint`.
+- `.badge-*`, `.alert-*` (tint + matching edge; the icon carries the colour), `.chip`, `.slot`, `.step`.
+- `.table` (number cells align with the headers), `.stat`, `.nav-link`, `.back-link`, `.link`, `.live-dot`.
+- Staff shell: `.staff-shell` = sidebar (`.staff-side`, ground-2) on wide screens, a top bar with a
+  scrolling strip (`.staff-top`, `.staff-strip`) below 1024px.
+- Empty states: `include('empty', { message, iconName, action })`.
+
+## Motion
+1. **Landing:** the hero entrance (word rise, fade-up, device settle) and one pinned, scroll-scrubbed
+   moment (`#priority`). Loops cycle every 3.2 s and stop off-screen or in a hidden tab.
+2. **Public company/branch pages:** one entrance only, the title settling in (`.rise-in`, 520 ms).
+3. **Everything else:** no load choreography. State changes only: 150 ms transitions on hover, focus and
+   press; the "your turn" overlay and the display board's call flash.
+Easing: `--ease-soft` `cubic-bezier(.2,.8,.2,1)` for UI, `--ease-enter` `cubic-bezier(.22,1,.36,1)` for
+entrances; no bounce. Pages cross-fade on navigation (`@view-transition`, 220 ms). Reduced motion turns
+all of it off: no entrances, no loops, the landing moment shows its finished state, no cross-fade.
+
+## Rules that come from the stack
+- CSP forbids inline `style=""`: positions in the landing agenda are classes (`.at-*`, `.l-w*`), and
+  script sets styles through the CSSOM only.
+- Grids that hold text use `minmax(0, 1fr)` columns (`grid-cols-1` on phones): an RTL overflow is
+  clipped on the left, not scrolled.
+- Content is complete without script: scripts only add motion, live updates and the phone action bar.
+- Alpine `x-bind:class` adds to the static classes, so a bound class (status badges) starts from the
+  bare `badge` class.
+
+## Skills used
+Built with the `impeccable`, `design-taste-frontend` (taste) and `ui-ux-pro-max` skills (installed in
+`~/.claude/skills`). Their CLIs/binaries were not run; their rules were applied by hand and the result
+was checked in headless Chrome at 1440×900 and 390×844 (and with reduced motion on the landing page).

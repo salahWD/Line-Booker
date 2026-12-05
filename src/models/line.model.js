@@ -2,6 +2,7 @@
 import { and, eq, asc, inArray, isNull, sql } from 'drizzle-orm';
 import { lines, linePauses, lineLocks, branches, businesses } from './schema/index.js';
 import { exec, one, insertOne, updateOne } from './db-helpers.js';
+import { liveCondition } from './business.model.js';
 
 export async function findById(id, tx) {
   return one(await exec(tx).select().from(lines).where(eq(lines.id, id)));
@@ -11,7 +12,14 @@ export async function findById(id, tx) {
 export async function findWithBranch(id, tx) {
   return one(
     await exec(tx)
-      .select({ line: lines, branch: branches, businessName: businesses.name, businessActive: businesses.isActive })
+      .select({
+        line: lines,
+        branch: branches,
+        businessName: businesses.name,
+        businessSlug: businesses.slug,
+        // live = active business with an approved plan that has not expired (customers need it)
+        businessLive: sql`(${liveCondition()})`.mapWith((v) => Number(v) === 1),
+      })
       .from(lines)
       .innerJoin(branches, eq(branches.id, lines.branchId))
       .innerJoin(businesses, eq(businesses.id, lines.businessId))

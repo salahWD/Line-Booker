@@ -38,16 +38,19 @@ self.addEventListener('notificationclick', (event) => {
 `);
 }
 
-/** Stores the device's FCM token for the logged-in customer. */
+/** Whose browser this is: the logged-in customer's, and/or the guest device that took a number. */
+const pushOwner = (req) => ({ userId: req.user?.role === 'customer' ? req.user.id : null, deviceHash: req.deviceHash });
+
+/** Stores the browser's FCM token (customers and guests; guests are reached by push only). */
 export async function register(req, res) {
   const { token } = parse(v.pushToken, req.body);
-  await notifications.registerPushToken(req.user.id, token, req.get('user-agent'));
+  await notifications.registerPushToken(pushOwner(req), token, req.get('user-agent'));
   res.json({ ok: true });
 }
 
 /** Mock mode: register a fake token so the push → SMS fallback logic can be exercised locally. */
 export async function registerMock(req, res) {
   if (env.pushProvider !== 'mock') return res.status(404).json({ error: { message: 'not available' } });
-  await notifications.registerPushToken(req.user.id, `mock-device-${randomToken(12)}`, req.get('user-agent'));
+  await notifications.registerPushToken(pushOwner(req), `mock-device-${randomToken(12)}`, req.get('user-agent'));
   res.json({ ok: true, mock: true });
 }

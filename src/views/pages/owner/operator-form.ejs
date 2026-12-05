@@ -2,7 +2,7 @@
   const op = operator || {};
   const selected = (old.branchIds ? [].concat(old.branchIds) : op.branchIds || []).map(Number);
 %>
-<a class="text-sm text-brand-700 hover:underline" href="/owner/operators">‹ <%= t('owner.operators') %></a>
+<a class="back-link" href="/owner/operators"><%- icon('back') %> <%= t('owner.operators') %></a>
 <h1 class="page-title mb-6 mt-2"><%= operator ? t('owner.editOperator') : t('owner.newOperator') %></h1>
 
 <form method="post" action="<%= operator ? `/owner/operators/${operator.id}` : '/owner/operators' %>" class="card max-w-2xl space-y-4" novalidate>
@@ -17,7 +17,7 @@
     <legend class="label"><%= t('owner.assignedBranches') %></legend>
     <div class="grid gap-2 sm:grid-cols-2">
       <% branches.forEach((b) => { %>
-        <label class="flex items-center gap-2 rounded-lg border border-slate-200 p-2">
+        <label class="flex items-center gap-2 rounded-lg border border-line p-2">
           <input type="checkbox" name="branchIds" value="<%= b.id %>" class="checkbox" <%= selected.includes(b.id) ? 'checked' : '' %>>
           <span><%= b.name %></span>
         </label>

@@ -15,7 +15,7 @@ import { nowIn, todayIn, addDays, formatTime } from '../utils/dates.js';
 const LIVE_WINDOW_MINUTES = 120;
 const MIN_LIVE_GAPS = 5;
 const MIN_HISTORY_GAPS = 8;
-const RANGE = { live: [0.8, 1.3], history: [0.7, 1.5], configured: [0.6, 1.7] };
+const RANGE = { live: [0.8, 1.3], history: [0.7, 1.5], configured: [0.6, 1.7], booked: [1, 1.1] };
 const CACHE_MS = 15_000;
 
 const cache = new Map(); // lineId → { at, stats }
@@ -98,7 +98,28 @@ function roundRange(low, high) {
 }
 
 /**
- * Estimate for someone with `ahead` people in front of them.
+ * Shapes a projected wait (from timeline.service) as the estimate the screens show.
+ * `method` is the pace source, or 'booked' for an appointment holder served at their slot.
+ * @returns {{ahead, paceMinutes, lowMin, highMin, expectedFrom, expectedTo, method, computedAt, paused}}
+ */
+export function fromProjection(stats, { waitMinutes, ahead, method }, { timezone, paused = false, now = new Date() } = {}) {
+  const [lowFactor, highFactor] = RANGE[method] ?? RANGE.configured;
+  const [lowMin, highMin] = roundRange(waitMinutes * lowFactor, waitMinutes * highFactor);
+  return {
+    ahead,
+    paceMinutes: Math.round(stats.pace * 10) / 10,
+    lowMin,
+    highMin,
+    expectedFrom: formatTime(new Date(now.getTime() + lowMin * 60_000), timezone),
+    expectedTo: formatTime(new Date(now.getTime() + highMin * 60_000), timezone),
+    method,
+    computedAt: now.toISOString(),
+    paused,
+  };
+}
+
+/**
+ * Estimate for someone with `ahead` people in front of them (pace only, no booked times).
  * @returns {{ahead, paceMinutes, lowMin, highMin, expectedFrom, expectedTo, method, computedAt, paused}}
  */
 export function estimateWait(stats, ahead, { timezone, paused = false, now = new Date() } = {}) {

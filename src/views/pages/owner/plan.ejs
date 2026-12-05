@@ -1,0 +1,86 @@
+<%
+  const tz = timezone;
+  const statusBadge = { pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red', cancelled: 'badge-gray' };
+%>
+<h1 class="page-title mb-6"><%= t('plans.title') %></h1>
+
+<section class="mb-8 space-y-3" aria-label="<%= t('plans.current') %>">
+  <% if (pending) { %>
+    <div class="alert alert-info flex-col items-start gap-3 sm:flex-row sm:items-center">
+      <div class="flex-1">
+        <p class="font-bold"><%- icon('hourglass') %> <%= t('plans.pendingTitle') %></p>
+        <p><%= t('plans.pendingText', { name: pending.plan.name, date: fmt.dateTime(pending.request.createdAt, tz) }) %></p>
+        <p class="mt-1 text-sm"><%= t('payment.amountLabel') %>: <span class="num font-semibold"><%= fmt.money(pending.request.amount, pending.request.currency) %></span>
+          <% if (pending.request.transactionRef) { %> · <%= t('payment.transactionRef') %>: <span class="num" dir="ltr"><%= pending.request.transactionRef %></span><% } %>
+          <% if (pending.request.proofPath) { %> · <a class="text-gold underline" href="/owner/plan/requests/<%= pending.request.id %>/proof" target="_blank" rel="noopener"><%= t('plans.proof') %></a><% } %>
+        </p>
+      </div>
+      <form method="post" action="/owner/plan/requests/<%= pending.request.id %>/cancel" data-confirm="<%= t('plans.cancelConfirm') %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-secondary btn-sm" type="submit"><%= t('plans.cancelRequest') %></button>
+      </form>
+    </div>
+  <% } %>
+
+  <% if (lastRejected) { %>
+    <div class="alert alert-error">
+      <div>
+        <p class="font-bold"><%= t('plans.rejectedTitle') %> (<%= lastRejected.plan.name %>)</p>
+        <p><%= t('plans.rejectedText', { reason: lastRejected.request.reviewNote || '—' }) %></p>
+      </div>
+    </div>
+  <% } %>
+
+  <% if (live && current) { %>
+    <div class="card flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="text-xs text-muted"><%= t('plans.current') %></p>
+        <p class="text-xl font-bold"><%= current.name %></p>
+        <p class="muted"><%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, tz) }) : t('plans.activeForever') %> · <%= t('plans.branchesUsed', { active: activeBranches, max: business.maxBranches }) %></p>
+      </div>
+      <a href="/owner" class="btn btn-primary"><%= t('landing.ctaDashboard') %></a>
+    </div>
+  <% } else if (expired) { %>
+    <p class="alert alert-warning"><%- icon('alert') %> <%= t('plans.expired', { date: fmt.date(business.planExpiresAt, tz) }) %></p>
+  <% } else if (!pending) { %>
+    <p class="alert alert-info"><%- icon('info') %><span><%= t('plans.none') %></span></p>
+  <% } %>
+</section>
+
+<section aria-labelledby="plans-title" class="mb-8">
+  <h2 id="plans-title" class="section-title mb-4"><%= t('plans.choose') %></h2>
+  <% if (!plans.length) { %>
+    <p class="muted"><%= t('landing.noPlans') %></p>
+  <% } else { %>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <% plans.forEach((plan) => { const isCurrent = live && current && current.id === plan.id; %>
+        <%- include('../../partials/plan-card', {
+          plan,
+          href: `/owner/plan/${plan.id}/pay`,
+          label: isCurrent ? t('plans.renew') : t('plans.choosePlan'),
+          highlight: isCurrent,
+          disabled: Boolean(pending),
+        }) %>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<% if (history.length) { %>
+  <section class="card table-wrap" aria-labelledby="history-title">
+    <h2 id="history-title" class="section-title mb-3"><%= t('plans.history') %></h2>
+    <table class="table">
+      <thead><tr><th><%= t('plans.requestedAt') %></th><th><%= t('plans.planLabel') %></th><th><%= t('payment.amountLabel') %></th><th><%= t('common.status') %></th></tr></thead>
+      <tbody>
+        <% history.forEach(({ request, plan }) => { %>
+          <tr>
+            <td class="num"><%= fmt.dateTime(request.createdAt, tz) %></td>
+            <td><%= plan.name %></td>
+            <td class="num"><%= Number(request.amount) <= 0 ? t('plans.free') : fmt.money(request.amount, request.currency) %></td>
+            <td><span class="badge <%= statusBadge[request.status] %>"><%= t(`plans.statusLabels.${request.status}`) %></span><% if (request.status === 'rejected' && request.reviewNote) { %><span class="muted block text-xs"><%= request.reviewNote %></span><% } %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </section>
+<% } %>

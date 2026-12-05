@@ -12,3 +12,9 @@ publicRoutes.get('/b/:slug/events', c.branchEvents);
 
 // Must be served from the site root so it can receive push notifications for every page.
 publicRoutes.get('/firebase-messaging-sw.js', push.serviceWorker);
+
+// Company links (site.com/<company>, site.com/<company>/<branch>). Mounted after every other
+// router: a reserved or unknown name falls through to the 404 page.
+export const companyRoutes = Router();
+companyRoutes.get('/:companySlug', c.company);
+companyRoutes.get('/:companySlug/:branchSlug', c.companyBranch);

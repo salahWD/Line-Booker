@@ -49,6 +49,8 @@ export const lines = mysqlTable(
     lateGraceMinutes: int().notNull().default(10),
     checkinOpenMinutes: int().notNull().default(60),
     allowRemoteJoin: boolean().notNull().default(true),
+    // Off: anyone can take a number (a guest is known by their device). On: phone login first.
+    requireLogin: boolean().notNull().default(false),
     defaultAlertLeadMinutes: int().notNull().default(15),
     alertAheadThreshold: smallint().notNull().default(2),
     isOpen: boolean().notNull().default(true),
@@ -222,6 +224,9 @@ export const queueTickets = mysqlTable(
     source: ticketSourceEnum().notNull(),
     appointmentId: int().references(() => appointments.id),
     customerId: int().references(() => users.id),
+    // Guest who took a number without logging in: SHA-256 of their device key (cookie).
+    // Only the device holding that key may change the ticket; logging in moves it to the account.
+    deviceHash: varchar({ length: 64 }),
     guestName: varchar({ length: 120 }),
     phone: varchar({ length: 20 }),
     priorityGroup: priorityGroupEnum().notNull(),
@@ -249,10 +254,11 @@ export const queueTickets = mysqlTable(
   (t) => [
     lineRef('tickets_line_fk', t),
     unique('tickets_line_day_number_uq').on(t.lineId, t.serviceDate, t.number),
-    // Never two active tickets for the same appointment or the same customer in one line.
-    // (Rows with a NULL appointment/customer are ignored by these unique indexes.)
+    // Never two active tickets for the same appointment, customer or guest device in one line.
+    // (Rows with a NULL appointment/customer/device are ignored by these unique indexes.)
     uniqueIndex('tickets_one_active_per_appointment').on(t.appointmentId, t.activeFlag),
     uniqueIndex('tickets_one_active_per_customer').on(t.lineId, t.customerId, t.activeFlag),
+    uniqueIndex('tickets_one_active_per_device').on(t.lineId, t.deviceHash, t.activeFlag),
     index('tickets_line_status_idx').on(t.lineId, t.status),
     index('tickets_line_day_idx').on(t.lineId, t.serviceDate),
     index('tickets_customer_idx').on(t.customerId),

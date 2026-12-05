@@ -7,11 +7,11 @@ export async function findById(id, tx) {
   return one(await exec(tx).select().from(users).where(eq(users.id, id)));
 }
 
-/** User plus their business's active flag (staff accounts are blocked when the business is suspended). */
+/** User plus their business (staff accounts are blocked when the business is suspended). */
 export async function findWithBusiness(id, tx) {
   return one(
     await exec(tx)
-      .select({ user: users, businessActive: businesses.isActive, businessName: businesses.name })
+      .select({ user: users, businessActive: businesses.isActive, businessName: businesses.name, business: businesses })
       .from(users)
       .leftJoin(businesses, eq(businesses.id, users.businessId))
       .where(eq(users.id, id)),

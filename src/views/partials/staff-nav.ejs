@@ -1,52 +1,78 @@
 <%
-  // Links per role. Operators and owners share the line console and the appointments pages.
-  const links = {
+  // Links per role: [href, label, icon]. Operators and owners share the line console and the appointments pages.
+  const roleLinks = {
     platform_admin: [
-      ['/admin', t('admin.overview')],
-      ['/admin/payments', t('admin.payments')],
-      ['/admin/businesses', t('admin.businesses')],
-      ['/admin/settlement', t('admin.settlement')],
-      ['/admin/settings', t('admin.settings')],
-      ['/admin/notifications', t('admin.notifications')],
-      ['/admin/audit', t('admin.audit')],
+      ['/admin', t('admin.overview'), 'grid'],
+      ['/admin/payments', t('admin.payments'), 'wallet'],
+      ['/admin/plan-requests', t('admin.planRequests'), 'inbox'],
+      ['/admin/businesses', t('admin.businesses'), 'building'],
+      ['/admin/plans', t('admin.plans'), 'layers'],
+      ['/admin/settlement', t('admin.settlement'), 'banknote'],
+      ['/admin/settings', t('admin.settings'), 'sliders'],
+      ['/admin/notifications', t('admin.notifications'), 'bell'],
+      ['/admin/audit', t('admin.audit'), 'file'],
     ],
     business_owner: [
-      ['/owner', t('owner.overview')],
-      ['/operator', t('operator.title')],
-      ['/operator/appointments', t('owner.appointments')],
-      ['/owner/branches', t('owner.branches')],
-      ['/owner/operators', t('owner.operators')],
-      ['/owner/reports', t('owner.reports')],
-      ['/owner/reviews', t('owner.reviews')],
-      ['/owner/audit', t('owner.audit')],
+      ['/owner', t('owner.overview'), 'grid'],
+      ['/operator', t('operator.title'), 'ticket'],
+      ['/operator/appointments', t('owner.appointments'), 'calendar'],
+      ['/owner/branches', links.isSingleBranch(currentUser.business) ? t('owner.myBranch') : t('owner.branches'), 'building'],
+      ['/owner/company', t('owner.company'), 'link'],
+      ['/owner/plan', t('owner.plan'), 'layers'],
+      ['/owner/operators', t('owner.operators'), 'users'],
+      ['/owner/reports', t('owner.reports'), 'chart'],
+      ['/owner/reviews', t('owner.reviews'), 'star'],
+      ['/owner/audit', t('owner.audit'), 'file'],
     ],
     branch_operator: [
-      ['/operator', t('operator.title')],
-      ['/operator/appointments', t('operator.appointmentsTitle')],
+      ['/operator', t('operator.title'), 'ticket'],
+      ['/operator/appointments', t('operator.appointmentsTitle'), 'calendar'],
     ],
   }[currentUser.role] || [];
+  // Before the plan is approved an owner only has the plan page.
+  const ownerLocked = currentUser.role === 'business_owner' && !(currentUser.business && currentUser.business.planId && (!currentUser.business.planExpiresAt || new Date(currentUser.business.planExpiresAt) > new Date()) && currentUser.business.isActive);
+  const navLinks = ownerLocked ? [['/owner/plan', t('owner.plan'), 'layers']] : roleLinks;
   const isActive = (href) => href === currentPath || (href.length > 7 && currentPath.startsWith(href));
+  const area = { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), branch_operator: t('nav.operator') }[currentUser.role];
+  const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></a>`;
 %>
-<header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
-  <div class="container-app flex max-w-7xl items-center justify-between gap-3 py-3">
-    <a href="/" class="flex items-center gap-2 font-bold text-brand-700">
-      <img src="/images/icon.svg" alt="" class="size-7" width="28" height="28">
-      <span><%= appName %></span>
-      <% if (currentUser.businessName) { %><span class="hidden text-sm font-medium text-slate-500 sm:inline">· <%= currentUser.businessName %></span><% } %>
-    </a>
-    <div class="flex items-center gap-2 text-sm">
-      <span class="hidden text-slate-600 sm:inline"><%= currentUser.name %></span>
-      <form method="post" action="/logout">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button class="btn btn-secondary btn-sm" type="submit"><%= t('nav.logout') %></button>
-      </form>
-    </div>
+<%# Wide screens: a sidebar on the start side (right in RTL). %>
+<aside class="staff-side" aria-label="<%= t('nav.menu') %>">
+  <div class="px-2">
+    <a href="/" class="l-brand text-2xl"><img src="/images/icon.svg" alt="" width="28" height="28" class="size-7"><span><%= appName %></span></a>
+    <p class="mt-2 text-sm font-semibold text-ink-2"><%= currentUser.businessName || area %></p>
+    <% if (currentUser.businessName) { %><p class="text-xs text-muted"><%= area %></p><% } %>
   </div>
-  <nav class="container-app max-w-7xl" aria-label="<%= t('nav.menu') %>">
-    <ul class="-mb-px flex gap-1 overflow-x-auto pb-2">
-      <% links.forEach(([href, label]) => { %>
-        <li><a href="<%= href %>" class="nav-link <%= isActive(href) ? 'nav-link-active' : '' %>" <%= isActive(href) ? 'aria-current=page' : '' %>><%= label %></a></li>
-      <% }) %>
+  <nav class="flex-1">
+    <ul class="grid gap-0.5">
+      <% navLinks.forEach((link) => { %><li><%- navItem(link) %></li><% }) %>
+    </ul>
+  </nav>
+  <div class="border-t border-line px-2 pt-4">
+    <p class="flex items-center gap-2 text-sm text-ink-2"><%- icon('user', 'size-4 text-faint') %><span class="truncate"><%= currentUser.name %></span></p>
+    <form method="post" action="/logout" class="mt-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-secondary btn-sm w-full" type="submit"><%- icon('logout') %><%= t('nav.logout') %></button>
+    </form>
+  </div>
+</aside>
+
+<%# Phones and tablets: a bar plus a scrolling strip of the same links. %>
+<header class="staff-top">
+  <div class="flex h-14 items-center justify-between gap-3 px-4">
+    <a href="/" class="l-brand min-w-0 text-xl">
+      <img src="/images/icon.svg" alt="" width="24" height="24" class="size-6">
+      <span><%= appName %></span>
+      <% if (currentUser.businessName) { %><span class="truncate font-sans text-sm font-medium text-muted">· <%= currentUser.businessName %></span><% } %>
+    </a>
+    <form method="post" action="/logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><span class="sr-only sm:not-sr-only"><%= t('nav.logout') %></span></button>
+    </form>
+  </div>
+  <nav aria-label="<%= t('nav.menu') %>">
+    <ul class="staff-strip">
+      <% navLinks.forEach((link) => { %><li><%- navItem(link) %></li><% }) %>
     </ul>
   </nav>
 </header>

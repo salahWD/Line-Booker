@@ -1,14 +1,14 @@
-<p class="text-sm font-semibold text-brand-700"><%= businessName %> · <%= branch.name %></p>
-<h1 class="page-title mb-6"><%= t('appointment.chooseLine') %></h1>
+<a class="back-link" href="/b/<%= branch.slug %>"><%- icon('back') %><%= businessName %> · <%= branch.name %></a>
+<h1 class="page-title mb-6 mt-3"><%= t('appointment.chooseLine') %></h1>
 <ul class="grid gap-3 sm:grid-cols-2">
   <% lines.forEach((line) => { %>
     <li>
-      <a href="/book/<%= branch.slug %>/<%= line.id %>" class="card flex items-center justify-between gap-3 hover:border-brand-300">
+      <a href="/book/<%= branch.slug %>/<%= line.id %>" class="card group flex items-center justify-between gap-3 sm:p-6">
         <span>
-          <span class="block text-lg font-bold"><%= line.name %></span>
+          <span class="display block text-xl"><%= line.name %></span>
           <% if (line.description) { %><span class="muted"><%= line.description %></span><% } %>
         </span>
-        <span aria-hidden="true" class="text-2xl text-brand-600">‹</span>
+        <%- icon('arrow', 'size-6 text-gold transition-transform duration-150 group-hover:-translate-x-1') %>
       </a>
     </li>
   <% }) %>

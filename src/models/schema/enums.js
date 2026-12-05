@@ -6,6 +6,7 @@ import * as C from '../../config/constants.js';
 export const roleEnum = () => mysqlEnum(C.ROLES);
 export const currencyEnum = () => mysqlEnum(C.CURRENCIES);
 export const feeTypeEnum = () => mysqlEnum(C.FEE_TYPES);
+export const planRequestStatusEnum = () => mysqlEnum(C.PLAN_REQUEST_STATUSES);
 export const queuePolicyEnum = () => mysqlEnum(C.QUEUE_POLICIES);
 export const ticketSourceEnum = () => mysqlEnum(C.TICKET_SOURCES);
 export const priorityGroupEnum = () => mysqlEnum(C.PRIORITY_GROUPS);

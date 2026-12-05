@@ -1,6 +1,9 @@
 // Customer phone/OTP login, first-time name, staff login and logout.
 import * as otp from '../services/otp.service.js';
 import * as auth from '../services/auth.service.js';
+import * as businessService from '../services/business.service.js';
+import * as planService from '../services/plan.service.js';
+import * as lineService from '../services/line.service.js';
 import { loginSession, logoutSession } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
@@ -48,6 +51,8 @@ export async function verifyCode(req, res) {
   await otp.verifyCode(phone, code);
   const user = await auth.customerFromVerifiedPhone(phone);
   await loginSession(req, user.id);
+  // Numbers taken on this device as a guest now belong to the account.
+  await lineService.claimGuestTickets(user, req.deviceHash);
   const target = safeNext(next, '/me');
   res.redirect(user.name ? target : `/welcome?next=${encodeURIComponent(target)}`);
 }
@@ -79,4 +84,27 @@ export async function logout(req, res) {
   await logoutSession(req);
   res.clearCookie('sid');
   res.redirect('/');
+}
+
+// ── Business sign-up ─────────────────────────────────────────────
+
+export async function showRegister(req, res) {
+  if (req.user?.role === 'business_owner') return res.redirect('/owner/plan');
+  const plans = await planService.listPublic();
+  // The landing page's "your company link" box sends ?slug=… to prefill the link field.
+  const slug = String(req.query.slug ?? '').trim().toLowerCase();
+  res.render('pages/public/register', {
+    title: t('register.title'),
+    plans,
+    selectedPlan: String(req.query.plan ?? ''),
+    prefillSlug: /^[a-z0-9-]{3,50}$/.test(slug) ? slug : '',
+  });
+}
+
+export async function register(req, res) {
+  const data = parse(v.registerBusiness, req.body);
+  const { owner } = await businessService.register(data, clientIp(req));
+  await loginSession(req, owner.id);
+  req.flash('success', t('register.welcome'));
+  res.redirect(data.plan ? `/owner/plan/${data.plan}/pay` : '/owner/plan');
 }

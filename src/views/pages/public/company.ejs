@@ -1,0 +1,31 @@
+<%# A company's own page (site.com/<company>): its name, then one row per branch. One tap opens the branch. %>
+<header class="mb-7">
+  <h1 class="masthead__title rise-in"><%= business.name %></h1>
+  <% if (business.description) { %><p class="rise-in rise-in-2 mt-2 max-w-xl text-muted"><%= business.description %></p><% } %>
+</header>
+
+<% if (!cards.length) { %>
+  <%- include('../../partials/empty', { message: t('company.noBranches'), iconName: 'building' }) %>
+<% } else { %>
+  <ul class="rows" aria-label="<%= t('company.branchesTitle') %>">
+    <% cards.forEach((b) => { %>
+      <li>
+        <a href="<%= b.href %>" class="row-link">
+          <span class="min-w-0 flex-1">
+            <span class="display block text-xl sm:text-2xl"><%= b.name %></span>
+            <span class="muted mt-0.5 block truncate"><%= b.city %></span>
+          </span>
+          <% if (b.today.open === true) { %>
+            <span class="shrink-0 text-end text-sm">
+              <span class="flex items-center justify-end gap-1.5 font-semibold text-teal"><span class="live-dot" aria-hidden="true"></span><%= t('company.openNow') %></span>
+              <span class="mt-0.5 block text-muted"><span class="num"><%= b.waiting %></span> <%= t('branch.waiting') %></span>
+            </span>
+          <% } else { %>
+            <span class="shrink-0 text-sm text-faint"><%= t('company.closedNow') %></span>
+          <% } %>
+          <%- icon('chevron-fwd') %>
+        </a>
+      </li>
+    <% }) %>
+  </ul>
+<% } %>

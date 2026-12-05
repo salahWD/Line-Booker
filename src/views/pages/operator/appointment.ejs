@@ -1,5 +1,5 @@
 <% const tz = view.timezone; %>
-<a class="text-sm text-brand-700 hover:underline" href="/operator/appointments?date=<%= a.localDate %>">‹ <%= t('operator.appointmentsTitle') %></a>
+<a class="back-link" href="/operator/appointments?date=<%= a.localDate %>"><%- icon('back') %><%= t('operator.appointmentsTitle') %></a>
 <div class="mb-6 mt-2 flex flex-wrap items-start justify-between gap-3">
   <div>
     <h1 class="page-title"><%= view.customerName || '—' %></h1>
@@ -18,16 +18,16 @@
         <div><dt class="muted"><%= t('common.branch') %></dt><dd class="font-semibold"><%= view.branchName %> — <%= view.lineName %></dd></div>
         <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-semibold"><%= fmt.date(a.localDate, tz) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></dd></div>
         <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-semibold"><%= a.reference %></dd></div>
-        <div><dt class="muted"><%= t('common.amount') %></dt><dd class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %> <span class="text-sm text-slate-500">(<%= t(`payment.feeTypes.${a.feeType}`) %>)</span></dd></div>
+        <div><dt class="muted"><%= t('common.amount') %></dt><dd class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %> <span class="text-sm text-muted">(<%= t(`payment.feeTypes.${a.feeType}`) %>)</span></dd></div>
       </dl>
-      <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-slate-50 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
-      <% if (a.cancelReason) { %><p class="mt-2 text-sm text-rose-700"><%= t('common.reason') %>: <%= a.cancelReason %></p><% } %>
-      <p class="hint mt-4">🔒 <%= t('owner.paymentReadonly') %></p>
+      <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-surface-2 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
+      <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <%= a.cancelReason %></p><% } %>
+      <p class="hint mt-4"><%- icon('lock') %> <%= t('owner.paymentReadonly') %></p>
     </section>
 
     <% if (view.ticket) { %>
-      <a href="/operator/lines/<%= view.ticket.lineId %>" class="card flex items-center justify-between border-brand-300 bg-brand-50">
-        <span class="num text-3xl font-bold text-brand-700"><%= view.ticket.displayCode %></span>
+      <a href="/operator/lines/<%= view.ticket.lineId %>" class="card flex items-center justify-between border-gold/30 bg-gold/10">
+        <span class="num text-3xl font-bold text-gold"><%= view.ticket.displayCode %></span>
         <%- include('../../partials/badge', { kind: 'ticket', value: view.ticket.status }) %>
       </a>
     <% } %>
@@ -40,7 +40,7 @@
       <% if (a.status === 'confirmed') { %>
         <form method="post" action="/operator/appointments/<%= a.id %>/check-in">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="btn btn-primary w-full" type="submit">📍 <%= t('operator.checkIn') %></button>
+          <button class="btn btn-primary w-full" type="submit"><%- icon('pin') %> <%= t('operator.checkIn') %></button>
         </form>
       <% } %>
       <% if (['confirmed', 'checked_in'].includes(a.status) && new Date(a.startsAt) < new Date()) { %>
@@ -63,7 +63,7 @@
       <h2 class="section-title mb-3"><%= t('appointment.history') %></h2>
       <ol class="space-y-2 text-sm">
         <% view.events.forEach(({ event, actorName }) => { %>
-          <li class="border-b border-slate-100 pb-2">
+          <li class="border-b border-line pb-2">
             <p class="font-semibold"><%= t(`appointment.events.${event.type}`) %></p>
             <p class="muted"><span class="num"><%= fmt.dateTime(event.createdAt, tz) %></span><%= actorName ? ` · ${actorName}` : '' %></p>
           </li>

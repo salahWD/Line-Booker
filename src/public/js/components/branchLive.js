@@ -38,13 +38,14 @@ export default () => ({
   /** Values shown on one line card. */
   lineState(id) {
     const line = this.lines[id];
-    if (!line) return { waiting: '—', range: '—', pace: '—', closed: false, paused: false };
+    if (!line) return { waiting: '—', range: '—', pace: '—', closed: false, paused: false, open: false };
     return {
       waiting: line.waiting,
       range: `${line.estimate.lowMin}–${line.estimate.highMin}`,
       pace: line.estimate.paceMinutes,
       closed: !line.isOpen,
       paused: line.paused,
+      open: line.isOpen && !line.paused,
     };
   },
 });

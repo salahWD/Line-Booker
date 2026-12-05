@@ -1,5 +1,6 @@
 <div class="mx-auto max-w-md">
-  <div class="card space-y-5">
+  <div class="glow-card space-y-5">
+    <span class="flex size-12 items-center justify-center rounded-full bg-gold/12 text-gold"><%- icon('smartphone', 'size-6') %></span>
     <div>
       <h1 class="page-title"><%= t('auth.customerTitle') %></h1>
       <p class="muted mt-1"><%= t('auth.customerIntro') %></p>
@@ -11,8 +12,8 @@
       <button type="submit" class="btn btn-primary w-full"><%= t('auth.sendCode') %></button>
     </form>
     <% if (mockNotifications) { %>
-      <p class="alert alert-info"><span aria-hidden="true">🧪</span><span><%= t('auth.devHint') %> <a class="font-semibold underline" href="/dev/notifications" target="_blank" rel="noopener"><%= t('auth.devLink') %></a></span></p>
+      <p class="alert alert-info"><%- icon('flask') %><span><%= t('auth.devHint') %> <a class="font-semibold underline" href="/dev/notifications" target="_blank" rel="noopener"><%= t('auth.devLink') %></a></span></p>
     <% } %>
   </div>
-  <p class="mt-4 text-center text-sm"><a class="text-brand-700 hover:underline" href="/staff/login"><%= t('nav.staffLogin') %></a></p>
+  <p class="mt-5 text-center text-sm"><a class="link" href="/staff/login"><%= t('nav.staffLogin') %></a></p>
 </div>

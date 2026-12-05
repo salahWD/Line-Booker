@@ -7,9 +7,12 @@
 //
 // A branch outside the user's scope is reported as "not found" (404), never 403,
 // so IDs of other businesses cannot be discovered by guessing.
+//
+// Tickets: `ownsTicket` decides whether a customer or a guest device may change a ticket.
 import * as userModel from '../models/user.model.js';
 import * as branchModel from '../models/branch.model.js';
 import * as lineModel from '../models/line.model.js';
+import { timingSafeEqual } from 'node:crypto';
 import { notFound, forbidden } from '../utils/errors.js';
 
 /** Branch IDs the user can manage, or null meaning "all" (platform admin). */
@@ -62,4 +65,27 @@ export function assertOwnerOf(user, businessId) {
 
 export function assertPlatformAdmin(user) {
   if (user?.role !== 'platform_admin') throw forbidden();
+}
+
+// ─── Tickets: who may change one ────────────────────────────────────────────
+
+const sameHash = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length
+  && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * Did this viewer take the ticket? `viewer` = { user, deviceHash } (see middleware/device.js).
+ *   • customer ticket → the same logged-in customer
+ *   • guest ticket    → the browser holding the device key it was taken with
+ *   • walk-in added by staff → whoever has its private link (sent to the phone staff typed in)
+ * Anyone else with the link may only watch it.
+ */
+export function ownsTicket(ticket, { user, deviceHash } = {}) {
+  if (ticket.customerId) return user?.role === 'customer' && user.id === ticket.customerId;
+  if (ticket.deviceHash) return sameHash(ticket.deviceHash, deviceHash);
+  return true;
+}
+
+/** Changing a ticket you did not take reports "not found", like every other out-of-scope record. */
+export function assertTicketOwner(ticket, viewer) {
+  if (!ticket || !ownsTicket(ticket, viewer)) throw notFound();
 }

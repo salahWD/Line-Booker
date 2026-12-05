@@ -30,6 +30,7 @@ import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import * as settings from './settings.service.js';
 import * as notifications from './notification.service.js';
+import { assertSlotFreeFromLine } from './availability.service.js';
 import * as realtime from './realtime.service.js';
 import { appointmentReference } from '../utils/codes.js';
 import { formatMoney, isFree } from '../utils/money.js';
@@ -54,7 +55,7 @@ function smsVars(appointment, branch) {
 
 async function loadBookableLine(lineId) {
   const found = await lineModel.findWithBranch(Number(lineId));
-  if (!found || !found.line.isActive || !found.branch.isActive || !found.businessActive) throw notFound();
+  if (!found || !found.line.isActive || !found.branch.isActive || !found.businessLive) throw notFound();
   return found;
 }
 
@@ -70,6 +71,7 @@ export async function hold(customer, lineId, { slotId, note }) {
     if (!slot || slot.lineId !== line.id) throw notFound();
     const earliest = Date.now() + branch.minNoticeMinutes * 60_000;
     if (new Date(slot.startsAt).getTime() < earliest) throw badRequest(t('appointment.slotTooSoon'));
+    await assertSlotFreeFromLine(tx, line, branch, slot);
 
     // The capacity guard: succeeds only while reserved_count < capacity.
     const reserved = await slotModel.reserve(slot.id, tx);
@@ -237,9 +239,13 @@ export async function reschedule(customer, reference, newSlotId) {
   if (!detail.allowReschedule) throw badRequest(t('appointment.rescheduleNotAllowed'));
   if (!['held', 'confirmed'].includes(appointment.status)) throw badRequest(t('appointment.rescheduleNotAllowed'));
   assertBeforeCutoff(detail);
-  const { branch } = await loadBookableLine(appointment.lineId);
+  const { line, branch } = await loadBookableLine(appointment.lineId);
+  const target = await slotModel.findById(Number(newSlotId));
+  if (!target || target.lineId !== appointment.lineId) throw notFound();
 
   return transaction(async (tx) => {
+    // Line lock (if the new slot is today) comes before the appointment lock.
+    await assertSlotFreeFromLine(tx, line, branch, target);
     const locked = await appointmentModel.findByIdForUpdate(appointment.id, tx);
     if (!['held', 'confirmed'].includes(locked.status)) throw conflict(t('common.errorGeneric'));
 

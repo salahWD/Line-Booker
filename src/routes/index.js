@@ -1,6 +1,6 @@
 // All routes. Each file groups the URLs of one area; access rules are applied per router.
 import { Router } from 'express';
-import { publicRoutes } from './public.routes.js';
+import { publicRoutes, companyRoutes } from './public.routes.js';
 import { authRoutes } from './auth.routes.js';
 import { customerRoutes } from './customer.routes.js';
 import { ticketRoutes } from './ticket.routes.js';
@@ -20,3 +20,4 @@ routes.use('/operator', operatorRoutes);
 routes.use('/owner', ownerRoutes);
 routes.use('/admin', adminRoutes);
 routes.use('/dev', devRoutes);
+routes.use(companyRoutes); // site.com/<company>[/<branch>] — must stay last

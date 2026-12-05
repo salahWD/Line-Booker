@@ -8,6 +8,11 @@
 //      check-in without duplicate tickets, "approaching" alert sent once)
 //   4. Note privacy
 //   5. Payment confirmation permissions
+//   6. Plans (business sign-up → plan request → admin approval, branch limit, company links)
+//      and the line/booking interplay (booked times first, the walk-in line blocks slots)
+//   7. Guests: anyone takes a number (known by a device key); only that device or the
+//      account it moved to may change the ticket; login-only lines; booking needs an account.
+//      Includes a real HTTP run (cookies, CSRF) against the app on a random local port.
 import assert from 'node:assert/strict';
 import { DateTime } from 'luxon';
 import { pool } from '../src/config/db.js';
@@ -23,12 +28,23 @@ import * as payments from '../src/services/payment.service.js';
 import * as lineService from '../src/services/line.service.js';
 import * as alerts from '../src/services/alert.service.js';
 import * as notes from '../src/services/note.service.js';
+import * as planModel from '../src/models/plan.model.js';
+import * as planService from '../src/services/plan.service.js';
+import * as businessService from '../src/services/business.service.js';
+import * as branchService from '../src/services/branch.service.js';
+import * as availability from '../src/services/availability.service.js';
+import { lineTimeline } from '../src/services/timeline.service.js';
+import { registerBusiness } from '../src/validators/customer.validators.js';
 import { orderQueue, orderedWaiting } from '../src/services/queueOrder.service.js';
 import { randomToken } from '../src/utils/codes.js';
+import * as ticketModel from '../src/models/ticket.model.js';
+import * as notificationService from '../src/services/notification.service.js';
+import { deviceHashOf } from '../src/middleware/device.js';
+import { app } from '../src/app.js';
 
 const TZ = 'Asia/Beirut';
 const tag = Date.now().toString(36);
-const created = { businesses: [], users: [] };
+const created = { businesses: [], users: [], plans: [], devices: [], sessions: [] };
 let passed = 0;
 let failed = 0;
 
@@ -69,8 +85,18 @@ async function user(role, extra = {}) {
   return u;
 }
 
-async function business(name) {
-  const b = await businessModel.create({ name, slug: `check-${tag}-${created.businesses.length}` });
+// Hidden plan (inactive, so it never shows on the landing page) that makes fixture businesses live.
+let fixturePlan = null;
+async function plan(fields = {}) {
+  const p = await planModel.create({ name: `check-${tag}`, price: '0', currency: 'USD', maxBranches: 10, durationDays: null, isActive: false, ...fields });
+  created.plans.push(p.id);
+  return p;
+}
+
+async function business(name, { live = true } = {}) {
+  fixturePlan ??= await plan();
+  const planFields = live ? { planId: fixturePlan.id, maxBranches: fixturePlan.maxBranches, planStartedAt: new Date() } : {};
+  const b = await businessModel.create({ name, slug: `check-${tag}-${created.businesses.length}`, ...planFields });
   created.businesses.push(b.id);
   return b;
 }
@@ -142,12 +168,62 @@ async function cleanup() {
   await q('delete from `lines` where business_id in (:biz)');
   await q('delete from operator_branches where user_id in (:users)');
   await q('delete from push_tokens where user_id in (:users)');
+  if (created.devices.length) {
+    await pool.query('delete from notifications where device_hash in (?)', [created.devices]);
+    await pool.query('delete from push_tokens where device_hash in (?)', [created.devices]);
+  }
+  if (created.sessions.length) await pool.query('delete from sessions where sid in (?)', [created.sessions]);
   await q('delete from audit_logs where business_id in (:biz) or actor_user_id in (:users)');
   await q('delete from branches where business_id in (:biz)');
   await q('delete from otp_codes where phone in (select phone from users where id in (:users))');
+  await q('delete from plan_requests where business_id in (:biz)');
   await q('delete from users where id in (:users)');
   await q('delete from businesses where id in (:biz)');
+  if (created.plans.length) await pool.query('delete from plans where id in (?)', [created.plans]);
 }
+
+/** A guest device, as the services see it (the SHA-256 of a random key). */
+function newDevice() {
+  const hash = deviceHashOf(randomToken());
+  created.devices.push(hash);
+  return hash;
+}
+
+/** A tiny browser for the HTTP checks: keeps cookies, never follows redirects unless asked. */
+function browser(base) {
+  const cookies = new Map();
+  return {
+    cookies,
+    async request(path, { method = 'GET', form, json, csrf, follow = false } = {}) {
+      const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
+      let body;
+      if (form) {
+        headers['content-type'] = 'application/x-www-form-urlencoded';
+        body = new URLSearchParams(form);
+      }
+      if (json) {
+        headers['content-type'] = 'application/json';
+        headers.accept = 'application/json';
+        body = JSON.stringify(json);
+      }
+      if (csrf) headers['x-csrf-token'] = csrf;
+      const res = await fetch(base + path, { method, headers, body, redirect: follow ? 'follow' : 'manual' });
+      for (const line of res.headers.getSetCookie()) {
+        const [pair] = line.split(';');
+        const eq = pair.indexOf('=');
+        cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
+      }
+      const sid = cookies.get('sid');
+      if (sid) {
+        const id = decodeURIComponent(sid).replace(/^s:/, '').replace(/\.[^.]*$/, '');
+        if (!created.sessions.includes(id)) created.sessions.push(id);
+      }
+      return { status: res.status, location: res.headers.get('location'), html: await res.text() };
+    },
+  };
+}
+
+const csrfOf = (html) => html.match(/name="csrf-token" content="([^"]+)"/)?.[1];
 
 // ─── Setup ───────────────────────────────────────────────────────────────────
 
@@ -163,7 +239,8 @@ async function createFixtures() {
   const branchA1 = await branch(bizA, { feeAmount: '10.00', currency: 'USD', feeType: 'deposit' });
   const branchA2 = await branch(bizA, { feeAmount: '0' });
   const lineA1 = await line(branchA1);
-  const lineA2 = await line(branchA2, { queuePolicy: 'interleave', interleaveRatio: 2, countersCount: 2 });
+  // Short service time: the walk-ins of the check-in tests finish before today's 20-minute-ahead slot.
+  const lineA2 = await line(branchA2, { queuePolicy: 'interleave', interleaveRatio: 2, countersCount: 2, avgMinutesPerCustomer: 2 });
 
   const operatorA1 = await user('branch_operator', { businessId: bizA.id });
   await userModel.setOperatorBranches(operatorA1.id, [branchA1.id]);
@@ -388,6 +465,203 @@ try {
     assert.equal(Number(rows[0].n), 1);
   });
   await check('confirming twice is refused (409)', () => rejectsWith(payments.confirmPayment(admin, submission.id), 409));
+
+  // ─── 6. Plans and the line/booking interplay ──────────────────────────────
+  console.log('6. Plans, company links, booked times vs. the line');
+  const paidPlan = await plan({ price: '25.00', maxBranches: 1, durationDays: 30, isActive: true });
+  const signup = await businessService.register(
+    { companyName: `شركة ${tag}`, slug: `signup-${tag}`, ownerName: 'مالك', email: `signup-${tag}@check.test`, phone: null, password: 'Check-pass-2026' },
+    '127.0.0.1',
+  );
+  created.businesses.push(signup.business.id);
+  created.users.push(signup.owner.id);
+  const newOwner = { ...signup.owner, businessName: signup.business.name };
+
+  await check('a newly registered business is not public until its plan is approved', async () => {
+    assert.equal(await businessModel.findLiveBySlug(signup.business.slug), null);
+    assert.equal(businessModel.isLive(signup.business), false);
+  });
+  let planRequest;
+  await check('a plan request waits for the admin; a second request is refused (409)', async () => {
+    planRequest = await planService.requestPlan(newOwner, paidPlan.id, { transactionRef: 'WH-PLAN-1' });
+    assert.equal(planRequest.status, 'pending');
+    await rejectsWith(planService.requestPlan(newOwner, paidPlan.id, { transactionRef: 'WH-PLAN-2' }), 409);
+    assert.equal(await businessModel.findLiveBySlug(signup.business.slug), null, 'still not public while pending');
+  });
+  await check('business owners cannot approve plan requests (403)', () => rejectsWith(planService.approve(newOwner, planRequest.id), 403));
+  await check('admin approval activates the plan: live, branch limit and expiry set', async () => {
+    await planService.approve(admin, planRequest.id, '127.0.0.1');
+    const b = await businessModel.findById(signup.business.id);
+    assert.equal(b.planId, paidPlan.id);
+    assert.equal(b.maxBranches, 1);
+    const days = (new Date(b.planExpiresAt) - Date.now()) / 86_400_000;
+    assert.ok(days > 29.9 && days <= 30, `expires in ~30 days (got ${days.toFixed(2)})`);
+    assert.ok(await businessModel.findLiveBySlug(signup.business.slug), 'public after approval');
+    await rejectsWith(planService.approve(admin, planRequest.id), 409);
+  });
+  await check("the plan's branch limit is enforced", async () => {
+    const owner = { ...newOwner, business: await businessModel.findById(signup.business.id) };
+    const fields = { name: 'فرع 1', slug: `signup-${tag}-1`, city: 'بيروت', timezone: TZ, feeAmount: '0', currency: 'USD', feeType: 'full', minNoticeMinutes: 0, bookingWindowDays: 30, cancellationCutoffHours: 0, allowReschedule: true, isActive: true };
+    await branchService.create(owner, fields, '127.0.0.1');
+    await rejectsWith(branchService.create(owner, { ...fields, name: 'فرع 2', slug: `signup-${tag}-2` }, '127.0.0.1'), 400);
+  });
+  await check('reserved words cannot be company links', async () => {
+    for (const slug of ['admin', 'login', 'register', 'owner']) {
+      const result = registerBusiness.safeParse({ companyName: 'x', slug, ownerName: 'y', email: 'a@b.co', password: 'Check-pass-2026' });
+      assert.equal(result.success, false, `${slug} must be refused`);
+    }
+  });
+
+  // A branch in a time zone where it is daytime now, so "today" has room after the line.
+  const zones = ['Asia/Beirut', 'Europe/London', 'America/New_York', 'Asia/Tokyo', 'America/Los_Angeles', 'Asia/Kolkata', 'Pacific/Auckland'];
+  const zone = zones.find((z) => { const h = DateTime.now().setZone(z).hour; return h >= 6 && h <= 17; }) ?? 'Asia/Beirut';
+  const branchT = await branch(await businessModel.findById(branchA1.businessId), { feeAmount: '0', timezone: zone });
+  const lineT = await line(branchT, { avgMinutesPerCustomer: 5, countersCount: 1, queuePolicy: 'booked_first' });
+  for (let i = 0; i < 10; i += 1) await lineService.addWalkIn(ownerA, lineT.id, { guestName: `زائر ${i + 1}` });
+  const zoneSlot = async (minutesAhead) => {
+    const dt = DateTime.now().setZone(zone).plus({ minutes: minutesAhead }).startOf('minute');
+    await slotModel.insertMany([{ businessId: lineT.businessId, branchId: lineT.branchId, lineId: lineT.id, startsAt: dt.toJSDate(), localDate: dt.toISODate(), localTime: dt.toFormat('HH:mm'), durationMinutes: 20, capacity: 1 }]);
+    const [rows] = await pool.query('select id from appointment_slots where line_id = ? and starts_at = ?', [lineT.id, dt.toJSDate()]);
+    return rows[0].id;
+  };
+
+  await check('10 walk-ins × 5 min: slots in the next 50 minutes today cannot be booked (409)', async () => {
+    const timeline = await lineTimeline(lineT, branchT);
+    const minutes = (timeline.queueEnd - Date.now()) / 60_000;
+    assert.ok(minutes > 49 && minutes <= 50.1, `queue ends in ~50 min (got ${minutes.toFixed(1)})`);
+    const slotId = await zoneSlot(30);
+    const slots = await availability.bookableSlots(lineT, branchT, DateTime.now().setZone(zone).toISODate());
+    assert.equal(slots.find((x) => x.id === slotId)?.blockedByLine, true, 'shown as blocked');
+    await rejectsWith(appointments.hold(customers[22], lineT.id, { slotId }), 409);
+  });
+  let bookedLater;
+  await check('a slot after the projected line can be booked', async () => {
+    const slotId = await zoneSlot(70);
+    bookedLater = await appointments.hold(customers[22], lineT.id, { slotId });
+    assert.equal(bookedLater.status, 'confirmed');
+  });
+  await check('walk-ins who join later are projected around the booked time', async () => {
+    let last;
+    for (let i = 0; i < 5; i += 1) last = await lineService.addWalkIn(ownerA, lineT.id, { guestName: `متأخر ${i + 1}` });
+    const timeline = await lineTimeline(lineT, branchT);
+    // The booking (~70–90 min) stays free: no walk-in is projected inside it, the last one comes after.
+    const bookedFrom = (new Date(bookedLater.startsAt) - Date.now()) / 60_000;
+    const bookedTo = bookedFrom + 20;
+    const waiting = await orderedWaiting(lineT, zone);
+    for (const ticket of waiting) {
+      const start = timeline.forTicket(ticket.id).waitMinutes;
+      assert.ok(start + 5 <= bookedFrom + 0.01 || start >= bookedTo - 0.01, `walk-in at ${start.toFixed(1)} min overlaps the booking ${bookedFrom.toFixed(1)}–${bookedTo.toFixed(1)}`);
+    }
+    const lastStart = timeline.forTicket(last.id).waitMinutes;
+    assert.ok(lastStart >= bookedTo - 0.01, `15th walk-in starts after the booking (got ${lastStart.toFixed(1)} min)`);
+  });
+
+  // ─── 7. Guests ─────────────────────────────────────────────────────────────
+  console.log('\n7. Guests (take a number without an account)');
+  const lineG = await line(branchA2, { codePrefix: 'G' });
+  const lineL = await line(branchA2, { codePrefix: 'L', requireLogin: true });
+  const deviceA = newDevice();
+  const deviceB = newDevice();
+  const asDevice = (deviceHash) => ({ user: null, deviceHash });
+  let guestTicket;
+
+  await check('a guest takes a number with no account; the same device gets the same ticket back', async () => {
+    const { ticket, outcome } = await lineService.joinAsGuest(deviceA, lineG.id);
+    assert.equal(outcome, 'created');
+    assert.equal(ticket.customerId, null);
+    assert.equal(ticket.deviceHash, deviceA);
+    const again = await lineService.joinAsGuest(deviceA, lineG.id);
+    assert.equal(again.outcome, 'existing');
+    assert.equal(again.ticket.id, ticket.id);
+    guestTicket = ticket;
+  });
+  await check('another device or account with the link can watch but not change the ticket (404)', async () => {
+    const token = guestTicket.trackingToken;
+    assert.equal((await lineService.ticketView(token, asDevice(deviceB))).owner, false);
+    assert.equal((await lineService.ticketView(token, asDevice(deviceA))).owner, true);
+    await rejectsWith(lineService.setAlertLead(token, 30, asDevice(deviceB)), 404);
+    await rejectsWith(lineService.cancelByToken(token, asDevice(deviceB)), 404);
+    await rejectsWith(lineService.cancelByToken(token, { user: customers[20], deviceHash: null }), 404);
+    await lineService.setAlertLead(token, 30, asDevice(deviceA));
+  });
+  await check('a login-only line refuses guests (401) and takes customers', async () => {
+    await rejectsWith(lineService.joinAsGuest(deviceA, lineL.id), 401);
+    assert.equal((await lineService.joinAsCustomer(customers[21], lineL.id)).outcome, 'created');
+  });
+  await check('a guest\'s "your turn" goes by push to their device, never by SMS', async () => {
+    await notificationService.registerPushToken(asDevice(deviceA), `mock-device-${randomToken(12)}`, 'check');
+    await lineService.callTicket(operatorQ1, guestTicket.id, 'شباك 1');
+    await new Promise((resolve) => setTimeout(resolve, 300)); // sending runs after commit
+    const [rows] = await pool.query('select channel, device_hash from notifications where ticket_id = ?', [guestTicket.id]);
+    assert.ok(rows.some((r) => r.channel === 'push' && r.device_hash === deviceA), 'push to the device');
+    assert.ok(!rows.some((r) => r.channel === 'sms'), 'no SMS for a guest');
+  });
+  await check('logging in moves the guest\'s number (and push) to the account', async () => {
+    const customer = customers[22];
+    assert.equal(await lineService.claimGuestTickets(customer, deviceA), 1);
+    const ticket = await ticketModel.findById(guestTicket.id);
+    assert.equal(ticket.customerId, customer.id);
+    assert.equal(ticket.deviceHash, null);
+    assert.equal(access.ownsTicket(ticket, { user: customer, deviceHash: null }), true);
+    assert.equal(access.ownsTicket(ticket, asDevice(deviceA)), false);
+    const [tokens] = await pool.query('select user_id from push_tokens where device_hash = ?', [deviceA]);
+    assert.ok(tokens.length && tokens.every((r) => r.user_id === customer.id));
+  });
+  await check('a guest number in a line where the account already has one stays a guest number', async () => {
+    const customer = customers[23];
+    await lineService.joinAsCustomer(customer, lineG.id);
+    const { ticket } = await lineService.joinAsGuest(deviceB, lineG.id);
+    assert.equal(await lineService.claimGuestTickets(customer, deviceB), 0);
+    assert.equal((await ticketModel.findById(ticket.id)).deviceHash, deviceB);
+  });
+
+  // Same rules through the real routes: cookies, CSRF, redirects.
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const guest = browser(base);
+  try {
+    const other = browser(base);
+    let trackerPath;
+    await check('HTTP: a guest takes a number, gets a device cookie and a ticket page with controls', async () => {
+      const page = await guest.request(`/b/${branchA2.slug}`, { follow: true });
+      assert.equal(page.status, 200);
+      const join = await guest.request(`/lines/${lineG.id}/join`, { method: 'POST', form: { _csrf: csrfOf(page.html) } });
+      assert.equal(join.status, 302, `join answered ${join.status}`);
+      assert.match(join.location ?? '', /^\/t\/[\w-]+$/);
+      assert.ok(guest.cookies.get('did'), 'device cookie set');
+      trackerPath = join.location;
+      const tracker = await guest.request(trackerPath);
+      assert.equal(tracker.status, 200);
+      assert.ok(tracker.html.includes(`action="${trackerPath}/cancel"`), 'cancel form shown to the owner');
+    });
+    await check('HTTP: another browser with the link sees it read-only; cancel and alert answer 404', async () => {
+      const tracker = await other.request(trackerPath);
+      assert.equal(tracker.status, 200);
+      assert.ok(!tracker.html.includes(`action="${trackerPath}/cancel"`), 'no cancel form');
+      const csrf = csrfOf(tracker.html);
+      assert.equal((await other.request(`${trackerPath}/cancel`, { method: 'POST', form: { _csrf: csrf } })).status, 404);
+      assert.equal((await other.request(`${trackerPath}/alert`, { method: 'POST', json: { minutes: 30 }, csrf })).status, 404);
+    });
+    await check('HTTP: booking a time needs an account (a guest is sent to the login page)', async () => {
+      const tracker = await guest.request(trackerPath);
+      const res = await guest.request(`/book/${branchA2.slug}/${lineG.id}`, { method: 'POST', form: { _csrf: csrfOf(tracker.html), slotId: '1' } });
+      assert.equal(res.status, 302);
+      assert.match(res.location ?? '', /^\/login\?next=/);
+    });
+    await check('HTTP: the guest who took the number can cancel it', async () => {
+      const tracker = await guest.request(trackerPath);
+      const res = await guest.request(`${trackerPath}/cancel`, { method: 'POST', form: { _csrf: csrfOf(tracker.html) } });
+      assert.equal(res.status, 302);
+      const ticket = await ticketModel.findByToken(trackerPath.slice(3));
+      assert.equal(ticket.status, 'cancelled');
+    });
+  } finally {
+    // The HTTP guest's device hash only exists server side: register it for cleanup.
+    const key = guest.cookies.get('did');
+    if (key) created.devices.push(deviceHashOf(key));
+    await new Promise((resolve) => server.close(resolve));
+  }
 } finally {
   // Let background alert checks (fired after each queue change) finish before deleting fixtures.
   await new Promise((resolve) => setTimeout(resolve, 1500));

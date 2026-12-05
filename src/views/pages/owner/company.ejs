@@ -1,0 +1,33 @@
+<h1 class="page-title mb-6"><%= t('company.settingsTitle') %></h1>
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="card space-y-4 lg:col-span-1" aria-labelledby="link-title">
+    <h2 id="link-title" class="section-title"><%= t('company.link') %></h2>
+    <div class="flex items-center gap-2" x-data="copyText" data-text="<%= link %>">
+      <a href="<%= link %>" target="_blank" rel="noopener" class="num min-w-0 flex-1 truncate font-semibold text-gold hover:underline" dir="ltr"><%= link %></a>
+      <button type="button" class="btn btn-secondary btn-sm" @click="copy" x-text="label"><%= t('common.copy') %></button>
+    </div>
+    <p class="hint"><%= t('company.linkHint') %></p>
+    <% if (links.isSingleBranch(business)) { %><p class="hint"><%- icon('info') %> <%= t('company.singleBranchHint') %></p><% } %>
+    <figure class="flex justify-center">
+      <div class="size-44 rounded-xl border border-line bg-surface p-2" role="img" aria-label="QR"><%- qrSvg %></div>
+    </figure>
+  </section>
+
+  <form method="post" action="/owner/company" class="card space-y-4 lg:col-span-2" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <%- include('../../partials/field', { name: 'name', label: t('company.name'), required: true, value: business.name, attrs: 'maxlength="120"' }) %>
+    <div>
+      <label class="label" for="f-slug"><%= t('company.slug') %></label>
+      <div class="flex items-stretch overflow-hidden rounded-xl border border-line-strong focus-within:ring-2 focus-within:ring-gold" dir="ltr">
+        <span class="flex items-center bg-surface-2 px-3 text-sm text-muted"><%= siteUrl %></span>
+        <input id="f-slug" name="slug" value="<%= old.slug ?? business.slug %>" required class="min-w-0 flex-1 border-0 px-3 py-2 outline-none" maxlength="50" pattern="[a-z0-9-]{3,50}" autocomplete="off">
+      </div>
+      <p class="hint"><%- icon('alert') %> <%= t('company.slugChangeWarning') %> <%= t('register.slugHint') %></p>
+      <% if (errors.slug) { %><p class="field-error"><%= errors.slug %></p><% } %>
+    </div>
+    <%- include('../../partials/field', { name: 'phone', label: t('company.phone'), type: 'tel', value: business.phone, attrs: 'dir="ltr"' }) %>
+    <%- include('../../partials/field', { name: 'description', label: t('company.description'), type: 'textarea', value: business.description, attrs: 'maxlength="600"' }) %>
+    <button type="submit" class="btn btn-primary"><%= t('common.save') %></button>
+  </form>
+</div>

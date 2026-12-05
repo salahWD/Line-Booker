@@ -13,7 +13,7 @@
   const isRequired = typeof required !== 'undefined' && required;
 %>
 <div>
-  <label class="label" for="<%= fieldId %>"><%= label %><% if (!isRequired) { %> <span class="font-normal text-slate-400">(<%= t('common.optional') %>)</span><% } %></label>
+  <label class="label" for="<%= fieldId %>"><%= label %><% if (!isRequired) { %> <span class="font-normal text-faint">(<%= t('common.optional') %>)</span><% } %></label>
   <% if (fieldType === 'textarea') { %>
     <textarea id="<%= fieldId %>" name="<%= name %>" rows="3" class="input" <%= isRequired ? 'required' : '' %> aria-invalid="<%= Boolean(error) %>" <%- error ? `aria-describedby="${fieldId}-err"` : '' %> <%- extra %>><%= current %></textarea>
   <% } else if (fieldType === 'select') { %>

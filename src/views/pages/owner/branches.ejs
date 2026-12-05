@@ -1,9 +1,16 @@
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-  <h1 class="page-title"><%= t('owner.branches') %></h1>
-  <a class="btn btn-primary" href="/owner/branches/new">➕ <%= t('owner.newBranch') %></a>
+  <div>
+    <h1 class="page-title"><%= t('owner.branches') %></h1>
+    <p class="muted mt-1"><%= t('plans.branchesUsed', { active: allowance.active, max: allowance.max }) %></p>
+  </div>
+  <% if (allowance.remaining) { %>
+    <a class="btn btn-primary" href="/owner/branches/new"><%- icon('plus') %> <%= t('owner.newBranch') %></a>
+  <% } else { %>
+    <a class="btn btn-secondary" href="/owner/plan" title="<%= t('plans.branchLimit', { max: allowance.max }) %>"><%- icon('layers') %><%= t('plans.choose') %></a>
+  <% } %>
 </div>
 <% if (!list.length) { %>
-  <%- include('../../partials/empty', { message: t('home.empty'), icon: '🏢' }) %>
+  <%- include('../../partials/empty', { message: t('home.empty'), iconName: 'building' }) %>
 <% } %>
 <ul class="grid gap-4 md:grid-cols-2">
   <% list.forEach((b) => { const bl = lines.filter((l) => l.branchId === b.id); %>
@@ -23,8 +30,8 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <a class="btn btn-secondary btn-sm" href="/owner/branches/<%= b.id %>"><%= t('owner.editBranch') %></a>
-        <a class="btn btn-ghost btn-sm" href="/owner/branches/<%= b.id %>/lines/new">➕ <%= t('owner.newLine') %></a>
-        <a class="btn btn-ghost btn-sm" href="/b/<%= b.slug %>" target="_blank" rel="noopener">↗</a>
+        <a class="btn btn-ghost btn-sm" href="/owner/branches/<%= b.id %>/lines/new"><%- icon('plus') %> <%= t('owner.newLine') %></a>
+        <a class="btn btn-ghost btn-sm" href="/b/<%= b.slug %>" target="_blank" rel="noopener"><%- icon('external') %></a>
       </div>
     </li>
   <% }) %>

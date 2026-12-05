@@ -2,7 +2,7 @@
   const b = branch || {};
   const action = branch ? `/owner/branches/${branch.id}` : '/owner/branches';
 %>
-<a class="text-sm text-brand-700 hover:underline" href="/owner/branches">‹ <%= t('owner.branches') %></a>
+<a class="back-link" href="/owner/branches"><%- icon('back') %> <%= t('owner.branches') %></a>
 <h1 class="page-title mb-6 mt-2"><%= branch ? `${t('owner.editBranch')} — ${branch.name}` : t('owner.newBranch') %></h1>
 
 <div class="grid gap-6 lg:grid-cols-3">
@@ -52,13 +52,13 @@
       <section class="card space-y-3" id="lines">
         <div class="flex items-center justify-between">
           <h2 class="section-title"><%= t('owner.linesTitle') %></h2>
-          <a class="btn btn-ghost btn-sm" href="/owner/branches/<%= branch.id %>/lines/new">➕</a>
+          <a class="btn btn-ghost btn-sm" href="/owner/branches/<%= branch.id %>/lines/new"><%- icon('plus') %></a>
         </div>
         <% if (!lines.length) { %><p class="muted"><%= t('common.noResults') %></p><% } %>
-        <ul class="divide-y divide-slate-100">
+        <ul class="divide-y divide-line">
           <% lines.forEach((l) => { %>
             <li class="flex items-center justify-between gap-2 py-2">
-              <span class="font-semibold"><%= l.name %> <span class="num text-xs text-slate-500">(<%= l.codePrefix %>)</span></span>
+              <span class="font-semibold"><%= l.name %> <span class="num text-xs text-muted">(<%= l.codePrefix %>)</span></span>
               <span class="flex gap-1">
                 <a class="btn btn-ghost btn-sm" href="/owner/lines/<%= l.id %>/slots"><%= t('owner.manageSlots') %></a>
                 <a class="btn btn-ghost btn-sm" href="/owner/lines/<%= l.id %>/edit"><%= t('common.edit') %></a>
@@ -70,9 +70,9 @@
 
       <section class="card space-y-3" id="display">
         <h2 class="section-title"><%= t('owner.displayLink') %></h2>
-        <a class="block break-all rounded-lg bg-slate-50 p-2 text-sm text-brand-700 num" href="/display/<%= branch.displayToken %>" target="_blank" rel="noopener">/display/<%= branch.displayToken %></a>
+        <a class="block break-all rounded-lg bg-surface-2 p-2 text-sm text-gold num" href="/display/<%= branch.displayToken %>" target="_blank" rel="noopener">/display/<%= branch.displayToken %></a>
         <% lines.forEach((l) => { %>
-          <p class="text-xs text-slate-500"><%= l.name %> — QR: <span class="num break-all">/join/<%= l.displayToken %></span></p>
+          <p class="text-xs text-muted"><%= l.name %> — QR: <span class="num break-all">/join/<%= l.displayToken %></span></p>
         <% }) %>
         <form method="post" action="/owner/branches/<%= branch.id %>/display-token" data-confirm="<%= t('owner.regenerateConfirm') %>">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -85,30 +85,30 @@
         <h2 class="section-title"><%= t('owner.hours') %></h2>
         <p class="hint"><%= t('owner.hoursHint') %></p>
         <template x-for="(row, index) in rows" x-bind:key="index">
-          <div class="flex items-center gap-2">
-            <select name="weekday" class="input w-28 px-2" x-model.number="row.weekday" aria-label="<%= t('owner.weekdaysLabel') %>">
+          <div class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+            <select name="weekday" class="input px-2" x-model.number="row.weekday" aria-label="<%= t('owner.weekdaysLabel') %>">
               <% [1, 2, 3, 4, 5, 6, 7].forEach((d) => { %><option value="<%= d %>"><%= t(`weekdays.${d}`) %></option><% }) %>
             </select>
             <input type="time" name="openTime" class="input px-2" x-model="row.openTime" aria-label="<%= t('owner.openTime') %>" required>
             <input type="time" name="closeTime" class="input px-2" x-model="row.closeTime" aria-label="<%= t('owner.closeTime') %>" required>
-            <button type="button" class="btn btn-ghost btn-sm text-rose-700" @click="remove(index)" aria-label="<%= t('common.delete') %>">✕</button>
+            <button type="button" class="btn btn-ghost btn-sm text-danger" @click="remove(index)" aria-label="<%= t('common.delete') %>"><%- icon('x') %></button>
           </div>
         </template>
         <div class="flex gap-2">
-          <button type="button" class="btn btn-ghost btn-sm" @click="add">➕ <%= t('owner.addHours') %></button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="add"><%- icon('plus') %> <%= t('owner.addHours') %></button>
           <button type="submit" class="btn btn-secondary btn-sm"><%= t('common.save') %></button>
         </div>
       </form>
 
       <section class="card space-y-3" id="holidays">
         <h2 class="section-title"><%= t('owner.holidays') %></h2>
-        <ul class="divide-y divide-slate-100 text-sm">
+        <ul class="divide-y divide-line text-sm">
           <% holidays.forEach((h) => { %>
             <li class="flex items-center justify-between gap-2 py-1">
               <span><span class="num"><%= h.date %></span> <%= h.reason || '' %></span>
               <form method="post" action="/owner/branches/<%= branch.id %>/holidays/<%= h.id %>/delete">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button class="btn btn-ghost btn-sm text-rose-700" type="submit" aria-label="<%= t('common.delete') %>">✕</button>
+                <button class="btn btn-ghost btn-sm text-danger" type="submit" aria-label="<%= t('common.delete') %>"><%- icon('x') %></button>
               </form>
             </li>
           <% }) %>

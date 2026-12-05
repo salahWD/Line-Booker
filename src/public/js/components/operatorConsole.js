@@ -115,4 +115,9 @@ export default () => ({
   appointmentStatus(status) {
     return this.labels.statuses?.[status] ?? status;
   },
+
+  /** Code of the next ticket in calling order ("—" when nobody waits). */
+  get nextCode() {
+    return this.state.waiting?.[0]?.code ?? '—';
+  },
 });

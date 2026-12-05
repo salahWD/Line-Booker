@@ -7,6 +7,8 @@ import { ensureCsrfToken } from './csrf.js';
 import { formatMoney } from '../utils/money.js';
 import { formatDate, formatTime, formatDateTime, hhmm } from '../utils/dates.js';
 import { maskPhone } from '../utils/phone.js';
+import * as links from '../utils/links.js';
+import { icon, stars } from '../utils/icons.js';
 
 /** Escapes JSON for safe embedding inside <script type="application/json">. */
 const safeJson = (value) => JSON.stringify(value ?? null).replace(/</g, '\\u003c');
@@ -24,14 +26,22 @@ export function locals(req, res, next) {
   res.locals.safeJson = safeJson;
   res.locals.timezone = env.DEFAULT_TIMEZONE;
 
-  // One-time values set before a redirect (Post/Redirect/Get).
+  // One-time values set before a redirect (Post/Redirect/Get). They are used up only when a page
+  // is rendered, so a redirect in between (or a background JSON poll) doesn't swallow them.
   res.locals.flash = session.flash ?? [];
   res.locals.old = session.old ?? {};
   res.locals.errors = session.formErrors ?? {};
-  delete session.flash;
-  delete session.old;
-  delete session.formErrors;
+  const render = res.render.bind(res);
+  res.render = (...args) => {
+    delete session.flash;
+    delete session.old;
+    delete session.formErrors;
+    return render(...args);
+  };
 
+  res.locals.links = links;
+  res.locals.icon = icon;
+  res.locals.stars = stars;
   res.locals.fmt = { money: formatMoney, date: formatDate, time: formatTime, dateTime: formatDateTime, hhmm, maskPhone };
   next();
 }

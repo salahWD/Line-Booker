@@ -1,12 +1,29 @@
 import { Router } from 'express';
 import { numericIdParams } from '../middleware/params.js';
 import * as c from '../controllers/owner.controller.js';
-import { requireRole } from '../middleware/auth.js';
+import * as p from '../controllers/ownerPlan.controller.js';
+import { requireRole, requireLivePlan } from '../middleware/auth.js';
+import { paymentProofUpload } from '../middleware/upload.js';
+import { uploadLimiter } from '../middleware/rateLimits.js';
 
 export const ownerRoutes = numericIdParams(Router());
 ownerRoutes.use(requireRole('business_owner'));
 
+// Plan: choose → pay → wait for the platform admin. Reachable before the plan is active.
+ownerRoutes.get('/plan', p.planPage);
+ownerRoutes.get('/plan/:planId/pay', p.payPage);
+ownerRoutes.post('/plan/:planId/pay', uploadLimiter, paymentProofUpload, p.submitPayment);
+ownerRoutes.post('/plan/requests/:id/cancel', p.cancelRequest);
+ownerRoutes.get('/plan/requests/:id/proof', p.proof);
+
+// Everything below needs an approved, unexpired plan.
+ownerRoutes.use(requireLivePlan);
+
 ownerRoutes.get('/', c.dashboard);
+
+// Company profile + custom link (site.com/<company>)
+ownerRoutes.get('/company', p.companyPage);
+ownerRoutes.post('/company', p.saveCompany);
 
 // Branches
 ownerRoutes.get('/branches', c.branches);

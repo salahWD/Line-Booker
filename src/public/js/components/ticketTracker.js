@@ -1,6 +1,8 @@
 // Customer's live ticket page (/t/:token).
 // Keeps the position and estimate fresh, rings + vibrates when the ticket is called,
 // lets the customer choose the alert lead time and enable push notifications.
+// Someone else who opens the link (not the account or device that took the number) only watches:
+// no alarm, no controls.
 import { connectLive } from '../lib/live.js';
 import { api, post } from '../lib/api.js';
 import { t, dataJson } from '../lib/i18n.js';
@@ -28,6 +30,7 @@ export default () => ({
   alarmAck: false,
   stopAlarm: null,
   lastCallKey: null,
+  owner: false,
   isIos: /iPad|iPhone|iPod/.test(navigator.userAgent),
 
   init() {
@@ -36,6 +39,7 @@ export default () => ({
     this.statusLabels = dataJson(el, 'statusLabels', {});
     this.methodLabels = dataJson(el, 'methodLabels', {});
     this.endMessages = dataJson(el, 'endMessages', {});
+    this.owner = Boolean(el.dataset.owner);
     this.push = { config: dataJson(el, 'pushConfig'), vapidKey: el.dataset.vapidKey, sdkVersion: el.dataset.firebaseSdk };
     this.apply(dataJson(el, 'initial', this.state));
     this.alertLead = this.state.ticket.alertLeadMinutes ?? 15;
@@ -66,7 +70,7 @@ export default () => ({
   apply(next) {
     this.state = next;
     const ticket = next.ticket;
-    if (ticket.status !== 'called') return this.silence();
+    if (ticket.status !== 'called' || !this.owner) return this.silence();
     // Each call and each recall has a new key → ring again (also when the page is opened
     // from the push notification while already called; audio may need a tap first).
     const callKey = `${ticket.lastCalledAt}-${ticket.recallCount}`;
@@ -110,9 +114,11 @@ export default () => ({
     try {
       const result = await enablePush(this.push);
       this.pushEnabled = result === 'enabled';
-      this.pushMessage = t(result === 'enabled' ? 'pushEnabled' : result === 'denied' ? 'pushDenied' : 'pushUnsupported');
+      // Guests have no SMS fallback, so their message says to keep the page open instead.
+      const guest = this.state.ticket.guest ? 'Guest' : '';
+      this.pushMessage = t(result === 'enabled' ? 'pushEnabled' : result === 'denied' ? `pushDenied${guest}` : `pushUnsupported${guest}`);
     } catch (err) {
-      this.pushMessage = err.message || t('pushUnsupported');
+      this.pushMessage = err.message || t(this.state.ticket.guest ? 'pushUnsupportedGuest' : 'pushUnsupported');
     } finally {
       this.pushBusy = false;
     }
@@ -122,7 +128,7 @@ export default () => ({
   get isWaiting() { return this.state.ticket.status === 'waiting'; },
   get isCalled() { return this.state.ticket.status === 'called'; },
   get isActive() { return this.isWaiting || this.isCalled; },
-  get showCalledOverlay() { return this.isCalled && !this.alarmAck; },
+  get showCalledOverlay() { return this.owner && this.isCalled && !this.alarmAck; },
   get statusLabel() { return this.statusLabels[this.state.ticket.status] ?? ''; },
   get statusClass() { return STATUS_CLASSES[this.state.ticket.status] ?? 'badge-gray'; },
   get aheadText() { return aheadText(this.state.ahead); },

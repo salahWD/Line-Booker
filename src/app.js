@@ -8,6 +8,7 @@ import { MySqlSessionStore } from './config/sessionStore.js';
 import expressLayouts from 'express-ejs-layouts';
 import { env } from './config/env.js';
 import { loadUser } from './middleware/auth.js';
+import { loadDevice } from './middleware/device.js';
 import { locals, flashHelper } from './middleware/locals.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
@@ -60,6 +61,7 @@ app.use('/vendor/alpine', express.static(path.join(nodeModules, '@alpinejs/csp/d
 app.use('/vendor/gsap', express.static(path.join(nodeModules, 'gsap/dist'), staticOptions));
 app.use('/vendor/chart', express.static(path.join(nodeModules, 'chart.js/dist'), staticOptions));
 app.use('/fonts', express.static(path.join(nodeModules, '@fontsource/ibm-plex-sans-arabic/files'), staticOptions));
+app.use('/fonts', express.static(path.join(nodeModules, '@fontsource-variable/reem-kufi/files'), staticOptions)); // landing display face
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -86,6 +88,7 @@ app.use(
 
 app.use(flashHelper);
 app.use(loadUser);
+app.use(loadDevice); // guests who took a number are known by their device key
 app.use(locals);
 
 // Provider callbacks authenticate with a shared secret instead of a CSRF token.

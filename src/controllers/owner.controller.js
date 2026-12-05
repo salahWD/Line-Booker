@@ -5,6 +5,9 @@ import * as availability from '../services/availability.service.js';
 import * as reportService from '../services/report.service.js';
 import * as reviewService from '../services/review.service.js';
 import * as lineModel from '../models/line.model.js';
+import * as businessService from '../services/business.service.js';
+import * as planModel from '../models/plan.model.js';
+import { absolute, companyPath, isSingleBranch } from '../utils/links.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/staff.validators.js';
 import { CURRENCIES, FEE_TYPES, QUEUE_POLICIES } from '../config/constants.js';
@@ -18,22 +21,41 @@ const staffLayout = { layout: 'layouts/staff' };
 const branchFormOptions = { currencies: CURRENCIES, feeTypes: FEE_TYPES };
 
 export async function dashboard(req, res) {
-  const [today, ratings] = await Promise.all([
+  const business = await businessService.findForOwner(req.user);
+  const [today, ratings, plan, allowance] = await Promise.all([
     reportService.ownerDashboard(req.user),
     branchService.listForOwner(req.user).then((list) => reviewService.ratingByBranch(list.map((b) => b.id))),
+    planModel.findById(business.planId),
+    branchService.branchAllowance(req.user),
   ]);
-  res.render('pages/owner/dashboard', { ...staffLayout, title: t('owner.title'), today, ratings });
+  res.render('pages/owner/dashboard', {
+    ...staffLayout,
+    title: t('owner.title'),
+    today,
+    ratings,
+    business,
+    plan,
+    allowance,
+    companyLink: absolute(companyPath(business)),
+  });
 }
 
 // ── Branches ─────────────────────────────────────────────────────
 
 export async function branches(req, res) {
   const list = await branchService.listForOwner(req.user);
-  const lines = await lineModel.listByBranchIds(list.map((b) => b.id));
-  res.render('pages/owner/branches', { ...staffLayout, title: t('owner.branches'), list, lines });
+  // One-branch plan: there is no list to manage, "my branch" opens the branch itself.
+  if (isSingleBranch(req.user.business) && list.length === 1) return res.redirect(`/owner/branches/${list[0].id}`);
+  const [lines, allowance] = await Promise.all([lineModel.listByBranchIds(list.map((b) => b.id)), branchService.branchAllowance(req.user)]);
+  res.render('pages/owner/branches', { ...staffLayout, title: t('owner.branches'), list, lines, allowance });
 }
 
-export function newBranch(req, res) {
+export async function newBranch(req, res) {
+  const allowance = await branchService.branchAllowance(req.user);
+  if (!allowance.remaining) {
+    req.flash('error', t('plans.branchLimit', { max: allowance.max }));
+    return res.redirect('/owner/plan');
+  }
   res.render('pages/owner/branch-form', { ...staffLayout, ...branchFormOptions, title: t('owner.newBranch'), branch: null });
 }
 

@@ -1,16 +1,19 @@
 <div class="mx-auto max-w-md">
-  <div class="card space-y-5 text-center">
-    <p class="text-sm font-semibold text-brand-700"><%= branch.name %></p>
+  <div class="ticket space-y-5 text-center">
+    <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-gold/12 text-gold"><%- icon('ticket', 'size-6') %></span>
+    <p class="text-sm font-semibold text-muted"><%= branch.name %></p>
     <h1 class="page-title"><%= line.name %></h1>
-    <p class="text-slate-600"><%= t('ticket.leaveNote') %></p>
-    <% if (currentUser && currentUser.role === 'customer') { %>
+    <p class="text-muted"><%= t('ticket.leaveNote') %></p>
+    <%# Anyone can take a number here, unless the owner made this line login-only. %>
+    <% if (!line.requireLogin || (currentUser && currentUser.role === 'customer')) { %>
       <form method="post" action="/join/<%= line.displayToken %>">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-primary btn-lg w-full" <%= line.isOpen ? '' : 'disabled' %>>🎟️ <%= t('branch.takeNumber') %></button>
+        <button type="submit" class="btn btn-primary btn-lg w-full" <%= line.isOpen ? '' : 'disabled' %>><%= t('branch.takeNumber') %></button>
       </form>
       <% if (!line.isOpen) { %><p class="alert alert-warning"><%= t('ticket.lineClosed') %></p><% } %>
     <% } else { %>
-      <a class="btn btn-primary btn-lg w-full" href="/login?next=<%= encodeURIComponent(`/join/${line.displayToken}`) %>"><%= t('nav.login') %></a>
+      <a class="btn btn-primary btn-lg w-full" href="/login?next=<%= encodeURIComponent(`/join/${line.displayToken}`) %>"><%- icon('lock') %><%= t('branch.takeNumber') %></a>
+      <p class="hint"><%= t('branch.loginToJoin') %></p>
     <% } %>
   </div>
 </div>

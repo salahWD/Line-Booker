@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <%- include('../partials/head') %>
+  <link rel="preload" href="/fonts/reem-kufi-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<%# Full-bleed layout for the landing page only: its own dark header and footer, no app container. %>
+<body class="l-body flex min-h-dvh flex-col">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink"><%= t('nav.skipToContent') %></a>
+  <%
+    const dashboardPath = currentUser ? { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator', customer: '/me' }[currentUser.role] : null;
+    const dashboardLabel = currentUser ? { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), branch_operator: t('nav.operator'), customer: t('nav.myArea') }[currentUser.role] : null;
+  %>
+  <header class="l-header">
+    <div class="l-wrap l-header__bar">
+      <a href="/" class="l-brand" aria-label="<%= appName %>">
+        <img src="/images/icon.svg" alt="" width="32" height="32">
+        <span><%= appName %></span>
+      </a>
+      <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
+        <a class="l-nav__link" href="/#priority"><%= t('landing.navHow') %></a>
+        <a class="l-nav__link" href="/#plans"><%= t('landing.navPlans') %></a>
+        <% if (!currentUser) { %><a class="l-nav__link" href="/register"><%= t('nav.forBusinesses') %></a><% } %>
+        <% if (currentUser) { %>
+          <a href="<%= dashboardPath %>" class="l-btn l-btn-line l-btn-sm"><%= dashboardLabel %></a>
+        <% } else { %>
+          <a href="/login" class="l-btn l-btn-line l-btn-sm"><%= t('nav.login') %></a>
+        <% } %>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="flex-1">
+    <% if (flash.length) { %><div class="l-wrap pt-4"><%- include('../partials/flash') %></div><% } %>
+    <%- body %>
+  </main>
+
+  <footer class="l-footer">
+    <div class="l-wrap">
+      <div class="l-footer__grid">
+        <div>
+          <a href="/" class="l-brand"><img src="/images/icon.svg" alt="" width="32" height="32"><span><%= appName %></span></a>
+          <p class="l-muted mt-3 max-w-sm text-sm leading-7"><%= t('landing.footerLine') %></p>
+        </div>
+        <div>
+          <h2><%= t('landing.footerCustomers') %></h2>
+          <ul>
+            <li><a href="/#q"><%= t('landing.ctaFind') %></a></li>
+            <li><a href="/login"><%= t('nav.login') %></a></li>
+          </ul>
+        </div>
+        <div>
+          <h2><%= t('landing.footerBusiness') %></h2>
+          <ul>
+            <li><a href="/register"><%= t('landing.ctaRegister') %></a></li>
+            <li><a href="/#plans"><%= t('landing.plansTitle') %></a></li>
+            <% if (!currentUser) { %><li><a href="/staff/login"><%= t('nav.staffLogin') %></a></li><% } %>
+            <% if (mockNotifications) { %><li><a href="/dev/notifications"><%= t('auth.devLink') %></a></li><% } %>
+          </ul>
+        </div>
+      </div>
+      <p class="l-footer__base"><%= appName %> — <%= t('app.tagline') %></p>
+    </div>
+  </footer>
+  <%- script %>
+  <%- include('../partials/scripts') %>
+</body>
+</html>

@@ -1,6 +1,8 @@
 // Platform admin: businesses, platform settings (Whish link), payment verification,
 // settlement report, notification log and audit log.
 import * as businessService from '../services/business.service.js';
+import * as planService from '../services/plan.service.js';
+import { CURRENCIES } from '../config/constants.js';
 import * as settingsService from '../services/settings.service.js';
 import * as payments from '../services/payment.service.js';
 import * as reportService from '../services/report.service.js';
@@ -14,16 +16,16 @@ import { t } from '../locales/ar.js';
 const staffLayout = { layout: 'layouts/staff' };
 
 export async function dashboard(req, res) {
-  const [stats, pending] = await Promise.all([reportService.adminOverview(), payments.adminQueue()]);
-  res.render('pages/admin/dashboard', { ...staffLayout, title: t('admin.title'), stats, pending: pending.slice(0, 5) });
+  const [stats, pendingPlans] = await Promise.all([reportService.adminOverview(), planService.countPending()]);
+  res.render('pages/admin/dashboard', { ...staffLayout, title: t('admin.title'), stats, pendingPlans });
 }
 
 export async function businesses(req, res) {
   res.render('pages/admin/businesses', { ...staffLayout, title: t('admin.businesses'), list: await businessService.list() });
 }
 
-export function newBusiness(req, res) {
-  res.render('pages/admin/business-form', { ...staffLayout, title: t('admin.newBusiness') });
+export async function newBusiness(req, res) {
+  res.render('pages/admin/business-form', { ...staffLayout, title: t('admin.newBusiness'), plans: await planService.listAll() });
 }
 
 export async function createBusiness(req, res) {
@@ -72,6 +74,60 @@ export async function rejectPayment(req, res) {
 
 export async function proof(req, res) {
   const file = await payments.proofFile(req.user, req.params.id);
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Disposition', 'inline');
+  res.type(file.mime).sendFile(file.absolute);
+}
+
+// ── Plans and plan requests ──────────────────────────────────────
+
+export async function plans(req, res) {
+  res.render('pages/admin/plans', { ...staffLayout, title: t('plans.adminTitle'), list: await planService.listAll() });
+}
+
+export function newPlan(req, res) {
+  res.render('pages/admin/plan-form', { ...staffLayout, title: t('plans.newPlan'), plan: null, currencies: CURRENCIES });
+}
+
+export async function createPlan(req, res) {
+  const data = parse(v.plan, req.body);
+  await planService.create(req.user, data, clientIp(req));
+  req.flash('success', t('common.saved'));
+  res.redirect('/admin/plans');
+}
+
+export async function editPlan(req, res) {
+  const plan = await planService.findForAdmin(req.user, req.params.id);
+  res.render('pages/admin/plan-form', { ...staffLayout, title: t('plans.editPlan'), plan, currencies: CURRENCIES });
+}
+
+export async function updatePlan(req, res) {
+  const data = parse(v.plan, req.body);
+  await planService.update(req.user, req.params.id, data, clientIp(req));
+  req.flash('success', t('common.saved'));
+  res.redirect('/admin/plans');
+}
+
+export async function planRequests(req, res) {
+  const queue = await planService.adminQueue();
+  res.render('pages/admin/plan-requests', { ...staffLayout, title: t('plans.requestsTitle'), ...queue });
+}
+
+export async function approvePlan(req, res) {
+  await planService.approve(req.user, req.params.id, clientIp(req));
+  req.flash('success', t('plans.approved'));
+  res.redirect('/admin/plan-requests');
+}
+
+export async function rejectPlan(req, res) {
+  const { reason } = parse(v.planReject, req.body);
+  await planService.reject(req.user, req.params.id, reason, clientIp(req));
+  req.flash('success', t('plans.rejected'));
+  res.redirect('/admin/plan-requests');
+}
+
+export async function planProof(req, res) {
+  const file = await planService.proofFile(req.user, req.params.id);
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Content-Disposition', 'inline');
   res.type(file.mime).sendFile(file.absolute);

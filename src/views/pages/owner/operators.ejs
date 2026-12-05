@@ -3,10 +3,10 @@
 %>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
   <h1 class="page-title"><%= t('owner.operators') %></h1>
-  <a class="btn btn-primary" href="/owner/operators/new">➕ <%= t('owner.newOperator') %></a>
+  <a class="btn btn-primary" href="/owner/operators/new"><%- icon('plus') %> <%= t('owner.newOperator') %></a>
 </div>
 <% if (!list.length) { %>
-  <%- include('../../partials/empty', { message: t('common.noResults'), icon: '👥' }) %>
+  <%- include('../../partials/empty', { message: t('common.noResults'), iconName: 'users' }) %>
 <% } else { %>
   <div class="card table-wrap">
     <table class="table">

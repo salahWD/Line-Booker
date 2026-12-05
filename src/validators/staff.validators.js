@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import {
   requiredText, optionalText, checkbox, int, optionalInt, isoDate, hhmmTime,
-  optionalPhone, arrayOf, slug, money,
+  optionalPhone, arrayOf, slug, companySlug, money,
 } from './common.js';
 import { CURRENCIES, FEE_TYPES, QUEUE_POLICIES } from '../config/constants.js';
 
@@ -63,6 +63,7 @@ export const line = z.object({
   lateGraceMinutes: int(0, 240),
   checkinOpenMinutes: int(0, 720),
   allowRemoteJoin: checkbox,
+  requireLogin: checkbox,
   defaultAlertLeadMinutes: int(5, 120),
   alertAheadThreshold: int(0, 20),
   sortOrder: int(0, 100),
@@ -116,13 +117,39 @@ export const reportQuery = z.object({
 // ── Platform admin ─────────────────────────────────────────────
 export const business = z.object({
   name: requiredText(120),
-  slug,
+  slug: companySlug,
   phone: optionalPhone,
   ownerName: requiredText(80),
   ownerEmail: z.string().trim().toLowerCase().email('بريد إلكتروني غير صالح'),
   ownerPhone: optionalPhone,
   ownerPassword: z.string().min(8, 'كلمة المرور 8 أحرف على الأقل').max(200),
+  // Optional: start the business on a plan right away (no payment request).
+  planId: optionalInt(1, 2_147_483_647),
 });
+
+// ── Platform admin: plans ──────────────────────────────────────
+export const plan = z.object({
+  name: requiredText(80),
+  description: optionalText(500),
+  price: money,
+  currency: z.enum(CURRENCIES),
+  maxBranches: int(1, 500),
+  durationDays: optionalInt(1, 3650),
+  sortOrder: int(0, 1000),
+  isActive: checkbox,
+});
+
+export const planReject = z.object({ reason: requiredText(300) });
+
+// ── Owner: company profile (name, link, description) ───────────
+export const company = z.object({
+  name: requiredText(120),
+  slug: companySlug,
+  phone: optionalPhone,
+  description: optionalText(600),
+});
+
+export const planPayment = z.object({ transactionRef: optionalText(80) });
 
 export const platformSettings = z.object({
   whishPaymentUrl: z

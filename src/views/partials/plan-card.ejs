@@ -1,0 +1,34 @@
+<%#
+  One plan as a pricing card.
+  include('plan-card', { plan, href?, label?, highlight?, disabled? })
+%>
+<%
+  const priceFree = Number(plan.price) <= 0;
+  const isHighlight = typeof highlight !== 'undefined' && highlight;
+  const isDisabled = typeof disabled !== 'undefined' && disabled;
+%>
+<article class="card flex h-full flex-col gap-4 <%= isHighlight ? 'border-gold' : '' %>">
+  <header class="space-y-1">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="display text-xl"><%= plan.name %></h3>
+      <% if (isHighlight) { %><span class="badge badge-brand"><%= t('plans.currentBadge') %></span><% } %>
+    </div>
+    <% if (plan.description) { %><p class="muted"><%= plan.description %></p><% } %>
+  </header>
+  <p>
+    <span class="num font-display text-4xl font-semibold text-ink"><%= priceFree ? t('plans.free') : fmt.money(plan.price, plan.currency) %></span>
+    <span class="muted block"><%= plan.durationDays ? (priceFree ? t('plans.forDays', { days: plan.durationDays }) : t('plans.perDays', { days: plan.durationDays })) : t('plans.noExpiry') %></span>
+  </p>
+  <ul class="space-y-2 text-sm text-ink-2">
+    <li class="flex gap-2"><%- icon('building') %><span><%= plan.maxBranches === 1 ? t('plans.oneBranch') : t('plans.branchesUpTo', { count: plan.maxBranches }) %></span></li>
+    <li class="flex gap-2"><%- icon('calendar') %><span><%= t('branch.bookTitle') %></span></li>
+    <li class="flex gap-2"><%- icon('ticket') %><span><%= t('branch.takeNumberTitle') %></span></li>
+  </ul>
+  <% if (typeof href !== 'undefined' && href) { %>
+    <% if (isDisabled) { %>
+      <span class="btn btn-secondary mt-auto w-full opacity-60" aria-disabled="true"><%= label %></span>
+    <% } else { %>
+      <a href="<%= href %>" class="btn <%= isHighlight ? 'btn-secondary' : 'btn-primary' %> mt-auto w-full"><%= label %></a>
+    <% } %>
+  <% } %>
+</article>

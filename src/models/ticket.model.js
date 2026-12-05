@@ -45,6 +45,55 @@ export async function findActiveForCustomer(lineId, customerId, tx) {
   );
 }
 
+const ACTIVE = ['waiting', 'called'];
+
+/** A guest's active ticket in a line (one per device and line). */
+export async function findActiveForDevice(lineId, deviceHash, tx) {
+  return one(
+    await exec(tx)
+      .select()
+      .from(queueTickets)
+      .where(and(eq(queueTickets.lineId, lineId), eq(queueTickets.deviceHash, deviceHash), inArray(queueTickets.status, ACTIVE))),
+  );
+}
+
+/**
+ * The viewer's active tickets in these lines (branch page: "your number A-012").
+ * A customer is matched by account, a guest by device.
+ */
+export async function activeForViewer(lineIds, { customerId, deviceHash }, tx) {
+  if (!lineIds.length || (!customerId && !deviceHash)) return [];
+  const owner = customerId ? eq(queueTickets.customerId, customerId) : eq(queueTickets.deviceHash, deviceHash);
+  return exec(tx)
+    .select({ lineId: queueTickets.lineId, displayCode: queueTickets.displayCode, trackingToken: queueTickets.trackingToken })
+    .from(queueTickets)
+    .where(and(inArray(queueTickets.lineId, lineIds), owner, inArray(queueTickets.status, ACTIVE)));
+}
+
+/** Guest tickets of a device that are still in a line (moved to the account at login). */
+export async function listActiveForDevice(deviceHash, tx) {
+  return exec(tx)
+    .select()
+    .from(queueTickets)
+    .where(and(eq(queueTickets.deviceHash, deviceHash), isNull(queueTickets.customerId), inArray(queueTickets.status, ACTIVE)));
+}
+
+/**
+ * Moves a guest ticket to the customer who just logged in on that device. From then on the
+ * account owns it (the device key no longer does). Null when it changed in the meantime.
+ */
+export async function claimForCustomer(id, deviceHash, customer, tx) {
+  return updateOne(
+    queueTickets,
+    id,
+    { customerId: customer.id, phone: customer.phone, deviceHash: null },
+    tx,
+    eq(queueTickets.deviceHash, deviceHash),
+    isNull(queueTickets.customerId),
+    inArray(queueTickets.status, ACTIVE),
+  );
+}
+
 export async function findActiveForAppointment(appointmentId, tx) {
   return one(
     await exec(tx)
@@ -70,6 +119,7 @@ const listColumns = {
   recallCount: queueTickets.recallCount,
   counterLabel: queueTickets.counterLabel,
   customerId: queueTickets.customerId,
+  deviceHash: queueTickets.deviceHash,
   appointmentId: queueTickets.appointmentId,
   phone: queueTickets.phone,
   guestName: queueTickets.guestName,

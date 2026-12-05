@@ -1,5 +1,6 @@
 // Authentication & role checks.
 import * as userModel from '../models/user.model.js';
+import { isLive } from '../models/business.model.js';
 import { forbidden, unauthorized } from '../utils/errors.js';
 import { wantsJson } from '../utils/http.js';
 
@@ -14,8 +15,18 @@ export async function loadUser(req, res, next) {
     delete req.session.userId;
     return next();
   }
-  req.user = { ...user, businessName: found.businessName };
+  req.user = { ...user, businessName: found.businessName, business: found.business ?? null };
   next();
+}
+
+/**
+ * Owner pages need an approved, unexpired plan. Until then (new registration, request waiting
+ * for the admin, plan expired) the owner is sent to the plan page.
+ */
+export function requireLivePlan(req, res, next) {
+  if (req.user?.role !== 'business_owner' || isLive(req.user.business)) return next();
+  if (wantsJson(req)) return next(forbidden());
+  res.redirect('/owner/plan');
 }
 
 /** Starts a fresh session on login (prevents session fixation). */

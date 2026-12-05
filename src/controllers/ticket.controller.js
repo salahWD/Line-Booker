@@ -5,6 +5,7 @@ import * as lineService from '../services/line.service.js';
 import * as realtime from '../services/realtime.service.js';
 import { firebaseWebConfig } from '../integrations/push/index.js';
 import { parse } from '../middleware/validate.js';
+import { viewerOf } from '../middleware/device.js';
 import * as v from '../validators/customer.validators.js';
 import { env } from '../config/env.js';
 import { ALERT_LEAD_CHOICES } from '../config/constants.js';
@@ -17,9 +18,16 @@ function joinedMessage(outcome) {
   return t('ticket.joined');
 }
 
+/** A logged-in customer takes the number on their account; anyone else as a guest on this device. */
+function takeNumber(req, lineId, options) {
+  return req.user?.role === 'customer'
+    ? lineService.joinAsCustomer(req.user, lineId, options)
+    : lineService.joinAsGuest(req.deviceHash, lineId, options);
+}
+
 /** Remote "take a number" from the branch page. */
 export async function join(req, res) {
-  const { ticket, outcome } = await lineService.joinAsCustomer(req.user, req.params.lineId);
+  const { ticket, outcome } = await takeNumber(req, req.params.lineId);
   req.flash(outcome === 'existing' ? 'info' : 'success', joinedMessage(outcome));
   res.redirect(`/t/${ticket.trackingToken}`);
 }
@@ -35,24 +43,20 @@ export async function onsitePage(req, res) {
 export async function onsiteJoin(req, res) {
   const line = await lineModel.findByDisplayToken(String(req.params.token));
   if (!line) throw notFound();
-  const { ticket, outcome } = await lineService.joinAsCustomer(req.user, line.id, { onsite: true });
+  const { ticket, outcome } = await takeNumber(req, line.id, { onsite: true });
   req.flash(outcome === 'existing' ? 'info' : 'success', joinedMessage(outcome));
   res.redirect(`/t/${ticket.trackingToken}`);
 }
 
+/** Anyone with the link sees the ticket; only the device or account that took it can change it. */
 export async function trackerPage(req, res) {
-  const view = await lineService.ticketView(String(req.params.token));
-  const ownedByViewer = req.user && view.ticket.customerId === req.user.id;
-  // Internal ids are not needed by the page (it is embedded as JSON).
-  delete view.ticket.customerId;
-  delete view.ticket.id;
+  const view = await lineService.ticketView(String(req.params.token), viewerOf(req));
   res.render('pages/customer/ticket', {
     title: `${t('ticket.title')} ${view.ticket.code}`,
     view,
     token: req.params.token,
     alertChoices: ALERT_LEAD_CHOICES,
-    // Push needs a customer account to attach the device token to.
-    canEnablePush: Boolean(ownedByViewer),
+    canEnablePush: view.owner,
     pushConfig: firebaseWebConfig(),
     vapidKey: env.FIREBASE_WEB_VAPID_KEY,
     firebaseSdk: env.FIREBASE_WEB_SDK_VERSION,
@@ -60,10 +64,7 @@ export async function trackerPage(req, res) {
 }
 
 export async function trackerState(req, res) {
-  const view = await lineService.ticketView(String(req.params.token));
-  delete view.ticket.customerId;
-  delete view.ticket.id;
-  res.json(view);
+  res.json(await lineService.ticketView(String(req.params.token), viewerOf(req)));
 }
 
 export async function trackerEvents(req, res) {
@@ -74,12 +75,12 @@ export async function trackerEvents(req, res) {
 
 export async function setAlert(req, res) {
   const { minutes } = parse(v.alertLead, req.body);
-  await lineService.setAlertLead(String(req.params.token), minutes);
+  await lineService.setAlertLead(String(req.params.token), minutes, viewerOf(req));
   res.json({ ok: true, minutes });
 }
 
 export async function cancel(req, res) {
-  await lineService.cancelByToken(String(req.params.token), req.user?.id ?? null);
+  await lineService.cancelByToken(String(req.params.token), viewerOf(req));
   req.flash('info', t('ticket.cancelled'));
   res.redirect(`/t/${req.params.token}`);
 }

@@ -1,6 +1,6 @@
 // Appointments and their event history.
 import { and, eq, inArray, desc, asc, or, like, sql, lte, lt } from 'drizzle-orm';
-import { appointments, appointmentEvents, users, lines, branches, businesses } from './schema/index.js';
+import { appointments, appointmentEvents, appointmentSlots, users, lines, branches, businesses } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 
 export async function create(data, tx) {
@@ -190,6 +190,30 @@ export async function listForLineDay(lineId, localDate, tx) {
         eq(appointments.lineId, lineId),
         eq(appointments.localDate, localDate),
         inArray(appointments.status, ['confirmed', 'checked_in', 'completed', 'no_show', 'held']),
+      ),
+    )
+    .orderBy(asc(appointments.startsAt));
+}
+
+/**
+ * Booked times the line must keep free today: active appointments with their slot length.
+ * (The line projection in timeline.service decides which of them still block the counter.)
+ */
+export async function bookedTimesForLineDay(lineId, localDate, tx) {
+  return exec(tx)
+    .select({
+      id: appointments.id,
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      durationMinutes: appointmentSlots.durationMinutes,
+    })
+    .from(appointments)
+    .innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
+    .where(
+      and(
+        eq(appointments.lineId, lineId),
+        eq(appointments.localDate, localDate),
+        inArray(appointments.status, ['held', 'confirmed', 'checked_in']),
       ),
     )
     .orderBy(asc(appointments.startsAt));

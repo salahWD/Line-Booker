@@ -9,14 +9,16 @@ export const pushTokens = mysqlTable(
   'push_tokens',
   {
     id: id(),
-    userId: int().notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // A customer's device, or a guest's (deviceHash only). Logging in fills in userId.
+    userId: int().references(() => users.id, { onDelete: 'cascade' }),
+    deviceHash: varchar({ length: 64 }),
     token: varchar({ length: 400 }).notNull().unique(),
     userAgent: varchar({ length: 300 }),
     createdAt: createdAt(),
     lastSeenAt: createdAt(),
     revokedAt: ts(),
   },
-  (t) => [index('push_tokens_user_idx').on(t.userId)],
+  (t) => [index('push_tokens_user_idx').on(t.userId), index('push_tokens_device_idx').on(t.deviceHash)],
 );
 
 /**
@@ -30,6 +32,7 @@ export const notifications = mysqlTable(
     channel: notificationChannelEnum().notNull(),
     kind: notificationKindEnum().notNull(),
     userId: int().references(() => users.id, { onDelete: 'set null' }),
+    deviceHash: varchar({ length: 64 }), // push to a guest's device (guests never get SMS)
     toPhone: varchar({ length: 20 }),
     title: varchar({ length: 200 }),
     body: text().notNull(), // what admins see in logs (OTP codes are redacted here)

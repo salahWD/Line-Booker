@@ -19,14 +19,15 @@ import * as slotModel from '../models/slot.model.js';
 import * as userModel from '../models/user.model.js';
 import * as access from './access.service.js';
 import * as estimate from './estimate.service.js';
+import { lineTimeline } from './timeline.service.js';
 import * as alerts from './alert.service.js';
 import * as realtime from './realtime.service.js';
 import * as notifications from './notification.service.js';
 import { orderedWaiting, priorityFor } from './queueOrder.service.js';
 import { randomToken, ticketDisplayCode } from '../utils/codes.js';
-import { todayIn, nowIn, hhmm } from '../utils/dates.js';
+import { todayIn, nowIn, hhmm, formatTime } from '../utils/dates.js';
 import { normalizePhone, maskPhone } from '../utils/phone.js';
-import { badRequest, conflict, notFound } from '../utils/errors.js';
+import { badRequest, conflict, notFound, unauthorized } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -67,7 +68,7 @@ async function lineChange(line, type, work) {
 }
 
 /** Creates a ticket (caller holds the line lock) and stores its first estimate. */
-async function createTicket(tx, { line, branch, appointment, customerId, phone, guestName, createdById }) {
+async function createTicket(tx, { line, branch, appointment, customerId, deviceHash, phone, guestName, createdById }) {
   const serviceDate = todayIn(branch.timezone);
   const number = await ticketModel.nextNumber(line.id, serviceDate, tx);
   const { priorityGroup, sortAt } = priorityFor({ appointment, line });
@@ -83,6 +84,7 @@ async function createTicket(tx, { line, branch, appointment, customerId, phone, 
       source: appointment ? 'appointment' : 'walk_in',
       appointmentId: appointment?.id ?? null,
       customerId: customerId ?? null,
+      deviceHash: customerId ? null : deviceHash ?? null,
       phone: phone ?? null,
       guestName: guestName ?? null,
       priorityGroup,
@@ -95,10 +97,9 @@ async function createTicket(tx, { line, branch, appointment, customerId, phone, 
   );
 
   // Remember the estimate we showed at the start — reports compare it with the real wait.
-  const ordered = await orderedWaiting(line, branch.timezone, tx);
-  const ahead = Math.max(0, ordered.findIndex((x) => x.id === ticket.id));
-  const stats = await estimate.getStats(line, branch.timezone);
-  const est = estimate.estimateWait(stats, ahead, { timezone: branch.timezone });
+  const timeline = await lineTimeline(line, branch, { tx });
+  const projected = timeline.forTicket(ticket.id) ?? timeline.forNewWalkIn();
+  const est = estimate.fromProjection(timeline.stats, projected, { timezone: branch.timezone });
   return ticketModel.update(
     ticket.id,
     { estimateLowMin: est.lowMin, estimateHighMin: est.highMin, estimateMethod: est.method },
@@ -108,23 +109,33 @@ async function createTicket(tx, { line, branch, appointment, customerId, phone, 
 
 async function loadLine(lineId) {
   const found = await lineModel.findWithBranch(Number(lineId));
-  if (!found || !found.line.isActive || !found.branch.isActive || !found.businessActive) throw notFound();
+  if (!found || !found.line.isActive || !found.branch.isActive || !found.businessLive) throw notFound();
   return found;
 }
 
 // ─── Customer actions ───────────────────────────────────────────────────────
 
 /**
- * A logged-in customer takes a number.
+ * The line a number is being taken in, if it takes numbers right now.
  * `onsite` = true when they came through the QR poster at the branch (allowed even when
  * remote joining is switched off for the line).
- * Returns { ticket, outcome: 'created' | 'existing' | 'checked_in' }.
  */
-export async function joinAsCustomer(customer, lineId, { onsite = false } = {}) {
-  const { line, branch } = await loadLine(lineId);
+async function joinableLine(lineId, { onsite, guest }) {
+  const found = await loadLine(lineId);
+  const { line, branch } = found;
+  if (guest && line.requireLogin) throw unauthorized(t('ticket.loginRequired'));
   if (!line.isOpen) throw badRequest(t('ticket.lineClosed'));
   if (!line.allowRemoteJoin && !onsite) throw badRequest(t('ticket.remoteJoinDisabled'));
   if (!(await isBranchOpenNow(branch))) throw badRequest(t('ticket.branchClosedNow'));
+  return found;
+}
+
+/**
+ * A logged-in customer takes a number.
+ * Returns { ticket, outcome: 'created' | 'existing' | 'checked_in' }.
+ */
+export async function joinAsCustomer(customer, lineId, { onsite = false } = {}) {
+  const { line, branch } = await joinableLine(lineId, { onsite, guest: false });
 
   try {
     return await lineChange(line, 'joined', async (tx) => {
@@ -151,21 +162,68 @@ export async function joinAsCustomer(customer, lineId, { onsite = false } = {}) 
   }
 }
 
-/** Customer (by tracking link) chooses how many minutes before their turn to be alerted. */
-export async function setAlertLead(token, minutes) {
+/**
+ * Anyone takes a number without logging in (unless the line requires it). The guest is known
+ * by their device: one active ticket per device and line, like one per customer.
+ * Returns { ticket, outcome: 'created' | 'existing' }.
+ */
+export async function joinAsGuest(deviceHash, lineId, { onsite = false } = {}) {
+  if (!deviceHash) throw badRequest(t('common.errorGeneric'));
+  const { line, branch } = await joinableLine(lineId, { onsite, guest: true });
+
+  try {
+    return await lineChange(line, 'joined', async (tx) => {
+      const existing = await ticketModel.findActiveForDevice(line.id, deviceHash, tx);
+      if (existing) return { ticket: existing, outcome: 'existing' };
+      const ticket = await createTicket(tx, { line, branch, deviceHash });
+      return { ticket, outcome: 'created' };
+    });
+  } catch (err) {
+    // Two taps at once from the same device → return the ticket that won.
+    if (isUniqueViolation(err)) {
+      const existing = await ticketModel.findActiveForDevice(line.id, deviceHash);
+      if (existing) return { ticket: existing, outcome: 'existing' };
+    }
+    throw err;
+  }
+}
+
+/**
+ * A guest logged in: the numbers they took on this device move to their account, so they
+ * appear in "my bookings" and get the SMS fallback. In a line where the account already
+ * holds a number, the guest ticket stays as it is. Returns how many moved.
+ */
+export async function claimGuestTickets(customer, deviceHash) {
+  if (!deviceHash || customer.role !== 'customer') return 0;
+  const tickets = await ticketModel.listActiveForDevice(deviceHash);
+  let moved = 0;
+  for (const ticket of tickets) {
+    try {
+      if (await ticketModel.claimForCustomer(ticket.id, deviceHash, customer)) moved += 1;
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err; // the account already has a number in that line
+    }
+  }
+  await notifications.claimDevicePushTokens(deviceHash, customer.id);
+  return moved;
+}
+
+/** The ticket's owner chooses how many minutes before their turn to be alerted. */
+export async function setAlertLead(token, minutes, viewer) {
   const ticket = await ticketModel.findByToken(token);
-  if (!ticket || !['waiting', 'called'].includes(ticket.status)) throw notFound();
+  access.assertTicketOwner(ticket, viewer);
+  if (!['waiting', 'called'].includes(ticket.status)) throw notFound();
   const updated = await ticketModel.update(ticket.id, { alertLeadMinutes: minutes });
   await alerts.checkLine(ticket.lineId);
   return updated;
 }
 
-/** Customer cancels their own ticket (whoever holds the secret tracking link). */
-export async function cancelByToken(token, actorId) {
+/** The ticket's owner cancels it. Someone who only has the link cannot. */
+export async function cancelByToken(token, viewer) {
   const ticket = await ticketModel.findByToken(token);
-  if (!ticket) throw notFound();
+  access.assertTicketOwner(ticket, viewer);
   const { line } = await loadLine(ticket.lineId);
-  return lineChange(line, 'cancelled', (tx) => cancelLocked(tx, ticket, actorId));
+  return lineChange(line, 'cancelled', (tx) => cancelLocked(tx, ticket, viewer.user?.id ?? null));
 }
 
 // ─── Appointment check-in ───────────────────────────────────────────────────
@@ -401,19 +459,22 @@ export async function addWalkIn(user, lineId, { guestName, phone }) {
 
 /** Public summary of a line for the branch page: waiting count + estimate for a new joiner. */
 export async function publicLineSummary(line, branch) {
-  const waiting = await orderedWaiting(line, branch.timezone);
-  const stats = await estimate.getStats(line, branch.timezone);
+  const timeline = await lineTimeline(line, branch);
   return {
     id: line.id,
-    waiting: waiting.length,
+    waiting: timeline.waitingCount,
     isOpen: line.isOpen,
     paused: line.isPaused,
-    estimate: estimate.estimateWait(stats, waiting.length, { timezone: branch.timezone, paused: line.isPaused }),
+    estimate: estimate.fromProjection(timeline.stats, timeline.forNewWalkIn(), { timezone: branch.timezone, paused: line.isPaused }),
   };
 }
 
 /** Customer tracker page data (no other customer's details, ever). */
-export async function ticketView(token) {
+/**
+ * Tracker page data. Anyone with the link may watch; `owner` tells the page whether this
+ * viewer took the ticket (alarm, alert time, push, cancel).
+ */
+export async function ticketView(token, viewer) {
   const ticket = await ticketModel.findByToken(token);
   if (!ticket) throw notFound();
   const found = await lineModel.findWithBranch(ticket.lineId);
@@ -422,12 +483,11 @@ export async function ticketView(token) {
   let position = null;
   let est = null;
   if (ticket.status === 'waiting') {
-    const ordered = await orderedWaiting(line, branch.timezone);
-    const ahead = ordered.findIndex((x) => x.id === ticket.id);
-    position = ahead === -1 ? null : ahead;
-    if (position !== null) {
-      const stats = await estimate.getStats(line, branch.timezone);
-      est = estimate.estimateWait(stats, position, { timezone: branch.timezone, paused: line.isPaused });
+    const timeline = await lineTimeline(line, branch);
+    const projected = timeline.forTicket(ticket.id);
+    if (projected) {
+      position = projected.ahead;
+      est = estimate.fromProjection(timeline.stats, projected, { timezone: branch.timezone, paused: line.isPaused });
     }
   }
 
@@ -441,9 +501,9 @@ export async function ticketView(token) {
       recallCount: ticket.recallCount,
       alertLeadMinutes: ticket.alertLeadMinutes ?? line.defaultAlertLeadMinutes,
       joinedAt: ticket.joinedAt,
-      customerId: ticket.customerId,
-      id: ticket.id,
+      guest: !ticket.customerId && Boolean(ticket.deviceHash),
     },
+    owner: access.ownsTicket(ticket, viewer),
     ahead: position,
     estimate: est,
     line: { id: line.id, name: line.name, isOpen: line.isOpen, paused: line.isPaused, policy: policyText(line) },
@@ -496,11 +556,11 @@ export async function displayView({ branch, lineFilterId }) {
 export async function operatorView(user, lineId) {
   const { line, branch } = await access.getLineForStaff(user, lineId);
   const date = todayIn(branch.timezone);
-  const [ordered, called, skipped, stats, today, appointments] = await Promise.all([
+  const [ordered, called, skipped, timeline, today, appointments] = await Promise.all([
     orderedWaiting(line, branch.timezone),
     ticketModel.listByStatus(line.id, date, ['called'], null),
     ticketModel.listByStatus(line.id, date, ['skipped'], null),
-    estimate.getStats(line, branch.timezone),
+    lineTimeline(line, branch),
     ticketModel.todayStats(line.id, date),
     appointmentModel.listForLineDay(line.id, date),
   ]);
@@ -512,7 +572,7 @@ export async function operatorView(user, lineId) {
     id: x.id,
     code: x.displayCode,
     position: index ?? null,
-    name: x.customerName || x.guestName || '',
+    name: x.customerName || x.guestName || (x.deviceHash ? t('operator.guest') : ''),
     phone: x.phone ? maskPhone(x.phone) : '',
     source: x.source,
     priorityGroup: x.priorityGroup,
@@ -546,7 +606,9 @@ export async function operatorView(user, lineId) {
       name: a.customerName,
     })),
     stats: { served: today.served, waiting: ordered.length, avgWaitMin: today.avg_wait_min },
-    estimateForNew: estimate.estimateWait(stats, ordered.length, { timezone: branch.timezone, paused: line.isPaused }),
+    estimateForNew: estimate.fromProjection(timeline.stats, timeline.forNewWalkIn(), { timezone: branch.timezone, paused: line.isPaused }),
+    // Until when the walk-in line keeps the counters busy (booking is closed before that today).
+    queueEndsAt: formatTime(timeline.queueEnd, branch.timezone),
     updatedAt: new Date().toISOString(),
   };
 }

@@ -1,0 +1,42 @@
+<%
+  const planOptions = [['', t('register.planLater')], ...plans.map((p) => [p.id, `${p.name} — ${Number(p.price) <= 0 ? t('plans.free') : fmt.money(p.price, p.currency)}`])];
+  const siteRoot = links.absolute('/');
+%>
+<div class="mx-auto max-w-2xl">
+  <h1 class="page-title"><%= t('register.title') %></h1>
+  <p class="muted mb-8 mt-2 text-base leading-7"><%= t('register.intro') %></p>
+
+  <form method="post" action="/register" class="glow-card space-y-7" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <fieldset class="space-y-4">
+      <legend class="display mb-3 text-xl"><%= t('register.companySection') %></legend>
+      <%- include('../../partials/field', { name: 'companyName', label: t('register.companyName'), required: true, attrs: 'maxlength="120" autocomplete="organization"' }) %>
+      <div>
+        <label class="label" for="f-slug"><%= t('register.slug') %></label>
+        <div class="prefix-field" dir="ltr">
+          <span><%= siteRoot %></span>
+          <input id="f-slug" name="slug" value="<%= old.slug ?? (typeof prefillSlug !== 'undefined' ? prefillSlug : '') %>" required maxlength="50" pattern="[a-z0-9-]{3,50}" autocomplete="off" placeholder="my-company" aria-invalid="<%= Boolean(errors.slug) %>">
+        </div>
+        <p class="hint"><%= t('register.slugHint') %></p>
+        <% if (errors.slug) { %><p class="field-error"><%= errors.slug %></p><% } %>
+      </div>
+      <% if (plans.length) { %>
+        <%- include('../../partials/field', { name: 'plan', label: t('register.plan'), type: 'select', options: planOptions, value: selectedPlan }) %>
+      <% } %>
+    </fieldset>
+
+    <fieldset class="space-y-4">
+      <legend class="display mb-3 text-xl"><%= t('register.ownerSection') %></legend>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <%- include('../../partials/field', { name: 'ownerName', label: t('register.ownerName'), required: true, attrs: 'maxlength="80" autocomplete="name"' }) %>
+        <%- include('../../partials/field', { name: 'phone', label: t('register.phone'), type: 'tel', attrs: 'dir="ltr" autocomplete="tel"' }) %>
+      </div>
+      <%- include('../../partials/field', { name: 'email', label: t('register.email'), type: 'email', required: true, attrs: 'dir="ltr" autocomplete="email"' }) %>
+      <%- include('../../partials/field', { name: 'password', label: t('register.password'), type: 'password', required: true, value: '', hint: t('register.passwordHint'), attrs: 'dir="ltr" minlength="10" autocomplete="new-password"' }) %>
+    </fieldset>
+
+    <button type="submit" class="btn btn-primary btn-lg w-full"><%= t('register.submit') %></button>
+    <p class="text-center text-sm"><%= t('register.haveAccount') %> <a class="link font-semibold" href="/staff/login"><%= t('register.loginLink') %></a></p>
+  </form>
+</div>

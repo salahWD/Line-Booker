@@ -1,4 +1,4 @@
-<a class="text-sm text-brand-700 hover:underline" href="/admin/businesses">‹ <%= t('admin.businesses') %></a>
+<a class="back-link" href="/admin/businesses"><%- icon('back') %> <%= t('admin.businesses') %></a>
 <h1 class="page-title mb-6 mt-2"><%= t('admin.newBusiness') %></h1>
 <form method="post" action="/admin/businesses" class="card max-w-2xl space-y-4" novalidate>
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -7,6 +7,7 @@
     <%- include('../../partials/field', { name: 'slug', label: t('owner.slug'), required: true, hint: t('owner.slugHint'), attrs: 'dir="ltr"' }) %>
   </div>
   <%- include('../../partials/field', { name: 'phone', label: t('common.phone'), type: 'tel', attrs: 'dir="ltr"' }) %>
+  <%- include('../../partials/field', { name: 'planId', label: t('plans.assignPlan'), type: 'select', hint: t('plans.assignPlanHint'), options: [['', t('plans.noPlan')], ...plans.map((p) => [p.id, `${p.name} (${p.maxBranches})`])] }) %>
   <h2 class="section-title pt-2"><%= t('admin.ownerSection') %></h2>
   <div class="grid gap-4 sm:grid-cols-2">
     <%- include('../../partials/field', { name: 'ownerName', label: t('admin.ownerName'), required: true }) %>

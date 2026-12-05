@@ -55,7 +55,7 @@
 <section class="card mb-6">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <h2 class="section-title"><%= t('reports.appointments') %> — <%= t('reports.byBranch') %></h2>
-    <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=appointments&<%= qs %>">⬇ <%= t('common.exportCsv') %></a>
+    <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=appointments&<%= qs %>"><%- icon('download') %><%= t('common.exportCsv') %></a>
   </div>
   <% if (!report.appointments.length) { %><p class="muted"><%= t('reports.noData') %></p><% } else { %>
     <div class="table-wrap"><table class="table">
@@ -72,7 +72,7 @@
 <section class="card mb-6">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <h2 class="section-title"><%= t('reports.tickets') %> — <%= t('reports.byBranch') %></h2>
-    <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=tickets&<%= qs %>">⬇ <%= t('common.exportCsv') %></a>
+    <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=tickets&<%= qs %>"><%- icon('download') %><%= t('common.exportCsv') %></a>
   </div>
   <% if (!report.tickets.length) { %><p class="muted"><%= t('reports.noData') %></p><% } else { %>
     <div class="table-wrap"><table class="table">
@@ -91,8 +91,8 @@
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <h2 class="section-title"><%= t('reports.expectedFees') %> / <%= t('reports.confirmedFees') %></h2>
     <div class="flex gap-2">
-      <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=fees&<%= qs %>">⬇ <%= t('common.exportCsv') %></a>
-      <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=daily&<%= qs %>">⬇ <%= t('reports.daily') %></a>
+      <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=fees&<%= qs %>"><%- icon('download') %><%= t('common.exportCsv') %></a>
+      <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=daily&<%= qs %>"><%- icon('download') %><%= t('reports.daily') %></a>
     </div>
   </div>
   <% if (!report.fees.length) { %><p class="muted"><%= t('reports.noData') %></p><% } else { %>
@@ -100,11 +100,11 @@
       <thead><tr><th><%= t('common.branch') %></th><th><%= t('reports.expectedFees') %></th><th><%= t('reports.confirmedFees') %></th><th><%= t('payment.statusLabels.awaiting_verification') %></th></tr></thead>
       <tbody>
         <% report.fees.forEach((r) => { %>
-          <tr><td><%= r.branch_name %></td><td class="num"><%= fmt.money(r.expected, r.currency) %></td><td class="num font-semibold text-emerald-700"><%= fmt.money(r.confirmed, r.currency) %></td><td class="num"><%= r.awaiting %></td></tr>
+          <tr><td><%= r.branch_name %></td><td class="num"><%= fmt.money(r.expected, r.currency) %></td><td class="num font-semibold text-ok"><%= fmt.money(r.confirmed, r.currency) %></td><td class="num"><%= r.awaiting %></td></tr>
         <% }) %>
       </tbody>
     </table></div>
-    <p class="hint mt-2">🔒 <%= t('owner.paymentReadonly') %></p>
+    <p class="hint mt-2"><%- icon('lock') %> <%= t('owner.paymentReadonly') %></p>
   <% } %>
 </section>
 

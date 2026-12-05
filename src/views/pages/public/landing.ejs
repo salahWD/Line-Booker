@@ -1,0 +1,295 @@
+<%
+  const icon = (name, cls) => include('../../partials/l-icon', { name, cls });
+  const staffHome = currentUser && currentUser.role !== 'customer'
+    ? { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator' }[currentUser.role]
+    : null;
+  const headline = t('app.tagline').split(' ');
+  const walkIns = ['10:00', '10:05', '10:10', '10:15', '10:40', '10:45', '10:50', '10:55', '11:15', '11:20'];
+  const ticks = [[0, '10:00'], [15, '10:15'], [30, '10:30'], [45, '10:45'], [60, '11:00'], [75, '11:15'], [90, '11:30'], [105, '11:45']];
+  const bars = [['h-38', 0], ['h-52', 1], ['h-64', 2], ['h-46', 3], ['h-80', 4], ['h-58', 5], ['h-30', 6]];
+  const planCols = Math.min(plans.length, 4);
+%>
+
+<%# ── Hero: the claim, the two actions (register / find a business) and the product at work ── %>
+<section class="l-hero" aria-labelledby="hero-title">
+  <div class="l-wrap l-hero__grid">
+    <div>
+      <h1 id="hero-title" class="l-h1"><% headline.forEach((word, i) => { %><span class="l-rise"><span><%= word %></span></span><%= i < headline.length - 1 ? ' ' : '' %><% }) %></h1>
+      <p class="l-lead l-enter l-enter-1"><%= t('landing.heroText') %></p>
+
+      <div class="l-hero__actions l-enter l-enter-2">
+        <% if (staffHome) { %>
+          <a href="<%= staffHome %>" class="l-btn l-btn-gold" data-hero-action><%= t('landing.ctaDashboard') %><%- icon('arrow', 'l-arrow') %></a>
+        <% } else { %>
+          <a href="/register" class="l-btn l-btn-gold" data-hero-action><%= t('landing.ctaRegister') %><%- icon('arrow', 'l-arrow') %></a>
+        <% } %>
+        <form method="get" action="/#search" class="l-search" role="search">
+          <%- icon('search') %>
+          <label for="q" class="sr-only"><%= t('landing.searchTitle') %></label>
+          <input id="q" name="q" value="<%= q %>" placeholder="<%= t('landing.searchPlaceholder') %>" maxlength="80" autocomplete="off" enterkeyhint="search">
+          <button type="submit"><%= t('common.search') %></button>
+        </form>
+      </div>
+
+      <% if (freePlan) { %>
+        <p class="l-enter l-enter-3 mt-4 flex items-center gap-2 text-sm text-[var(--l-gold-hi)]">
+          <%- icon('check') %>
+          <span><%= freePlan.durationDays ? t('landing.freeTrial', { name: freePlan.name, days: freePlan.durationDays }) : t('landing.freeForever', { name: freePlan.name }) %></span>
+        </p>
+      <% } %>
+
+      <ul class="l-facts l-enter l-enter-3">
+        <% t('landing.heroFacts').forEach((fact) => { %><li><%- icon('check') %><%= fact %></li><% }) %>
+      </ul>
+    </div>
+
+    <figure class="l-device l-settle" role="img" aria-label="<%= t('landing.demoAria') %>"
+            data-ticket-demo data-ahead-template="<%= t('landing.demoAhead') %>" data-wait-template="<%= t('landing.demoWaitValue') %>">
+      <div class="l-device__screen">
+        <div class="l-device__top">
+          <span class="l-live"><span class="l-live__dot"></span><%= t('landing.live') %></span>
+          <span><%= t('landing.demoLine') %></span>
+        </div>
+        <div class="l-ticket">
+          <div>
+            <p class="l-ticket__label"><%= t('landing.demoTicket') %></p>
+            <p class="l-ticket__num num">A-014</p>
+          </div>
+          <p class="l-ticket__ahead"><span class="l-swap" data-demo-ahead><%= t('landing.demoAhead', { count: 3 }) %></span></p>
+        </div>
+        <div class="l-queue" data-left="3" data-demo-queue>
+          <span class="l-queue__p"></span><span class="l-queue__p"></span><span class="l-queue__p"></span>
+          <span class="l-queue__rail"></span>
+          <span class="l-queue__me"></span>
+        </div>
+        <dl class="l-device__rows">
+          <div class="l-device__row">
+            <dt><%= t('landing.demoWait') %></dt>
+            <dd><span class="l-swap" data-demo-wait><%= t('landing.demoWaitValue', { from: 12, to: 15 }) %></span></dd>
+          </div>
+        </dl>
+        <p class="l-device__alert"><%- icon('bell') %><span><%= t('landing.demoAlert') %></span></p>
+        <div class="l-device__turn">
+          <strong><%= t('landing.demoTurn') %></strong>
+          <span><%= t('landing.demoCounter', { n: 2 }) %></span>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<%# ── Search results (only after a search) ── %>
+<% if (results) { %>
+  <section class="l-section l-band" id="search" aria-labelledby="search-title">
+    <div class="l-wrap">
+      <div class="l-section__head">
+        <h2 id="search-title" class="l-h2"><%= t('landing.resultsFor', { q }) %></h2>
+        <% if (!results.length) { %><p class="l-lead"><%= t('landing.noResults') %> <%= t('landing.searchText') %></p><% } %>
+      </div>
+      <% if (results.length) { %>
+        <ul class="l-results">
+          <% results.forEach((b) => { %>
+            <li>
+              <a href="<%= links.companyPath(b) %>" class="l-result">
+                <span>
+                  <span class="l-result__name block"><%= b.name %></span>
+                  <span class="l-result__meta block"><%= b.cities ? `${b.cities} · ` : '' %><%= t('landing.branchesCount', { count: b.branchCount }) %></span>
+                </span>
+                <%- icon('arrow', 'l-arrow') %>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </div>
+  </section>
+<% } %>
+
+<%# ── The moment: booked times come first, the line flows around them (pinned chapters) ── %>
+<section class="l-moment" id="priority" aria-labelledby="moment-title" data-moment>
+  <div class="l-moment__pin">
+    <div class="l-wrap l-moment__inner">
+      <div>
+        <h2 id="moment-title" class="l-h2"><%= t('landing.momentTitle') %></h2>
+        <p class="l-lead l-moment__text mt-4"><%= t('landing.momentText') %></p>
+        <ol class="l-chapters">
+          <% t('landing.chapters').forEach(([title, text], i) => { %>
+            <li class="l-chapter<%= i === 0 ? ' is-active' : '' %>" data-chapter>
+              <span class="l-chapter__n num"><%= i + 1 %></span>
+              <h3 class="l-h3"><%= title %></h3>
+              <p><%= text %></p>
+            </li>
+          <% }) %>
+        </ol>
+      </div>
+
+      <div class="l-agenda" role="img" aria-label="<%= t('landing.timelineAria') %>">
+        <div class="l-legend">
+          <span><i class="is-booked"></i><%= t('landing.legendBooked') %></span>
+          <span><i class="is-walk"></i><%= t('landing.legendWalkIn') %></span>
+          <span><i class="is-closed"></i><%= t('landing.legendClosed') %></span>
+        </div>
+        <div class="l-day">
+          <div class="l-day__ticks">
+            <% ticks.forEach(([minute, label]) => { %><span class="l-tick at-<%= minute %> num"><%= label %></span><% }) %>
+          </div>
+          <div class="l-day__lane">
+            <div class="l-block l-b1" data-agenda-booked><span><%= t('landing.legendBooked') %></span><small class="num">10:20–10:40</small></div>
+            <div class="l-block l-b2" data-agenda-booked><span><%= t('landing.legendBooked') %></span><small class="num">11:00–11:15</small></div>
+            <% walkIns.forEach((time, i) => { %>
+              <div class="l-walk l-w<%= i %>" data-agenda-walk><span class="num">A-0<%= 12 + i %></span><span class="num opacity-70"><%= time %></span></div>
+            <% }) %>
+          </div>
+          <div class="l-day__side">
+            <div class="l-closed" data-agenda-closed><span><%= t('landing.legendClosed') %><br><span class="num">10 × 5 = 50</span></span></div>
+            <div class="l-slot num" data-agenda-slot><%= t('landing.slotFree') %></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%# ── How it works: two paths ── %>
+<section class="l-section l-band" id="how" aria-labelledby="how-title">
+  <div class="l-wrap">
+    <div class="l-section__head">
+      <h2 id="how-title" class="l-h2"><%= t('landing.howTitle') %></h2>
+    </div>
+    <div class="l-paths">
+      <div>
+        <h3 class="l-h3 l-path__title"><%- icon('user') %><%= t('landing.customersTitle') %></h3>
+        <ol class="l-steps">
+          <% ['customerStep1', 'customerStep2', 'customerStep3'].forEach((key, i) => { %>
+            <li class="l-step"><span class="l-step__n num"><%= i + 1 %></span><span><%= t(`landing.${key}`) %></span></li>
+          <% }) %>
+        </ol>
+      </div>
+      <div>
+        <h3 class="l-h3 l-path__title"><%- icon('building') %><%= t('landing.businessTitle') %></h3>
+        <ol class="l-steps">
+          <% ['businessStep1', 'businessStep2', 'businessStep3', 'businessStep4'].forEach((key, i) => { %>
+            <li class="l-step"><span class="l-step__n num"><%= i + 1 %></span><span><%= t(`landing.${key}`) %></span></li>
+          <% }) %>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%# ── Product fragments: what a branch gets ── %>
+<section class="l-section" id="features" aria-labelledby="features-title">
+  <div class="l-wrap">
+    <div class="l-section__head">
+      <h2 id="features-title" class="l-h2"><%= t('landing.featuresHeading') %></h2>
+    </div>
+    <div class="l-bento">
+      <article class="l-tile l-tile-wide">
+        <div class="l-tile__visual" aria-hidden="true">
+          <div class="l-board" data-board data-counter-template="<%= t('landing.boardCounter') %>" data-now-label="<%= t('landing.boardNow') %>">
+            <div class="l-board__row is-now"><b class="num">A-021</b><span class="l-board__now"><%= t('landing.boardNow') %></span><span><%= t('landing.boardCounter', { n: 2 }) %></span></div>
+            <div class="l-board__row"><b class="num">A-020</b><span></span><span><%= t('landing.boardCounter', { n: 1 }) %></span></div>
+            <div class="l-board__row"><b class="num">B-004</b><span></span><span><%= t('landing.boardCounter', { n: 3 }) %></span></div>
+          </div>
+        </div>
+        <div class="l-tile__text"><% const [dTitle, dText] = t('landing.features.display'); %><h3 class="l-h3"><%= dTitle %></h3><p><%= dText %></p></div>
+      </article>
+
+      <article class="l-tile l-tile-narrow">
+        <div class="l-tile__visual" aria-hidden="true">
+          <div class="l-notify">
+            <img src="/images/icon.svg" alt="" width="36" height="36">
+            <span class="l-notify__app"><span><%= t('landing.notifyApp') %></span><span><%= t('landing.notifyTime') %></span></span>
+            <strong><%= t('landing.notifyTitle') %></strong>
+            <p><%= t('landing.notifyText') %></p>
+          </div>
+        </div>
+        <div class="l-tile__text"><% const [aTitle, aText] = t('landing.features.alerts'); %><h3 class="l-h3"><%= aTitle %></h3><p><%= aText %></p></div>
+      </article>
+
+      <article class="l-tile l-tile-narrow">
+        <div class="l-tile__visual" aria-hidden="true">
+          <div class="l-pay" data-pay>
+            <div class="l-pay__head"><span><%= t('landing.payRef') %></span><span class="num">AP-7Q4M2X</span></div>
+            <p class="l-pay__amount num"><%= fmt.money(15, 'USD') %></p>
+            <p class="l-pay__status">
+              <%- icon('clock', 'is-wait') %><%- icon('check', 'is-ok') %>
+              <span class="is-wait"><%= t('landing.payAwaiting') %></span><span class="is-ok"><%= t('landing.payConfirmed') %></span>
+            </p>
+          </div>
+        </div>
+        <div class="l-tile__text"><% const [pTitle, pText] = t('landing.features.payments'); %><h3 class="l-h3"><%= pTitle %></h3><p><%= pText %></p></div>
+      </article>
+
+      <article class="l-tile l-tile-wide">
+        <div class="l-tile__visual" aria-hidden="true">
+          <div class="l-report__avg"><span><%= t('landing.reportAvg') %></span><b><%= t('landing.reportAvgValue') %></b></div>
+          <div class="l-bars">
+            <% bars.forEach(([height, day]) => { %><span class="l-bar <%= height %><%= day === 4 ? ' is-peak' : '' %>"><i></i><%= t('landing.reportDays')[day] %></span><% }) %>
+          </div>
+        </div>
+        <div class="l-tile__text"><% const [rTitle, rText] = t('landing.features.reports'); %><h3 class="l-h3"><%= rTitle %></h3><p><%= rText %></p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<%# ── Plans (bone band) ── %>
+<section class="l-section l-bone" id="plans" aria-labelledby="plans-title">
+  <div class="l-wrap">
+    <div class="l-section__head">
+      <h2 id="plans-title" class="l-h2"><%= t('landing.plansTitle') %></h2>
+      <p class="l-lead"><%= t('landing.plansText') %></p>
+    </div>
+    <% if (!plans.length) { %>
+      <p class="l-lead mt-8"><%= t('landing.noPlans') %></p>
+    <% } else { %>
+      <div class="l-plans cols-<%= planCols %>">
+        <% plans.forEach((plan) => { const free = Number(plan.price) <= 0; %>
+          <article class="l-plan<%= free ? ' is-free' : '' %>">
+            <header>
+              <h3 class="l-plan__name"><%= plan.name %></h3>
+              <% if (plan.description) { %><p class="l-plan__desc"><%= plan.description %></p><% } %>
+            </header>
+            <p>
+              <span class="l-plan__price num"><%= free ? t('plans.free') : fmt.money(plan.price, plan.currency) %></span>
+              <span class="l-plan__per"><%= plan.durationDays ? (free ? t('plans.forDays', { days: plan.durationDays }) : t('plans.perDays', { days: plan.durationDays })) : t('plans.noExpiry') %></span>
+            </p>
+            <ul>
+              <li><%- icon('check') %><span><%= plan.maxBranches === 1 ? t('plans.oneBranch') : t('plans.branchesUpTo', { count: plan.maxBranches }) %></span></li>
+              <li><%- icon('check') %><span><%= t('branch.bookTitle') %></span></li>
+              <li><%- icon('check') %><span><%= t('branch.takeNumberTitle') %></span></li>
+            </ul>
+            <a href="/register?plan=<%= plan.id %>" class="l-btn <%= free ? 'l-btn-gold' : 'l-btn-ink' %>"><%= free ? t('landing.startFree') : t('landing.choosePlan') %></a>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+</section>
+
+<%# ── Closing: claim the company link ── %>
+<section class="l-section l-closing" id="start" aria-labelledby="start-title">
+  <div class="l-wrap">
+    <h2 id="start-title" class="l-h2"><%= t('landing.closingTitle') %></h2>
+    <p class="l-lead"><%= t('landing.closingText') %></p>
+    <form class="l-slug" method="get" action="/register">
+      <label for="slug" class="col-span-full text-sm font-semibold"><%= t('landing.slugLabel') %></label>
+      <div class="l-slug__field">
+        <span class="l-slug__host"><%= siteHost %>/</span>
+        <input id="slug" name="slug" required maxlength="50" pattern="[a-z0-9-]{3,50}" placeholder="my-company"
+               autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="slug-hint" data-slug-input>
+      </div>
+      <button type="submit" class="l-btn l-btn-gold"><%= t('landing.slugSubmit') %><%- icon('arrow', 'l-arrow') %></button>
+      <p id="slug-hint" class="l-slug__hint"><%= t('landing.slugHint') %></p>
+    </form>
+  </div>
+</section>
+
+<%# Phone action bar: hidden until the hero's button scrolls away (inert while hidden). %>
+<nav class="l-actionbar" aria-label="<%= t('nav.menu') %>" data-actionbar inert>
+  <a href="/register" class="l-btn l-btn-gold l-btn-sm"><%= t('landing.ctaRegister') %></a>
+  <a href="#q" class="l-btn l-btn-line l-btn-sm"><%= t('landing.ctaFind') %></a>
+</nav>
+
+<script type="module" src="/js/landing.js"></script>

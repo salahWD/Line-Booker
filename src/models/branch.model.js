@@ -2,48 +2,55 @@
 import { and, eq, asc, gte, like, or, inArray, sql } from 'drizzle-orm';
 import { branches, businesses, branchHours, branchHolidays } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
+import { liveCondition } from './business.model.js';
 
 export async function findById(id, tx) {
   return one(await exec(tx).select().from(branches).where(eq(branches.id, id)));
 }
 
-/** Public lookup: only active branches of active businesses. */
+/** Public lookup: only active branches of live businesses (active + approved, unexpired plan). */
 export async function findPublicBySlug(slug, tx) {
   return one(
     await exec(tx)
-      .select({ branch: branches, businessName: businesses.name })
+      .select({ branch: branches, businessName: businesses.name, business: businesses })
       .from(branches)
       .innerJoin(businesses, eq(businesses.id, branches.businessId))
-      .where(and(eq(branches.slug, slug), eq(branches.isActive, true), eq(businesses.isActive, true))),
+      .where(and(eq(branches.slug, slug), eq(branches.isActive, true), liveCondition())),
   );
+}
+
+/** Active branches of one business, for its public company page. */
+export async function listActiveByBusiness(businessId, tx) {
+  return exec(tx)
+    .select()
+    .from(branches)
+    .where(and(eq(branches.businessId, businessId), eq(branches.isActive, true)))
+    .orderBy(asc(branches.id));
+}
+
+export async function countActiveByBusiness(businessId, tx) {
+  const [row] = await exec(tx)
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(branches)
+    .where(and(eq(branches.businessId, businessId), eq(branches.isActive, true)));
+  return row.n;
+}
+
+/** Weekly hours of several branches at once: branchId → rows. */
+export async function hoursByBranch(branchIds, tx) {
+  if (!branchIds.length) return {};
+  const rows = await exec(tx)
+    .select()
+    .from(branchHours)
+    .where(inArray(branchHours.branchId, branchIds))
+    .orderBy(asc(branchHours.weekday), asc(branchHours.openTime));
+  const map = {};
+  for (const row of rows) (map[row.branchId] ??= []).push(row);
+  return map;
 }
 
 export async function findByDisplayToken(token, tx) {
   return one(await exec(tx).select().from(branches).where(eq(branches.displayToken, token)));
-}
-
-export async function listPublic(search, tx) {
-  const conditions = [eq(branches.isActive, true), eq(businesses.isActive, true)];
-  if (search) {
-    const like = `%${search}%`;
-    conditions.push(or(like(branches.name, like), like(branches.city, like), like(businesses.name, like)));
-  }
-  return exec(tx)
-    .select({
-      id: branches.id,
-      name: branches.name,
-      slug: branches.slug,
-      city: branches.city,
-      address: branches.address,
-      feeAmount: branches.feeAmount,
-      currency: branches.currency,
-      businessName: businesses.name,
-    })
-    .from(branches)
-    .innerJoin(businesses, eq(businesses.id, branches.businessId))
-    .where(and(...conditions))
-    .orderBy(asc(businesses.name), asc(branches.name))
-    .limit(100);
 }
 
 export async function listByBusiness(businessId, tx) {
