@@ -3,6 +3,7 @@
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <%- include('../../partials/field', { name: 'whishPaymentUrl', label: t('admin.whishUrl'), type: 'url', value: settings.whishPaymentUrl, hint: t('admin.whishUrlHint'), attrs: 'dir="ltr" placeholder="https://"' }) %>
   <%- include('../../partials/field', { name: 'paymentInstructions', label: t('admin.paymentInstructions'), type: 'textarea', value: settings.paymentInstructions }) %>
+  <%- include('../../partials/field', { name: 'platformFee', label: t('admin.platformFee'), type: 'number', required: true, value: settings.platformFee, hint: t('admin.platformFeeHint'), attrs: 'min="0" max="1000" step="0.01" dir="ltr"' }) %>
   <%- include('../../partials/field', { name: 'defaultHoldMinutes', label: t('admin.defaultHoldMinutes'), type: 'number', required: true, value: settings.defaultHoldMinutes, attrs: 'min="5" max="1440" dir="ltr"' }) %>
   <button type="submit" class="btn btn-primary"><%= t('common.saveChanges') %></button>
 </form>

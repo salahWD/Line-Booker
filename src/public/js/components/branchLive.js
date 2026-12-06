@@ -1,4 +1,4 @@
-// Branch page: keeps each line's waiting count and estimate up to date.
+// Company page: keeps each line's waiting count and estimate up to date.
 import { connectLive } from '../lib/live.js';
 import { api } from '../lib/api.js';
 import { dataJson } from '../lib/i18n.js';
@@ -33,6 +33,11 @@ export default () => ({
     } catch {
       /* keep the last values; the banner shows the connection problem */
     }
+  },
+
+  /** Everyone waiting right now, across the company's lines (the profile's header number). */
+  totalWaiting() {
+    return Object.values(this.lines).reduce((sum, line) => sum + (line.waiting ?? 0), 0);
   },
 
   /** Values shown on one line card. */

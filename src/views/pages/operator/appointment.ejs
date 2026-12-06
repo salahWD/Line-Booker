@@ -15,10 +15,10 @@
   <div class="space-y-6 lg:col-span-2">
     <section class="card">
       <dl class="grid gap-4 sm:grid-cols-2">
-        <div><dt class="muted"><%= t('common.branch') %></dt><dd class="font-semibold"><%= view.branchName %> — <%= view.lineName %></dd></div>
+        <div><dt class="muted"><%= t('appointment.service') %></dt><dd class="font-semibold"><%= a.serviceName || view.lineName %><% if (a.serviceName) { %> <span class="text-sm font-normal text-muted">· <%= view.lineName %></span><% } %></dd></div>
         <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-semibold"><%= fmt.date(a.localDate, tz) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></dd></div>
         <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-semibold"><%= a.reference %></dd></div>
-        <div><dt class="muted"><%= t('common.amount') %></dt><dd class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %> <span class="text-sm text-muted">(<%= t(`payment.feeTypes.${a.feeType}`) %>)</span></dd></div>
+        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('payment.breakdown', { price: fmt.moneyInText(a.servicePrice, a.currency), fee: fmt.moneyInText(a.platformFee, a.currency) }) %></span><% } %></dd></div>
       </dl>
       <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-surface-2 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
       <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <%= a.cancelReason %></p><% } %>

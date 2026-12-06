@@ -36,7 +36,7 @@
       <div>
         <p class="text-xs text-muted"><%= t('plans.current') %></p>
         <p class="text-xl font-bold"><%= current.name %></p>
-        <p class="muted"><%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, tz) }) : t('plans.activeForever') %> · <%= t('plans.branchesUsed', { active: activeBranches, max: business.maxBranches }) %></p>
+        <p class="muted"><%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, tz) }) : t('plans.activeForever') %></p>
       </div>
       <a href="/owner" class="btn btn-primary"><%= t('landing.ctaDashboard') %></a>
     </div>

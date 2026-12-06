@@ -1,13 +1,18 @@
-// Businesses: owners register them themselves (then pick a plan), the platform admin can also
-// create them directly, suspend/activate them, and owners edit their company profile and link.
+// Companies: owners register them themselves (then pick a plan), the platform admin can also
+// create them directly and suspend/activate them. Owners edit the public profile
+// (site.com/<company>): name, link, category, description, contacts, location, logo, cover, photos.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import * as businessModel from '../models/business.model.js';
+import * as branchModel from '../models/branch.model.js';
 import * as userModel from '../models/user.model.js';
 import * as planModel from '../models/plan.model.js';
 import * as planService from './plan.service.js';
+import * as siteService from './site.service.js';
 import * as audit from './audit.service.js';
 import { hashPassword } from './auth.service.js';
 import { assertPlatformAdmin, assertOwnerOf } from './access.service.js';
+import { removeMedia } from '../middleware/media.js';
+import { MAX_PROFILE_PHOTOS } from '../config/constants.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
 
@@ -21,14 +26,15 @@ function takenError(err) {
 }
 
 /**
- * Self-service sign-up: creates the business (no plan yet, so nothing is public) and its
- * owner account. The owner is then logged in and sent to choose a plan.
+ * Self-service sign-up: creates the company (no plan yet, so nothing is public), its place of
+ * business with one line, and its owner account. The owner is then sent to choose a plan.
  */
-export async function register({ companyName, slug, ownerName, email, phone, password }, ip) {
+export async function register({ companyName, slug, category, ownerName, email, phone, password }, ip) {
   const passwordHash = await hashPassword(password);
   try {
     return await transaction(async (tx) => {
-      const business = await businessModel.create({ name: companyName, slug, phone: phone || null }, tx);
+      const business = await businessModel.create({ name: companyName, slug, category: category || null, phone: phone || null }, tx);
+      await siteService.createSite(tx, business);
       const owner = await userModel.create(
         { role: 'business_owner', name: ownerName, email, phone: phone || null, passwordHash, businessId: business.id },
         tx,
@@ -50,16 +56,37 @@ export async function register({ companyName, slug, ownerName, email, phone, pas
   }
 }
 
-/** Owner edits the company name, description and custom link. */
-export async function updateCompany(owner, data, ip) {
+export const findForOwner = (owner) => businessModel.findById(owner.businessId);
+
+/** Everything the owner's profile editor shows. */
+export async function profileFor(owner) {
   assertOwnerOf(owner, owner.businessId);
-  const business = await businessModel.findById(owner.businessId);
+  const [business, branch, photos] = await Promise.all([
+    businessModel.findById(owner.businessId),
+    siteService.siteFor(owner),
+    businessModel.listPhotos(owner.businessId),
+  ]);
+  if (!business || !branch) throw notFound();
+  return { business, branch, photos };
+}
+
+const SITE_FIELDS = ['city', 'address', 'latitude', 'longitude'];
+
+/**
+ * Owner saves the profile. Company fields go to the company; the address and map pin go to its
+ * place of business, whose name follows the company name.
+ */
+export async function updateProfile(owner, data, ip) {
+  const { business, branch } = await profileFor(owner);
+  const siteData = Object.fromEntries(SITE_FIELDS.map((key) => [key, data[key]]));
+  const companyData = Object.fromEntries(Object.entries(data).filter(([key]) => !SITE_FIELDS.includes(key)));
   try {
     return await transaction(async (tx) => {
-      const updated = await businessModel.update(business.id, data, tx);
-      const changes = audit.diff(business, data);
+      const updated = await businessModel.update(business.id, companyData, tx);
+      await branchModel.update(branch.id, { ...siteData, name: companyData.name }, tx);
+      const changes = audit.diff({ ...business, ...Object.fromEntries(SITE_FIELDS.map((k) => [k, branch[k]])) }, data);
       if (Object.keys(changes.after).length) {
-        await audit.log(tx, { actor: owner, action: 'business.update', entityType: 'business', entityId: business.id, ...changes, ip });
+        await audit.log(tx, { actor: owner, action: 'business.update', entityType: 'business', entityId: business.id, businessId: business.id, ...changes, ip });
       }
       return updated;
     });
@@ -69,16 +96,46 @@ export async function updateCompany(owner, data, ip) {
   }
 }
 
-export const findForOwner = (owner) => businessModel.findById(owner.businessId);
+/** Sets the logo or the cover (`kind`), deleting the previous file. `fileName` null removes it. */
+export async function setImage(owner, kind, fileName, ip) {
+  const column = { logo: 'logoPath', cover: 'coverPath' }[kind];
+  if (!column) throw notFound();
+  const { business } = await profileFor(owner);
+  await transaction(async (tx) => {
+    await businessModel.update(business.id, { [column]: fileName }, tx);
+    await audit.log(tx, { actor: owner, action: `business.${kind}`, entityType: 'business', entityId: business.id, businessId: business.id, after: { [column]: fileName }, ip });
+  });
+  await removeMedia(business[column]);
+}
 
-export async function createWithOwner(admin, { name, slug, phone, ownerName, ownerEmail, ownerPhone, ownerPassword, planId }, ip) {
+/** Adds photos to the profile grid (at most MAX_PROFILE_PHOTOS in all). */
+export async function addPhotos(owner, fileNames) {
+  assertOwnerOf(owner, owner.businessId);
+  if (!fileNames.length) throw badRequest(t('media.noFile'));
+  await transaction(async (tx) => {
+    await businessModel.lock(owner.businessId, tx); // two uploads at once cannot pass the limit together
+    const existing = await businessModel.countPhotos(owner.businessId, tx);
+    if (existing + fileNames.length > MAX_PROFILE_PHOTOS) throw badRequest(t('media.photoLimit', { max: MAX_PROFILE_PHOTOS }));
+    await businessModel.addPhotos(owner.businessId, fileNames, tx);
+  });
+}
+
+export async function removePhoto(owner, photoId) {
+  assertOwnerOf(owner, owner.businessId);
+  const photo = await businessModel.removePhoto(owner.businessId, Number(photoId));
+  if (!photo) throw notFound();
+  await removeMedia(photo.path);
+}
+
+export async function createWithOwner(admin, { name, slug, category, phone, ownerName, ownerEmail, ownerPhone, ownerPassword, planId }, ip) {
   assertPlatformAdmin(admin);
   const plan = planId ? await planModel.findById(planId) : null;
   if (planId && !plan) throw badRequest(t('plans.unknown'));
   const passwordHash = await hashPassword(ownerPassword);
   try {
     return await transaction(async (tx) => {
-      const business = await businessModel.create({ name, slug, phone: phone || null }, tx);
+      const business = await businessModel.create({ name, slug, category: category || null, phone: phone || null }, tx);
+      await siteService.createSite(tx, business);
       const owner = await userModel.create(
         { role: 'business_owner', name: ownerName, email: ownerEmail.toLowerCase(), phone: ownerPhone || null, passwordHash, businessId: business.id },
         tx,

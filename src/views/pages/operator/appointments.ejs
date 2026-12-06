@@ -13,7 +13,7 @@
     <label class="label" for="lineId"><%= t('common.line') %></label>
     <select id="lineId" name="lineId" class="input">
       <option value=""><%= t('common.all') %></option>
-      <% lines.forEach((l) => { %><option value="<%= l.id %>" <%= filters.lineId === l.id ? 'selected' : '' %>><%= l.branchName %> — <%= l.name %></option><% }) %>
+      <% lines.forEach((l) => { %><option value="<%= l.id %>" <%= filters.lineId === l.id ? 'selected' : '' %>><%= l.name %></option><% }) %>
     </select>
   </div>
   <div>
@@ -36,7 +36,7 @@
     <table class="table">
       <thead>
         <tr>
-          <th><%= t('common.time') %></th><th><%= t('common.customer') %></th><th><%= t('common.line') %></th>
+          <th><%= t('common.time') %></th><th><%= t('common.customer') %></th><th><%= t('common.service') %></th>
           <th><%= t('common.status') %></th><th><%= t('payment.typeLabel') %></th><th><%= t('common.reference') %></th>
         </tr>
       </thead>
@@ -45,7 +45,7 @@
           <tr>
             <td class="num whitespace-nowrap"><%= a.localDate %> <strong><%= fmt.hhmm(a.localTime) %></strong></td>
             <td><a class="font-semibold text-gold hover:underline" href="/operator/appointments/<%= a.id %>"><%= row.customerName || '—' %></a><br><span class="num text-xs text-muted"><%= fmt.maskPhone(row.customerPhone) %></span></td>
-            <td><%= row.branchName %><br><span class="text-xs text-muted"><%= row.lineName %></span></td>
+            <td><%= row.appointment.serviceName || row.lineName %><% if (row.appointment.serviceName) { %><br><span class="text-xs text-muted"><%= row.lineName %></span><% } %></td>
             <td><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></td>
             <td><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %></td>
             <td class="num text-xs"><%= a.reference %></td>

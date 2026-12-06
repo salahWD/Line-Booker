@@ -4,7 +4,7 @@
   <%- include('../partials/head') %>
   <link rel="preload" href="/fonts/reem-kufi-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 </head>
-<%# Full-bleed layout for the landing page only: its own dark header and footer, no app container. %>
+<%# Full-bleed layout for the search home (/) and the page for companies (/business). %>
 <body class="l-body flex min-h-dvh flex-col">
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink"><%= t('nav.skipToContent') %></a>
   <%
@@ -18,9 +18,13 @@
         <span><%= appName %></span>
       </a>
       <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
-        <a class="l-nav__link" href="/#priority"><%= t('landing.navHow') %></a>
-        <a class="l-nav__link" href="/#plans"><%= t('landing.navPlans') %></a>
-        <% if (!currentUser) { %><a class="l-nav__link" href="/register"><%= t('nav.forBusinesses') %></a><% } %>
+        <% if (currentPath === '/business') { %>
+          <a class="l-nav__link" href="/"><%= t('landing.navExplore') %></a>
+          <a class="l-nav__link" href="#priority"><%= t('landing.navHow') %></a>
+          <a class="l-nav__link" href="#plans"><%= t('landing.navPlans') %></a>
+        <% } else if (!currentUser || currentUser.role === 'customer') { %>
+          <a class="l-nav__link is-always" href="/business"><%= t('nav.forBusinesses') %></a>
+        <% } %>
         <% if (currentUser) { %>
           <a href="<%= dashboardPath %>" class="l-btn l-btn-line l-btn-sm"><%= dashboardLabel %></a>
         <% } else { %>
@@ -45,15 +49,16 @@
         <div>
           <h2><%= t('landing.footerCustomers') %></h2>
           <ul>
-            <li><a href="/#q"><%= t('landing.ctaFind') %></a></li>
+            <li><a href="/"><%= t('landing.ctaFind') %></a></li>
             <li><a href="/login"><%= t('nav.login') %></a></li>
           </ul>
         </div>
         <div>
           <h2><%= t('landing.footerBusiness') %></h2>
           <ul>
+            <li><a href="/business"><%= t('home.forBusinessCta') %></a></li>
             <li><a href="/register"><%= t('landing.ctaRegister') %></a></li>
-            <li><a href="/#plans"><%= t('landing.plansTitle') %></a></li>
+            <li><a href="/business#plans"><%= t('landing.plansTitle') %></a></li>
             <% if (!currentUser) { %><li><a href="/staff/login"><%= t('nav.staffLogin') %></a></li><% } %>
             <% if (mockNotifications) { %><li><a href="/dev/notifications"><%= t('auth.devLink') %></a></li><% } %>
           </ul>

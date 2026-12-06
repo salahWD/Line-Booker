@@ -18,7 +18,6 @@ import { transaction, isUniqueViolation } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as planModel from '../models/plan.model.js';
 import * as businessModel from '../models/business.model.js';
-import * as branchModel from '../models/branch.model.js';
 import * as settingsService from './settings.service.js';
 import * as audit from './audit.service.js';
 import { assertPlatformAdmin } from './access.service.js';
@@ -65,12 +64,11 @@ export async function update(admin, planId, data, ip) {
 /** Everything the owner's plan page shows. */
 export async function ownerStatus(owner) {
   const business = await businessModel.findById(owner.businessId);
-  const [plans, current, pending, history, activeBranches] = await Promise.all([
+  const [plans, current, pending, history] = await Promise.all([
     listPublic(),
     business.planId ? planModel.findById(business.planId) : null,
     planModel.pendingForBusiness(business.id),
     planModel.listForBusiness(business.id, 10),
-    branchModel.countActiveByBusiness(business.id),
   ]);
   const live = businessModel.isLive(business);
   return {
@@ -82,7 +80,6 @@ export async function ownerStatus(owner) {
     pending,
     lastRejected: history.find((h) => h.request.status === 'rejected' && !pending) ?? null,
     history,
-    activeBranches,
   };
 }
 
@@ -122,8 +119,6 @@ export async function requestPlan(owner, planId, { transactionRef } = {}, file =
   try {
     return await transaction(async (tx) => {
       await businessModel.lock(owner.businessId, tx);
-      const activeBranches = await branchModel.countActiveByBusiness(owner.businessId, tx);
-      if (activeBranches > plan.maxBranches) throw badRequest(t('plans.tooManyBranches', { count: activeBranches, max: plan.maxBranches }));
 
       const request = await planModel.createRequest(
         {
@@ -180,8 +175,6 @@ export const countPending = () => planModel.countPending();
 /** Sets the plan on the business (inside the caller's transaction) and marks the request approved. */
 async function activate(tx, request, plan, admin, ip) {
   const business = await businessModel.lock(request.businessId, tx);
-  const activeBranches = await branchModel.countActiveByBusiness(business.id, tx);
-  if (activeBranches > plan.maxBranches) throw conflict(t('plans.tooManyBranches', { count: activeBranches, max: plan.maxBranches }));
 
   const now = new Date();
   // Renewing the same plan early: the new period starts when the current one ends.
@@ -190,7 +183,7 @@ async function activate(tx, request, plan, admin, ip) {
   const planExpiresAt = plan.durationDays ? new Date(base.getTime() + plan.durationDays * DAY_MS) : null;
   await businessModel.update(
     business.id,
-    { planId: plan.id, maxBranches: plan.maxBranches, planStartedAt: renewing ? business.planStartedAt : now, planExpiresAt },
+    { planId: plan.id, planStartedAt: renewing ? business.planStartedAt : now, planExpiresAt },
     tx,
   );
   const approved = await planModel.transitionRequest(
@@ -207,7 +200,7 @@ async function activate(tx, request, plan, admin, ip) {
     entityId: request.id,
     businessId: business.id,
     before: { planId: business.planId, planExpiresAt: business.planExpiresAt },
-    after: { planId: plan.id, maxBranches: plan.maxBranches, planExpiresAt },
+    after: { planId: plan.id, planExpiresAt },
     ip,
   });
   return approved;
@@ -267,7 +260,7 @@ export async function proofFile(user, requestId) {
 export async function assignByAdmin(tx, admin, businessId, plan, ip) {
   const now = new Date();
   const planExpiresAt = plan.durationDays ? new Date(now.getTime() + plan.durationDays * DAY_MS) : null;
-  await businessModel.update(businessId, { planId: plan.id, maxBranches: plan.maxBranches, planStartedAt: now, planExpiresAt }, tx);
+  await businessModel.update(businessId, { planId: plan.id, planStartedAt: now, planExpiresAt }, tx);
   await audit.log(tx, {
     actor: admin,
     action: 'plan.assign',

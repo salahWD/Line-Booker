@@ -2,7 +2,7 @@
 // Anything else is answered with 404 before reaching controllers or the database.
 import { notFound } from '../utils/errors.js';
 
-const ID_PARAMS = ['id', 'lineId', 'branchId', 'ticketId', 'slotId', 'holidayId', 'planId'];
+const ID_PARAMS = ['id', 'lineId', 'branchId', 'ticketId', 'slotId', 'holidayId', 'planId', 'serviceId', 'photoId'];
 
 export function numericIdParams(router) {
   for (const name of ID_PARAMS) {

@@ -67,3 +67,30 @@ export const companySlug = slug
   .refine((v) => !RESERVED_SLUGS.has(v), 'هذا الرابط محجوز، اختر رابطاً آخر');
 
 export const money = z.coerce.number().min(0).max(100_000_000).transform((v) => v.toFixed(2));
+
+/** Optional choice from a fixed list; '' → null. */
+export const optionalChoice = (values) => z.preprocess((v) => (v === '' || v === undefined ? null : v), z.enum(values).nullable());
+
+/** Optional web address; a bare "example.com" gets https:// in front. Only http(s). */
+export const optionalUrl = z
+  .string()
+  .trim()
+  .max(200)
+  .optional()
+  .transform((v, ctx) => {
+    if (!v) return null;
+    const value = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+    try {
+      const url = new URL(value);
+      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.')) throw new Error('bad');
+      return url.toString();
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'رابط غير صالح' });
+      return null;
+    }
+  });
+
+/** Optional decimal coordinate within ±limit; '' → null. */
+export const optionalCoordinate = (limit) =>
+  z.preprocess((v) => (v === '' || v === undefined || v === null ? null : v), z.coerce.number().min(-limit).max(limit).nullable())
+    .transform((v) => (v == null ? null : v.toFixed(6)));

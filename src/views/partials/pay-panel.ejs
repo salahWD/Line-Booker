@@ -11,6 +11,9 @@
     <div>
       <p class="muted"><%= t('payment.amountLabel') %></p>
       <p class="num font-display text-4xl font-semibold text-gold"><%= panel.amount %></p>
+      <% if (panel.breakdown) { %>
+        <p class="mt-1 text-sm text-muted"><%= t('payment.breakdown', { price: panel.breakdown.servicePrice, fee: panel.breakdown.fee }) %></p>
+      <% } %>
     </div>
     <div x-data="copyText" data-text="<%= panel.reference %>">
       <p class="muted"><%= t('common.reference') %></p>

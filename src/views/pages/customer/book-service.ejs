@@ -1,0 +1,24 @@
+<%# Book: step 1, pick the service. Each row shows what it costs in total (price + booking fee). %>
+<a class="back-link" href="/<%= business.slug %>"><%- icon('back') %><%= business.name %></a>
+<h1 class="page-title mb-2 mt-3"><%= t('services.choose') %></h1>
+<% if (platformFee) { %><p class="hint mb-6"><%= t('services.feeIncluded', { fee: platformFee }) %></p><% } %>
+
+<ul class="rows">
+  <% services.forEach((s) => { %>
+    <li>
+      <a href="/book/<%= business.slug %>/<%= s.id %>" class="row-link">
+        <span class="min-w-0 flex-1">
+          <span class="block font-semibold"><%= s.name %></span>
+          <span class="block text-sm text-muted">
+            <%= s.lineName %><% if (s.durationMinutes) { %> · <%= t('services.duration', { minutes: s.durationMinutes }) %><% } %>
+          </span>
+          <% if (s.description) { %><span class="mt-1 block text-sm text-ink-2"><%= s.description %></span><% } %>
+        </span>
+        <span class="flex shrink-0 items-center gap-3">
+          <span class="num font-display text-xl font-semibold text-gold"><%= s.total %></span>
+          <%- icon('chevron-fwd', 'size-5 text-faint') %>
+        </span>
+      </a>
+    </li>
+  <% }) %>
+</ul>

@@ -1,0 +1,534 @@
+/* The search home (x-), the company profile (p-) and the maps (map-). Same world as the rest:
+   tokens from input.css (@theme), the landing page's header and type. Loaded through input.css. */
+
+@layer components {
+  /* ── Search home (/) ────────────────────────────────────── */
+  .x-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    padding-block: 2.25rem 1.25rem;
+  }
+  .x-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(52rem 26rem at 88% -20%, rgb(210 177 111 / 0.14), transparent 62%),
+      radial-gradient(36rem 22rem at 0% 120%, rgb(98 198 182 / 0.07), transparent 60%);
+  }
+  @media (min-width: 1024px) {
+    .x-hero { padding-block: 3.5rem 1.75rem; }
+  }
+  .x-title {
+    max-width: 42rem;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(1.85rem, 1.3rem + 2.4vw, 3rem);
+    line-height: 1.28;
+    word-spacing: 0.14em;
+    text-wrap: balance;
+  }
+  .x-lead {
+    margin-top: 0.6rem;
+    max-width: 38rem;
+    font-size: 1rem;
+    line-height: 1.8;
+    color: var(--color-muted);
+  }
+  @media (min-width: 640px) {
+    .x-lead { font-size: 1.0625rem; }
+  }
+  .x-search {
+    margin-top: 1.5rem;
+    max-width: 46rem;
+    min-height: 3.6rem;
+  }
+  .x-search input { font-size: 1.0625rem; }
+  .x-search input::-webkit-search-cancel-button { filter: invert(0.7); }
+
+  /* Category chips: one row that scrolls on phones, wraps on wide screens. */
+  .x-cats {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+    margin-inline: -1.25rem;
+    padding: 0.15rem 1.25rem 0.35rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .x-cats::-webkit-scrollbar { display: none; }
+  @media (min-width: 1024px) {
+    .x-cats { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; }
+  }
+  .x-cat {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-ink-2);
+    transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
+  }
+  .x-cat small { font-size: 0.8125rem; font-weight: 400; color: var(--color-faint); }
+  .x-cat:hover { border-color: rgb(210 177 111 / 0.6); color: var(--color-ink); }
+  .x-cat[aria-current="true"] { border-color: var(--color-gold); background: var(--color-gold); color: var(--color-gold-ink); }
+  .x-cat[aria-current="true"] small { color: rgb(23 18 10 / 0.65); }
+
+  /* List + map. The map column exists only once the script has drawn it (.has-map). */
+  .x-explore {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding-block: 1rem 4rem;
+  }
+  .x-explore__map { display: none; }
+  @media (min-width: 1024px) {
+    .x-explore.has-map { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 2.25rem; align-items: start; }
+    .x-explore.has-map .x-explore__map { display: block; position: sticky; top: calc(var(--l-header) + 1rem); }
+  }
+  @media (max-width: 1023px) {
+    .x-explore.is-map .x-explore__list { display: none; }
+    .x-explore.is-map .x-explore__map { display: block; }
+  }
+  .x-map { height: calc(100svh - var(--l-header) - 2rem); min-height: 26rem; }
+  @media (max-width: 1023px) {
+    .x-map { height: calc(100svh - var(--l-header) - 6.5rem); min-height: 22rem; }
+  }
+
+  .x-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .x-count { font-size: 0.9375rem; font-weight: 400; color: var(--color-muted); }
+  .x-count b { font-weight: 600; color: var(--color-ink); }
+  .x-sorts { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-inline: -0.5rem; }
+  .x-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    transition: color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
+  }
+  .x-sort .l-icon { width: 1rem; height: 1rem; }
+  .x-sort:hover { color: var(--color-ink); background: var(--color-surface-2); }
+  .x-sort[aria-current="true"] { color: var(--color-gold-hi); background: rgb(210 177 111 / 0.12); }
+  .x-sort[aria-busy="true"] { opacity: 0.6; pointer-events: none; }
+
+  /* One result: logo, what it is, how it's doing, the cheapest price. */
+  .x-results > li + li { border-top: 1px solid var(--color-line); }
+  .x-result {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.9rem;
+    margin-inline: -0.6rem;
+    padding: 1rem 0.6rem;
+    border-radius: 1rem;
+    transition: background-color 150ms var(--ease-soft);
+  }
+  .x-result:hover { background: rgb(236 231 214 / 0.035); }
+  .x-avatar {
+    display: grid;
+    width: 3.5rem;
+    height: 3.5rem;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface-2);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    color: var(--color-gold);
+  }
+  .x-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .x-result__name {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 500;
+    line-height: 1.4;
+    word-spacing: 0.14em;
+    color: var(--color-ink);
+  }
+  .x-result__meta { display: block; margin-top: 0.05rem; font-size: 0.875rem; color: var(--color-muted); }
+  .x-result__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.9rem;
+    margin-top: 0.35rem;
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+  }
+  .x-result__stats > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .x-rating .l-icon { width: 0.95rem; height: 0.95rem; color: var(--color-gold); fill: currentColor; stroke-width: 1.25; }
+  .x-result__side { display: flex; align-items: center; gap: 0.5rem; }
+  .x-price { display: grid; justify-items: end; line-height: 1.25; text-align: end; }
+  .x-price small { font-size: 0.75rem; color: var(--color-muted); }
+  .x-price .num { font-family: var(--font-display); font-size: 1.125rem; font-weight: 600; color: var(--color-gold); }
+  .x-result__chev { width: 1.1rem; height: 1.1rem; color: var(--color-faint); transition: transform 150ms var(--ease-soft), color 150ms var(--ease-soft); }
+  .x-result:hover .x-result__chev { color: var(--color-gold); transform: translateX(-3px); }
+  @media (max-width: 420px) {
+    .x-result__chev { display: none; }
+  }
+
+  /* Phones: one floating button switches between the list and the map. */
+  .x-maptoggle {
+    position: fixed;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    left: 50%;
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.6rem 1.35rem;
+    border-radius: 999px;
+    background: var(--color-ink);
+    color: var(--color-ground);
+    font-weight: 600;
+    box-shadow: var(--shadow-pop);
+    transform: translateX(-50%);
+    cursor: pointer;
+    transition: transform 150ms var(--ease-soft);
+  }
+  .x-maptoggle:active { transform: translateX(-50%) scale(0.97); }
+  .x-maptoggle[hidden] { display: none; }
+  .x-maptoggle .l-icon { width: 1.15rem; height: 1.15rem; }
+  .x-maptoggle .is-list,
+  .x-maptoggle.is-map-open .is-map { display: none; }
+  .x-maptoggle.is-map-open .is-list { display: inline-block; }
+  @media (min-width: 1024px) {
+    .x-maptoggle { display: none; }
+  }
+
+  .x-business__inner { display: grid; gap: 1.75rem; align-items: center; }
+  @media (min-width: 768px) {
+    .x-business__inner { grid-template-columns: minmax(0, 1fr) auto; gap: 3rem; }
+  }
+  .l-hero__actions.is-buttons { display: flex; flex-wrap: wrap; }
+  .l-plans__note { margin-top: 1.75rem; max-width: 44rem; font-size: 0.9375rem; line-height: 1.8; color: var(--color-bone-muted); }
+
+  /* ── Company profile (/<company>) ───────────────────────── */
+  .p-cover {
+    position: relative;
+    height: clamp(8rem, 24vw, 15rem);
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .p-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .p-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent 50%, rgb(11 19 17 / 0.5));
+  }
+  /* No cover yet: the brand's light over a dotted field (as on the landing hero). */
+  .p-cover.is-empty {
+    background:
+      radial-gradient(34rem 18rem at 85% -30%, rgb(210 177 111 / 0.22), transparent 62%),
+      radial-gradient(26rem 14rem at 5% 130%, rgb(98 198 182 / 0.1), transparent 60%),
+      var(--color-surface);
+  }
+  .p-cover.is-empty::after {
+    background-image: radial-gradient(rgb(236 231 214 / 0.1) 1px, transparent 1.2px);
+    background-size: 20px 20px;
+    mask-image: linear-gradient(to bottom, black, transparent 90%);
+  }
+
+  /* Phones: logo + numbers on one row, then name, bio, links, actions. Wide: logo beside it all. */
+  .p-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.25rem 1.25rem;
+    padding-inline: 0.5rem;
+  }
+  .p-avatar {
+    position: relative;
+    display: grid;
+    width: 5.75rem;
+    height: 5.75rem;
+    margin-top: -2.9rem;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 4px solid var(--color-ground);
+    background: var(--color-surface-2);
+    box-shadow: 0 0 0 1px var(--color-line-strong);
+    font-family: var(--font-display);
+    font-size: 2.4rem;
+    color: var(--color-gold);
+  }
+  .p-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .p-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: center;
+    padding-top: 0.6rem;
+    text-align: center;
+  }
+  .p-stat { display: flex; flex-direction: column-reverse; }
+  .p-stat dd {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.25rem;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--color-ink);
+  }
+  .p-stat dt { font-size: 0.8125rem; color: var(--color-muted); }
+  .p-stat.is-live dd { color: var(--color-teal); }
+  .p-star { width: 1rem; height: 1rem; color: var(--color-gold); fill: currentColor; stroke-width: 1.25; }
+  .p-info { grid-column: 1 / -1; margin-top: 0.9rem; }
+  .p-actions { grid-column: 1 / -1; }
+  @media (min-width: 768px) {
+    .p-head { grid-template-columns: 9.5rem minmax(0, 1fr); gap: 0 2rem; padding-inline: 1.5rem; }
+    .p-avatar { grid-row: 1 / span 3; width: 9.5rem; height: 9.5rem; margin-top: -3.75rem; font-size: 3.5rem; }
+    .p-info { grid-column: 2; grid-row: 1; margin-top: 1rem; }
+    .p-stats { grid-column: 2; grid-row: 2; display: flex; gap: 2.75rem; padding-top: 1rem; text-align: start; }
+    .p-stat dd { justify-content: flex-start; }
+    .p-actions { grid-column: 2; grid-row: 3; }
+  }
+  .p-name {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(1.65rem, 1.25rem + 1.8vw, 2.5rem);
+    line-height: 1.3;
+    word-spacing: 0.14em;
+    text-wrap: balance;
+  }
+  .p-bio { margin-top: 0.85rem; max-width: 40rem; line-height: 1.85; color: var(--color-ink-2); white-space: pre-line; }
+  .p-contacts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+  .p-contact {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0.3rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-2);
+    transition: border-color 150ms var(--ease-soft), color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
+  }
+  .p-contact .l-icon { width: 1.05rem; height: 1.05rem; color: var(--color-gold); }
+  .p-contact:hover { border-color: var(--color-gold); background: rgb(210 177 111 / 0.08); color: var(--color-ink); }
+  .p-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+  }
+  .p-actions.is-single { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 768px) {
+    .p-actions { max-width: 32rem; }
+    .p-actions.is-single { max-width: 16rem; }
+  }
+  .p-actions:empty { display: none; }
+
+  /* Tabs stick under the site header while the panel scrolls. */
+  .p-tabs {
+    position: sticky;
+    top: var(--l-header);
+    z-index: 20;
+    display: flex;
+    margin-top: 1.75rem;
+    margin-inline: -1rem;
+    padding-inline: 0.5rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-ground);
+    scrollbar-width: none;
+  }
+  .p-tabs::-webkit-scrollbar { display: none; }
+  @media (min-width: 640px) {
+    .p-tabs { margin-inline: 0; padding-inline: 0; }
+  }
+  .p-tab {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 3.1rem;
+    margin-bottom: -1px;
+    padding: 0.5rem 0.9rem;
+    border-bottom: 2px solid transparent;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-muted);
+    transition: color 150ms var(--ease-soft), border-color 150ms var(--ease-soft);
+  }
+  .p-tab .l-icon { width: 1.05rem; height: 1.05rem; }
+  .p-tab small { font-size: 0.75rem; font-weight: 400; color: var(--color-faint); }
+  .p-tab:hover { color: var(--color-ink); }
+  .p-tab[aria-current="page"] { border-bottom-color: var(--color-gold); color: var(--color-gold-hi); }
+  .p-tab[aria-current="page"] .l-icon { color: var(--color-gold); }
+  .p-panel { padding-top: 1.5rem; }
+  .p-panel[hidden] { display: none; }
+
+  /* Photos: the square grid of a social profile. */
+  .p-photos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    overflow: hidden;
+    border-radius: 1rem;
+  }
+  @media (min-width: 640px) {
+    .p-photos { gap: 0.5rem; border-radius: 0; }
+  }
+  .p-photo { display: block; aspect-ratio: 1; overflow: hidden; background: var(--color-surface); }
+  @media (min-width: 640px) {
+    .p-photo { border-radius: 0.75rem; }
+  }
+  .p-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform 300ms var(--ease-soft), opacity 300ms var(--ease-soft); }
+  .p-photo:hover img { transform: scale(1.03); opacity: 0.92; }
+  .p-map { height: 16rem; }
+
+  /* ── Maps (Leaflet, dark) ───────────────────────────────── */
+  .map-frame {
+    position: relative;
+    z-index: 0;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background: var(--color-ground-2);
+  }
+  /* The pin: a brass drop with a dark eye; lit when its row is pointed at. */
+  .map-pin { background: none; border: 0; }
+  .map-pin__body {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 50% 50% 50% 0;
+    border: 2px solid var(--color-ground);
+    background: var(--color-gold);
+    box-shadow: 0 8px 18px -8px rgb(0 0 0 / 0.9);
+    transform: rotate(-45deg);
+    transition: transform 160ms var(--ease-soft), background-color 160ms var(--ease-soft);
+  }
+  .map-pin__dot { width: 9px; height: 9px; border-radius: 999px; background: var(--color-gold-ink); }
+  .map-pin.is-hot .map-pin__body { background: var(--color-teal); transform: rotate(-45deg) scale(1.18); }
+  .leaflet-marker-draggable .map-pin__body { cursor: grab; }
+
+  /* Owner profile: the pin picker and image slots. */
+  .o-picker { height: 20rem; }
+  @media (min-width: 640px) {
+    .o-picker { height: 24rem; }
+  }
+  .o-logo {
+    display: grid;
+    width: 5.5rem;
+    height: 5.5rem;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface-2);
+    font-family: var(--font-display);
+    font-size: 2rem;
+    color: var(--color-gold);
+  }
+  .o-logo img, .o-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .o-cover {
+    display: grid;
+    height: 7rem;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 1rem;
+    border: 1px dashed var(--color-line-strong);
+    background: var(--color-ground-2);
+    font-size: 0.875rem;
+    color: var(--color-faint);
+  }
+  .o-cover.has-image { border-style: solid; }
+  .o-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+  @media (min-width: 640px) {
+    .o-photos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .o-photo { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 0.75rem; background: var(--color-surface-2); }
+  .o-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .o-photo form { position: absolute; inset-inline-end: 0.35rem; bottom: 0.35rem; }
+  .o-photo button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    padding: 0.2rem 0.7rem;
+    border-radius: 999px;
+    background: rgb(11 19 17 / 0.82);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .o-photo button:hover { background: var(--color-danger); color: var(--color-gold-ink); }
+  .o-photo button .l-icon { width: 0.9rem; height: 0.9rem; }
+}
+
+/*
+  Leaflet overrides live outside the cascade layers: leaflet.css is an unlayered stylesheet, and an
+  unlayered rule beats any layered one whatever its specificity. Every selector is anchored on
+  `.map-frame.leaflet-container` so it also wins over Leaflet's own two-class selectors.
+*/
+.map-frame.leaflet-container { direction: ltr; background: var(--color-ground-2); font: inherit; }
+/* OpenStreetMap's light tiles, turned into the app's night: invert, keep the hues, mute them. */
+.map-frame.leaflet-container .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.35) sepia(0.12); }
+.map-frame.leaflet-container .leaflet-control-zoom { border: 1px solid var(--color-line-strong); border-radius: 0.85rem; overflow: hidden; box-shadow: var(--shadow-card); }
+.map-frame.leaflet-container .leaflet-control-zoom a {
+  width: 2.25rem;
+  height: 2.25rem;
+  line-height: 2.2rem;
+  border-color: var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.map-frame.leaflet-container .leaflet-control-zoom a:hover { background: var(--color-surface-2); color: var(--color-gold-hi); }
+.map-frame.leaflet-container .leaflet-control-attribution { background: rgb(11 19 17 / 0.72); color: var(--color-muted); font-size: 0.6875rem; }
+.map-frame.leaflet-container .leaflet-control-attribution a { color: var(--color-ink-2); }
+.map-frame.leaflet-container .leaflet-popup-content-wrapper,
+.map-frame.leaflet-container .leaflet-popup-tip {
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-pop);
+}
+.map-frame.leaflet-container .leaflet-popup-content-wrapper { border-radius: 1rem; }
+.map-frame.leaflet-container .leaflet-popup-content { direction: rtl; margin: 0.75rem 1rem; min-width: 10rem; font-size: 0.875rem; line-height: 1.6; }
+.map-pop__name { font-family: var(--font-display); font-size: 1.05rem; font-weight: 500; color: var(--color-ink); }
+.map-frame.leaflet-container .map-pop__name { color: var(--color-ink); }
+.map-frame.leaflet-container .map-pop__name:hover { color: var(--color-gold-hi); }
+.map-pop__meta { margin: 0.1rem 0 0; color: var(--color-muted); }
+.map-pop__facts { display: flex; gap: 0.8rem; margin: 0.35rem 0 0; }
+.map-pop__rating { display: inline-flex; align-items: center; gap: 0.25rem; }
+.map-pop__star { width: 0.9rem; height: 0.9rem; color: var(--color-gold); fill: currentColor; stroke-width: 1.25; }
+.map-pop__live { color: var(--color-teal); }
+

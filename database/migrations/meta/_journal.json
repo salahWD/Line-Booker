@@ -22,6 +22,20 @@
       "when": 1795965520912,
       "tag": "0002_guest_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796500293956,
+      "tag": "0003_companies_services",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796500312160,
+      "tag": "0004_single_site_drops",
+      "breakpoints": true
     }
   ]
 }

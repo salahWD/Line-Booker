@@ -1,4 +1,5 @@
-// Core tables: businesses, users, branches (+ hours/holidays), operator access,
+// Core tables: businesses (companies, with their public profile), users, branches (+ hours/holidays),
+// operator access,
 // platform settings, sessions, OTP codes, the audit log and the background-job bookkeeping.
 // Column names are camelCase here and snake_case in MySQL (drizzle `casing: 'snake_case'`).
 import { sql } from 'drizzle-orm';
@@ -6,7 +7,7 @@ import {
   mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
   index, uniqueIndex, unique, check, primaryKey,
 } from 'drizzle-orm/mysql-core';
-import { roleEnum, currencyEnum, feeTypeEnum, planRequestStatusEnum } from './enums.js';
+import { roleEnum, currencyEnum, planRequestStatusEnum } from './enums.js';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
 
 // Subscription plans offered to businesses (managed by the platform admin).
@@ -18,7 +19,6 @@ export const plans = mysqlTable(
     description: text(),
     price: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
     currency: currencyEnum().notNull().default('USD'),
-    maxBranches: smallint().notNull().default(1),
     durationDays: int(), // null = never expires
     isActive: boolean().notNull().default(true),
     sortOrder: smallint().notNull().default(0),
@@ -27,27 +27,55 @@ export const plans = mysqlTable(
   },
   (t) => [
     check('plans_price_non_negative', sql`${t.price} >= 0`),
-    check('plans_max_branches', sql`${t.maxBranches} between 1 and 500`),
     check('plans_duration', sql`${t.durationDays} is null or ${t.durationDays} >= 1`),
   ],
 );
 
-// A business is live (public pages, bookings, tickets) while it is active AND has an approved
-// plan that has not expired. The plan's branch limit is copied here when a request is approved.
-export const businesses = mysqlTable('businesses', {
-  id: id(),
-  name: varchar({ length: 160 }).notNull(),
-  slug: varchar({ length: 80 }).notNull().unique(),
-  phone: varchar({ length: 20 }),
-  description: text(),
-  isActive: boolean().notNull().default(true),
-  planId: int().references(() => plans.id),
-  maxBranches: smallint().notNull().default(0),
-  planStartedAt: ts(),
-  planExpiresAt: ts(), // null with a plan = never expires
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+// A company. It is live (public profile, bookings, tickets) while it is active AND has an approved
+// plan that has not expired. Each company has exactly one place of business (its `branches` row,
+// created with it), so customers only ever see "the company".
+export const businesses = mysqlTable(
+  'businesses',
+  {
+    id: id(),
+    name: varchar({ length: 160 }).notNull(),
+    slug: varchar({ length: 80 }).notNull().unique(),
+    phone: varchar({ length: 20 }),
+    description: text(),
+    // Public profile (site.com/<company>), edited by the owner.
+    category: varchar({ length: 40 }), // a key of COMPANY_CATEGORIES
+    logoPath: varchar({ length: 255 }), // file name under UPLOAD_DIR/media, served at /media/<file>
+    coverPath: varchar({ length: 255 }),
+    website: varchar({ length: 200 }),
+    instagram: varchar({ length: 80 }), // handle without @
+    facebook: varchar({ length: 200 }),
+    whatsapp: varchar({ length: 20 }), // E.164
+    // Ranking numbers for search, recomputed by a background job (business.model refreshStats).
+    bookingsCount: int().notNull().default(0),
+    ratingAvg: decimal({ precision: 3, scale: 2 }),
+    ratingCount: int().notNull().default(0),
+    isActive: boolean().notNull().default(true),
+    planId: int().references(() => plans.id),
+    planStartedAt: ts(),
+    planExpiresAt: ts(), // null with a plan = never expires
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('businesses_category_idx').on(t.category), index('businesses_bookings_idx').on(t.bookingsCount)],
+);
+
+/** Photos on a company's profile (Instagram-style grid). Files live under UPLOAD_DIR/media. */
+export const businessPhotos = mysqlTable(
+  'business_photos',
+  {
+    id: id(),
+    businessId: int().notNull().references(() => businesses.id, { onDelete: 'cascade' }),
+    path: varchar({ length: 255 }).notNull(),
+    sortOrder: smallint().notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index('business_photos_business_idx').on(t.businessId, t.sortOrder)],
+);
 
 export const users = mysqlTable(
   'users',
@@ -112,10 +140,15 @@ export const platformSettings = mysqlTable(
     whishPaymentUrl: text(),
     paymentInstructions: text(),
     defaultHoldMinutes: int().notNull().default(30),
+    // Added to every booking's service price (USD): the platform's share of each booking.
+    platformFee: decimal({ precision: 12, scale: 2 }).notNull().default('1.00'),
     updatedById: int().references(() => users.id),
     updatedAt: updatedAt(),
   },
-  (t) => [check('platform_settings_single_row', sql`${t.id} = 1`)],
+  (t) => [
+    check('platform_settings_single_row', sql`${t.id} = 1`),
+    check('platform_settings_fee_non_negative', sql`${t.platformFee} >= 0`),
+  ],
 );
 
 export const branches = mysqlTable(
@@ -127,12 +160,11 @@ export const branches = mysqlTable(
     slug: varchar({ length: 100 }).notNull().unique(),
     city: varchar({ length: 80 }).notNull().default(''),
     address: text(),
+    // Map pin of the company (the owner places it on a map): search map and directions.
+    latitude: decimal({ precision: 9, scale: 6 }),
+    longitude: decimal({ precision: 9, scale: 6 }),
     phone: varchar({ length: 20 }),
     timezone: varchar({ length: 64 }).notNull().default('Asia/Beirut'),
-    // Appointment fee set by the business (paid to the platform, verified by the platform admin).
-    feeAmount: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
-    currency: currencyEnum().notNull().default('USD'),
-    feeType: feeTypeEnum().notNull().default('deposit'),
     holdMinutes: int(), // null = use the platform default
     minNoticeMinutes: int().notNull().default(60),
     bookingWindowDays: int().notNull().default(30),
@@ -147,7 +179,6 @@ export const branches = mysqlTable(
   (t) => [
     // Lets child tables use a composite FK so a row can never point at another business's branch.
     unique('branches_id_business_uq').on(t.id, t.businessId),
-    check('branches_fee_non_negative', sql`${t.feeAmount} >= 0`),
     index('branches_business_idx').on(t.businessId),
   ],
 );

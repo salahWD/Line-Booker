@@ -3,6 +3,7 @@
    and selection, teal for live, amber for attention, a Kufi display face for titles. */
 @import "tailwindcss";
 @import "./landing.css";
+@import "./pages.css";
 
 @source "../../views";
 @source "../js";

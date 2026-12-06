@@ -9,6 +9,7 @@ import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
 import { safeNext, clientIp } from '../utils/http.js';
 import { t } from '../locales/ar.js';
+import { COMPANY_CATEGORIES } from '../config/constants.js';
 
 const STAFF_HOME = { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator' };
 
@@ -97,6 +98,7 @@ export async function showRegister(req, res) {
     title: t('register.title'),
     plans,
     selectedPlan: String(req.query.plan ?? ''),
+    categories: COMPANY_CATEGORIES.map((key) => [key, t(`categories.${key}`)]),
     prefillSlug: /^[a-z0-9-]{3,50}$/.test(slug) ? slug : '',
   });
 }

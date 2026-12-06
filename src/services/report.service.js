@@ -1,9 +1,8 @@
-// Reports for owners (per branch / line) and the platform admin (settlement).
+// Reports for owners (per line / service) and the platform admin (settlement).
 import * as reportModel from '../models/report.model.js';
 import * as misc from '../models/misc.model.js';
 import * as userModel from '../models/user.model.js';
 import * as businessModel from '../models/business.model.js';
-import * as branchModel from '../models/branch.model.js';
 import * as paymentModel from '../models/payment.model.js';
 import * as ticketModel from '../models/ticket.model.js';
 import * as access from './access.service.js';
@@ -23,11 +22,11 @@ export function normalizePeriod({ from, to }) {
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
 
-/** Full owner report: per branch/line tables, totals and daily chart series. */
+/** Full owner report: per line / service tables, totals and daily chart series. */
 export async function ownerReport(user, query) {
   access.assertOwnerOf(user, user.businessId);
   const period = normalizePeriod(query);
-  const f = { ...period, businessId: user.businessId, branchId: query.branchId || null, lineId: query.lineId || null };
+  const f = { ...period, businessId: user.businessId, lineId: query.lineId || null };
 
   const [appointments, fees, tickets, apptDaily, ticketDaily] = await Promise.all([
     reportModel.appointmentSummary(f),
@@ -57,7 +56,7 @@ export async function ownerReport(user, query) {
 
   return {
     period,
-    filters: { branchId: f.branchId, lineId: f.lineId },
+    filters: { lineId: f.lineId },
     appointments: appointments.map((r) => ({ ...r, attendanceRate: pct(r.completed, r.completed + r.no_show) })),
     fees,
     tickets: tickets.map((r) => ({ ...r, accuracy: pct(r.within_range, r.estimated) })),
@@ -89,14 +88,13 @@ export async function ownerDashboard(user) {
 }
 
 export async function adminOverview() {
-  const [businesses, branches, roles, pendingPayments, ticketsToday] = await Promise.all([
+  const [businesses, roles, pendingPayments, ticketsToday] = await Promise.all([
     businessModel.count(),
-    branchModel.count(),
     userModel.countByRole(),
     paymentModel.countPending(),
     ticketModel.countToday(),
   ]);
-  return { businesses, branches, customers: roles.customer ?? 0, pendingPayments, ticketsToday };
+  return { businesses, customers: roles.customer ?? 0, pendingPayments, ticketsToday };
 }
 
 export const auditLog = (filters) => misc.listAudit(filters);

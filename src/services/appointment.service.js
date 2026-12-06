@@ -15,12 +15,14 @@
 //             ──never came──────────▶ no_show
 //   held/confirmed ──cancel (before the cutoff for customers)──▶ cancelled (place released)
 //
-// A fee of 0 skips payment: the appointment is confirmed immediately.
+// The customer books a service: price = the service's price + the platform fee. A total of 0
+// skips payment and the appointment is confirmed immediately.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as appointmentModel from '../models/appointment.model.js';
 import * as slotModel from '../models/slot.model.js';
 import * as lineModel from '../models/line.model.js';
+import * as serviceModel from '../models/service.model.js';
 import * as ticketModel from '../models/ticket.model.js';
 import * as noteModel from '../models/note.model.js';
 import * as paymentModel from '../models/payment.model.js';
@@ -33,6 +35,7 @@ import * as notifications from './notification.service.js';
 import { assertSlotFreeFromLine } from './availability.service.js';
 import * as realtime from './realtime.service.js';
 import { appointmentReference } from '../utils/codes.js';
+import { SERVICE_CURRENCY } from '../config/constants.js';
 import { formatMoney, isFree } from '../utils/money.js';
 import { formatDate, hhmm, todayIn } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
@@ -59,11 +62,24 @@ async function loadBookableLine(lineId) {
   return found;
 }
 
+/** A service customers may book now: active, in an active line of a live company. */
+export async function loadBookableService(serviceId) {
+  const service = await serviceModel.findById(Number(serviceId));
+  if (!service || !service.isActive) throw notFound();
+  const found = await loadBookableLine(service.lineId);
+  return { ...found, service };
+}
+
 // ─── Booking ────────────────────────────────────────────────────────────────
 
-export async function hold(customer, lineId, { slotId, note }) {
-  const { line, branch } = await loadBookableLine(lineId);
-  const free = isFree(branch.feeAmount);
+/**
+ * Books a free time for a service. The price is snapshotted: service price + the platform fee
+ * (Admin → Settings). Only a total of 0 skips payment and confirms at once.
+ */
+export async function hold(customer, serviceId, { slotId, note }) {
+  const { line, branch, service } = await loadBookableService(serviceId);
+  const price = settings.priceOf(service.price, await settings.platformFee());
+  const free = isFree(price.total);
   const holdMinutes = free ? 0 : await settings.holdMinutesFor(branch);
 
   return transaction(async (tx) => {
@@ -93,9 +109,13 @@ export async function hold(customer, lineId, { slotId, note }) {
           localTime: slot.localTime,
           status: free ? 'confirmed' : 'held',
           holdExpiresAt: free ? null : new Date(now.getTime() + holdMinutes * 60_000),
-          amountDue: branch.feeAmount,
-          currency: branch.currency,
-          feeType: branch.feeType,
+          serviceId: service.id,
+          serviceName: service.name,
+          servicePrice: price.servicePrice,
+          platformFee: price.platformFee,
+          amountDue: price.total,
+          currency: SERVICE_CURRENCY,
+          feeType: 'full',
           paymentStatus: free ? 'not_required' : 'unpaid',
           confirmedAt: free ? now : null,
           customerNote: note || null,
@@ -317,9 +337,9 @@ export async function sendReminder(appointmentId) {
   });
 }
 
-/** Job sweep: reminders that are due now (REMINDER_HOURS_BEFORE hours before the start). */
+/** Job sweep: the one reminder, due REMINDER_MINUTES_BEFORE minutes (15) before the start. */
 export async function sendDueReminders() {
-  const due = await appointmentModel.dueReminders(env.REMINDER_HOURS_BEFORE, 100);
+  const due = await appointmentModel.dueReminders(env.REMINDER_MINUTES_BEFORE, 100);
   for (const { id } of due) await sendReminder(id);
   return due.length;
 }

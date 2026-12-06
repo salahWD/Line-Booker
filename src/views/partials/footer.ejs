@@ -5,7 +5,7 @@
       <span class="text-muted"><%= t('app.tagline') %></span>
     </p>
     <ul class="flex flex-wrap gap-x-5 gap-y-1">
-      <% if (!currentUser) { %><li><a href="/register"><%= t('nav.forBusinesses') %></a></li><li><a href="/staff/login"><%= t('nav.staffLogin') %></a></li><% } %>
+      <% if (!currentUser) { %><li><a href="/business"><%= t('nav.forBusinesses') %></a></li><li><a href="/staff/login"><%= t('nav.staffLogin') %></a></li><% } %>
       <% if (mockNotifications) { %><li><a href="/dev/notifications"><%= t('auth.devLink') %></a></li><% } %>
     </ul>
   </div>

@@ -14,6 +14,7 @@ import { csrfProtection } from './middleware/csrf.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { webhookRoutes, internalRoutes } from './routes/webhooks.routes.js';
 import { routes } from './routes/index.js';
+import { serveMedia } from './middleware/media.js';
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
 const nodeModules = path.resolve(srcDir, '..', 'node_modules');
@@ -38,7 +39,8 @@ app.use(
         // gstatic = Firebase web SDK (push notifications). No inline scripts, no eval.
         scriptSrc: ["'self'", 'https://www.gstatic.com'],
         styleSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'blob:'],
+        // + the map tile server (search map, company location)
+        imgSrc: ["'self'", 'data:', 'blob:', ...env.mapTileOrigins],
         fontSrc: ["'self'"],
         connectSrc: ["'self'", 'https://*.googleapis.com', 'https://www.gstatic.com'],
         workerSrc: ["'self'"],
@@ -60,10 +62,13 @@ app.use(express.static(path.join(srcDir, 'public'), staticOptions));
 app.use('/vendor/alpine', express.static(path.join(nodeModules, '@alpinejs/csp/dist'), staticOptions));
 app.use('/vendor/gsap', express.static(path.join(nodeModules, 'gsap/dist'), staticOptions));
 app.use('/vendor/chart', express.static(path.join(nodeModules, 'chart.js/dist'), staticOptions));
+app.use('/vendor/leaflet', express.static(path.join(nodeModules, 'leaflet/dist'), staticOptions));
 app.use('/fonts', express.static(path.join(nodeModules, '@fontsource/ibm-plex-sans-arabic/files'), staticOptions));
 app.use('/fonts', express.static(path.join(nodeModules, '@fontsource-variable/reem-kufi/files'), staticOptions)); // landing display face
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+// Company logos, covers and profile photos (images checked from their bytes when uploaded).
+app.get('/media/:file', serveMedia);
 
 // ── Body parsing ─────────────────────────────────────────────────
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));

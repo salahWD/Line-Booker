@@ -10,10 +10,10 @@ import { ensureDevice } from '../middleware/device.js';
 
 export const customerRoutes = numericIdParams(Router());
 
-// Booking an appointment (browsing is public; holding a slot needs login)
-customerRoutes.get('/book/:slug', book.chooseLine);
-customerRoutes.get('/book/:slug/:lineId', book.chooseSlot);
-customerRoutes.post('/book/:slug/:lineId', requireCustomer, bookingLimiter, book.hold);
+// Booking a service (browsing is public; holding a time needs login). :slug = the company link.
+customerRoutes.get('/book/:slug', book.chooseService);
+customerRoutes.get('/book/:slug/:serviceId', book.chooseSlot);
+customerRoutes.post('/book/:slug/:serviceId', requireCustomer, bookingLimiter, book.hold);
 
 // My area
 customerRoutes.get('/me', requireCustomer, me.dashboard);

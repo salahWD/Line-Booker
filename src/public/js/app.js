@@ -7,7 +7,7 @@ import operatorConsole from './components/operatorConsole.js';
 import displayBoard from './components/displayBoard.js';
 import branchLive from './components/branchLive.js';
 import reportCharts from './components/reportCharts.js';
-import { countdown, copyText, hoursEditor, devInbox } from './components/small.js';
+import { countdown, copyText, hoursEditor, devInbox, profileTabs, servicePrice } from './components/small.js';
 
 Alpine.data('ticketTracker', ticketTracker);
 Alpine.data('operatorConsole', operatorConsole);
@@ -18,6 +18,8 @@ Alpine.data('countdown', countdown);
 Alpine.data('copyText', copyText);
 Alpine.data('hoursEditor', hoursEditor);
 Alpine.data('devInbox', devInbox);
+Alpine.data('profileTabs', profileTabs);
+Alpine.data('servicePrice', servicePrice);
 
 // Forms with data-confirm="question" ask before submitting (cancel, delete…).
 document.addEventListener('submit', (event) => {
@@ -36,8 +38,10 @@ document.addEventListener('submit', (event) => {
 window.addEventListener('DOMContentLoaded', () => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!window.gsap || reduce) return;
-  window.gsap.from('[data-animate]', { opacity: 0, y: 8, duration: 0.35, stagger: 0.04, ease: 'power1.out' });
-  window.gsap.from('[data-flash]', { opacity: 0, y: -6, duration: 0.3 });
+  const animate = document.querySelectorAll('[data-animate]');
+  const flash = document.querySelectorAll('[data-flash]');
+  if (animate.length) window.gsap.from(animate, { opacity: 0, y: 8, duration: 0.35, stagger: 0.04, ease: 'power1.out' });
+  if (flash.length) window.gsap.from(flash, { opacity: 0, y: -6, duration: 0.3 });
 });
 
 window.Alpine = Alpine;

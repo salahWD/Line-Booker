@@ -6,8 +6,11 @@
     <%- include('../../partials/field', { name: 'name', label: t('common.business'), required: true }) %>
     <%- include('../../partials/field', { name: 'slug', label: t('owner.slug'), required: true, hint: t('owner.slugHint'), attrs: 'dir="ltr"' }) %>
   </div>
-  <%- include('../../partials/field', { name: 'phone', label: t('common.phone'), type: 'tel', attrs: 'dir="ltr"' }) %>
-  <%- include('../../partials/field', { name: 'planId', label: t('plans.assignPlan'), type: 'select', hint: t('plans.assignPlanHint'), options: [['', t('plans.noPlan')], ...plans.map((p) => [p.id, `${p.name} (${p.maxBranches})`])] }) %>
+  <div class="grid gap-4 sm:grid-cols-2">
+    <%- include('../../partials/field', { name: 'category', label: t('admin.category'), type: 'select', options: [['', t('profile.categoryPlaceholder')], ...categories] }) %>
+    <%- include('../../partials/field', { name: 'phone', label: t('common.phone'), type: 'tel', attrs: 'dir="ltr"' }) %>
+  </div>
+  <%- include('../../partials/field', { name: 'planId', label: t('plans.assignPlan'), type: 'select', hint: t('plans.assignPlanHint'), options: [['', t('plans.noPlan')], ...plans.map((p) => [p.id, p.name])] }) %>
   <h2 class="section-title pt-2"><%= t('admin.ownerSection') %></h2>
   <div class="grid gap-4 sm:grid-cols-2">
     <%- include('../../partials/field', { name: 'ownerName', label: t('admin.ownerName'), required: true }) %>

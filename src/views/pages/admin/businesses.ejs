@@ -7,14 +7,15 @@
 <% } else { %>
   <div class="card table-wrap">
     <table class="table">
-      <thead><tr><th><%= t('common.business') %></th><th><%= t('admin.ownerSection') %></th><th><%= t('plans.planLabel') %></th><th><%= t('common.branches') %></th><th><%= t('common.status') %></th><th></th></tr></thead>
+      <thead><tr><th><%= t('common.business') %></th><th><%= t('admin.ownerSection') %></th><th><%= t('plans.planLabel') %></th><th><%= t('admin.category') %></th><th class="num"><%= t('admin.bookings') %></th><th><%= t('common.status') %></th><th></th></tr></thead>
       <tbody>
         <% list.forEach((b) => { %>
           <tr>
-            <td><span class="font-semibold"><%= b.name %></span><br><span class="num text-xs text-muted" dir="ltr">/<%= b.slug %></span></td>
+            <td><a class="font-semibold hover:text-gold-hi" href="/<%= b.slug %>" target="_blank" rel="noopener"><%= b.name %></a><br><span class="num text-xs text-muted" dir="ltr">/<%= b.slug %></span></td>
             <td><%= b.ownerName || '—' %><br><span class="num text-xs text-muted"><%= b.ownerEmail || '' %></span></td>
             <td><%= b.planName || t('plans.noPlan') %><% if (b.planExpiresAt) { %><br><span class="num text-xs <%= new Date(b.planExpiresAt) < new Date() ? 'text-danger' : 'text-muted' %>"><%= t('plans.expiresAt') %> <%= fmt.date(b.planExpiresAt, timezone) %></span><% } %></td>
-            <td class="num"><%= b.branchCount %><% if (b.planId) { %> / <%= b.maxBranches %><% } %></td>
+            <td><%= b.category ? t(`categories.${b.category}`) : '—' %><% if (b.city) { %><br><span class="text-xs text-muted"><%= b.city %></span><% } %></td>
+            <td class="num"><%= b.bookingsCount %></td>
             <td><span class="badge <%= b.isActive ? 'badge-green' : 'badge-red' %>"><%= b.isActive ? t('common.active') : t('common.inactive') %></span></td>
             <td>
               <form method="post" action="/admin/businesses/<%= b.id %>/active" data-confirm="<%= b.isActive ? t('admin.suspend') : t('admin.activate') %>?">

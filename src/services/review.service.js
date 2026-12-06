@@ -2,6 +2,7 @@
 import { isUniqueViolation, transaction } from '../config/db.js';
 import * as reviewModel from '../models/review.model.js';
 import * as appointmentModel from '../models/appointment.model.js';
+import * as businessModel from '../models/business.model.js';
 import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
@@ -11,8 +12,9 @@ export async function create(customer, reference, { rating, comment }) {
   const appointment = (await appointmentModel.findDetailByReference(String(reference)))?.appointment;
   if (!appointment || appointment.customerId !== customer.id) throw notFound();
   if (appointment.status !== 'completed') throw badRequest(t('reviews.onlyCompleted'));
+  let review;
   try {
-    return await reviewModel.create({
+    review = await reviewModel.create({
       appointmentId: appointment.id,
       businessId: appointment.businessId,
       branchId: appointment.branchId,
@@ -25,6 +27,8 @@ export async function create(customer, reference, { rating, comment }) {
     if (isUniqueViolation(err)) throw conflict(t('reviews.already'));
     throw err;
   }
+  await businessModel.refreshStats(appointment.businessId); // the rating shows in search at once
+  return review;
 }
 
 export async function reply(user, reviewId, text, ip) {

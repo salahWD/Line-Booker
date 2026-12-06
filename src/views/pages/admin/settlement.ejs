@@ -10,10 +10,10 @@
   <%- include('../../partials/empty', { message: t('reports.noData'), iconName: 'banknote' }) %>
 <% } else { %>
   <div class="card table-wrap"><table class="table">
-    <thead><tr><th><%= t('common.business') %></th><th><%= t('common.branch') %></th><th><%= t('reports.appointments') %></th><th><%= t('reports.confirmedFees') %></th></tr></thead>
+    <thead><tr><th><%= t('common.business') %></th><th class="num"><%= t('settlement.count') %></th><th class="num"><%= t('settlement.paid') %></th><th class="num"><%= t('settlement.platformFees') %></th><th class="num"><%= t('settlement.companyShare') %></th></tr></thead>
     <tbody>
       <% report.rows.forEach((r) => { %>
-        <tr><td class="font-semibold"><%= r.business_name %></td><td><%= r.branch_name %></td><td class="num"><%= r.count %></td><td class="num font-bold"><%= fmt.money(r.total, r.currency) %></td></tr>
+        <tr><td class="font-semibold"><%= r.business_name %></td><td class="num"><%= r.count %></td><td class="num"><%= fmt.money(r.total, r.currency) %></td><td class="num text-teal"><%= fmt.money(r.platform_fees, r.currency) %></td><td class="num font-semibold"><%= fmt.money(r.company_share, r.currency) %></td></tr>
       <% }) %>
     </tbody>
   </table></div>

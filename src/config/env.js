@@ -31,7 +31,13 @@ const schema = z.object({
   RUN_JOBS: bool.default(true),
   // Secret for GET /internal/tick?key=… so a hosting cron job can run the background jobs.
   CRON_SECRET: z.string().default(''),
-  REMINDER_HOURS_BEFORE: z.coerce.number().min(0).default(3),
+  // The one reminder customers get: this many minutes before their turn (line) or their booked time.
+  REMINDER_MINUTES_BEFORE: z.coerce.number().int().min(1).max(240).default(15),
+
+  // Map tiles for the search map and company locations ({s} {z} {x} {y} placeholders, Leaflet style).
+  // OpenStreetMap's tiles are fine for light use; switch to a paid provider before heavy traffic.
+  MAP_TILE_URL: z.string().default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  MAP_ATTRIBUTION: z.string().default('© OpenStreetMap'),
 
   DEFAULT_TIMEZONE: z.string().default('Asia/Beirut'),
   DEFAULT_PHONE_COUNTRY: z.string().length(2).default('LB'),
@@ -61,6 +67,17 @@ const schema = z.object({
   MAX_UPLOAD_MB: z.coerce.number().min(1).max(20).default(5),
 });
 
+/** https://{s}.tile.example.com/{z}/… → ['https://*.tile.example.com'] for the CSP. */
+function tileOrigins(template) {
+  try {
+    const url = new URL(template.replaceAll('{s}', 'a').replace(/\{[a-z]+\}/g, '0'));
+    const host = template.includes('{s}') ? url.host.replace(/^a\./, '*.') : url.host;
+    return [`${url.protocol}//${host}`];
+  } catch {
+    return [];
+  }
+}
+
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
   console.error('❌ Invalid environment configuration:');
@@ -72,6 +89,8 @@ if (!parsed.success) {
 export const env = {
   ...parsed.data,
   isProduction: parsed.data.NODE_ENV === 'production',
+  // Origin(s) of the map tiles, allowed as images by the Content-Security-Policy.
+  mapTileOrigins: tileOrigins(parsed.data.MAP_TILE_URL),
   // Real FCM is used only when the server credentials are present; otherwise the dev mock.
   pushProvider: parsed.data.FIREBASE_PROJECT_ID ? 'fcm' : 'mock',
 };

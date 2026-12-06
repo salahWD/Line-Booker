@@ -20,7 +20,7 @@
       <% } else if (staffHome) { %>
         <a href="<%= staffHome[0] %>" class="l-btn l-btn-line l-btn-sm"><%= staffHome[1] %></a>
       <% } else { %>
-        <a href="/register" class="l-nav__link" <%= currentPath === '/register' ? 'aria-current=page' : '' %>><%= t('nav.forBusinesses') %></a>
+        <a href="/business" class="l-nav__link"><%= t('nav.forBusinesses') %></a>
         <a href="/login" class="l-btn l-btn-line l-btn-sm"><%= t('nav.login') %></a>
       <% } %>
     </nav>

@@ -51,8 +51,6 @@ export const lines = mysqlTable(
     allowRemoteJoin: boolean().notNull().default(true),
     // Off: anyone can take a number (a guest is known by their device). On: phone login first.
     requireLogin: boolean().notNull().default(false),
-    defaultAlertLeadMinutes: int().notNull().default(15),
-    alertAheadThreshold: smallint().notNull().default(2),
     isOpen: boolean().notNull().default(true),
     isPaused: boolean().notNull().default(false),
     displayToken: varchar({ length: 64 }).notNull().unique(),
@@ -94,6 +92,35 @@ export const linePauses = mysqlTable(
     reason: varchar({ length: 200 }),
   },
   (t) => [index('line_pauses_line_idx').on(t.lineId, t.pausedAt)],
+);
+
+// ─── Services ────────────────────────────────────────────────────────────────
+
+/**
+ * What a company sells, with its price (USD). Each service is served in one line: booking a
+ * service means picking a free time of that line. The customer pays price + the platform fee.
+ */
+export const services = mysqlTable(
+  'services',
+  {
+    id: id(),
+    businessId: int().notNull(),
+    branchId: int().notNull(),
+    lineId: int().notNull(),
+    name: varchar({ length: 120 }).notNull(),
+    description: text(),
+    price: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
+    durationMinutes: smallint(), // shown to customers; null = not shown
+    sortOrder: smallint().notNull().default(0),
+    isActive: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    lineRef('services_line_fk', t),
+    check('services_price_non_negative', sql`${t.price} >= 0`),
+    index('services_business_idx').on(t.businessId, t.isActive),
+  ],
 );
 
 // ─── Appointments ────────────────────────────────────────────────────────────
@@ -140,7 +167,12 @@ export const appointments = mysqlTable(
     localTime: time().notNull(),
     status: appointmentStatusEnum().notNull().default('held'),
     holdExpiresAt: ts(),
-    // Fee snapshot taken at booking time — later fee changes never affect this appointment.
+    // The service booked and its price snapshot: later price changes never affect this booking.
+    // amountDue = servicePrice + platformFee (the platform's share).
+    serviceId: int().references(() => services.id),
+    serviceName: varchar({ length: 120 }),
+    servicePrice: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
+    platformFee: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
     amountDue: decimal({ precision: 12, scale: 2 }).notNull(),
     currency: currencyEnum().notNull(),
     feeType: feeTypeEnum().notNull(),
@@ -168,6 +200,7 @@ export const appointments = mysqlTable(
     index('appointments_branch_day_idx').on(t.branchId, t.localDate),
     index('appointments_status_hold_idx').on(t.status, t.holdExpiresAt),
     index('appointments_customer_idx').on(t.customerId),
+    index('appointments_business_status_idx').on(t.businessId, t.status),
   ],
 );
 
@@ -240,7 +273,6 @@ export const queueTickets = mysqlTable(
     completedAt: ts(),
     closedAt: ts(), // skipped / cancelled / expired time
     trackingToken: varchar({ length: 64 }).notNull().unique(),
-    alertLeadMinutes: smallint(),
     approachAlertedAt: ts(),
     // First estimate shown when the ticket was taken, kept to measure accuracy later.
     estimateLowMin: int(),
@@ -262,6 +294,7 @@ export const queueTickets = mysqlTable(
     index('tickets_line_status_idx').on(t.lineId, t.status),
     index('tickets_line_day_idx').on(t.lineId, t.serviceDate),
     index('tickets_customer_idx').on(t.customerId),
+    index('tickets_business_status_idx').on(t.businessId, t.status),
   ],
 );
 

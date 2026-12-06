@@ -1,7 +1,8 @@
-// Demo data (Arabic, Lebanon): subscription plans, three fictional businesses (two multi-branch,
-// one single-branch) plus one newly registered business waiting for plan approval, branches, lines, staff, customers,
-// 30 days of simulated history (for reports and waiting estimates), live queues for today,
-// and appointments in every state. Run on an empty database: `npm run db:reset`.
+// Demo data (Arabic, Lebanon): subscription plans, eight fictional companies across Lebanese cities
+// (one place each, with lines, priced services, a map pin and profile details), one newly
+// registered company waiting for plan approval, staff, customers, 30 days of simulated history
+// (for reports, waiting estimates and the search ranking), live lines for today, and appointments
+// in every state. Run on an empty database: `npm run db:reset`.
 import { DateTime } from 'luxon';
 import bcrypt from 'bcryptjs';
 import { sql, and, eq } from 'drizzle-orm';
@@ -9,6 +10,7 @@ import { env } from '../../src/config/env.js';
 import { db, pool } from '../../src/config/db.js';
 import * as s from '../../src/models/schema/index.js';
 import { insertOne, rows as rawRows, utcDate } from '../../src/models/db-helpers.js';
+import { refreshStats } from '../../src/models/business.model.js';
 import { randomToken, appointmentReference, ticketDisplayCode } from '../../src/utils/codes.js';
 
 // The demo accounts have published passwords, so this must never run on a live site.
@@ -23,6 +25,7 @@ const insert = (table, values) => insertOne(table, values);
 const TZ = 'Asia/Beirut';
 const NOW = DateTime.now().setZone(TZ);
 const TODAY = NOW.toISODate();
+const PLATFORM_FEE = '1.00'; // the platform's share added to every booking (Admin → Settings)
 
 // ── Deterministic randomness (same data on every run) ─────────────
 let state = 20261123;
@@ -39,6 +42,7 @@ const chance = (p) => rand() < p;
 
 const hash = (password) => bcrypt.hashSync(password, 10);
 const local = (date, hhmm) => DateTime.fromISO(`${date}T${hhmm}`, { zone: TZ });
+const money = (n) => Number(n).toFixed(2);
 
 // ── Safety check ─────────────────────────────────────────────────
 const [{ n }] = await rawRows(sql`select count(*) as n from users`);
@@ -57,15 +61,16 @@ await db.insert(s.platformSettings).values({
   whishPaymentUrl: 'https://example.com/replace-with-platform-whish-link',
   paymentInstructions: 'بعد إتمام التحويل احتفظ بصورة الإيصال. يتم التحقق خلال ساعات العمل (9 صباحاً – 6 مساءً).',
   defaultHoldMinutes: 30,
+  platformFee: PLATFORM_FEE,
   updatedById: admin.id,
 });
 
-// ── Plans (businesses subscribe; the admin approves after checking the Whish transfer) ──
+// ── Plans (companies subscribe; the admin approves after checking the Whish transfer) ──
 const plansData = {
-  trial: { name: 'تجريبية مجانية', description: 'جرّب دوري لفرع واحد لمدة أسبوعين.', price: '0', currency: 'USD', maxBranches: 1, durationDays: 14, sortOrder: 0 },
-  basic: { name: 'الأساسية', description: 'لمؤسسة بفرع واحد: رابط الشركة هو صفحة الفرع.', price: '15.00', currency: 'USD', maxBranches: 1, durationDays: 30, sortOrder: 1 },
-  growth: { name: 'النمو', description: 'لعدة فروع مع صفحة شركة تعرض كل الفروع.', price: '39.00', currency: 'USD', maxBranches: 5, durationDays: 30, sortOrder: 2 },
-  enterprise: { name: 'المؤسسات', description: 'للشبكات الكبيرة والمستشفيات.', price: '99.00', currency: 'USD', maxBranches: 25, durationDays: 30, sortOrder: 3 },
+  trial: { name: 'تجريبية مجانية', description: 'جرّب دوري مجاناً لمدة أسبوعين.', price: '0', currency: 'USD', durationDays: 14, sortOrder: 0 },
+  basic: { name: 'الأساسية', description: 'للعيادات والمحلات الصغيرة.', price: '15.00', currency: 'USD', durationDays: 30, sortOrder: 1 },
+  growth: { name: 'النمو', description: 'للمراكز التي تدير عدة طوابير وموظفين.', price: '39.00', currency: 'USD', durationDays: 30, sortOrder: 2 },
+  enterprise: { name: 'المؤسسات', description: 'للمستشفيات والمراكز الكبيرة.', price: '99.00', currency: 'USD', durationDays: 30, sortOrder: 3 },
 };
 const plans = {};
 for (const [key, data] of Object.entries(plansData)) plans[key] = await insert(s.plans, data);
@@ -73,118 +78,249 @@ for (const [key, data] of Object.entries(plansData)) plans[key] = await insert(s
 /** Business row fields for an approved plan that started `daysAgo` days ago. */
 const planFields = (plan, daysAgo) => ({
   planId: plan.id,
-  maxBranches: plan.maxBranches,
   planStartedAt: NOW.minus({ days: daysAgo }).toJSDate(),
   planExpiresAt: NOW.minus({ days: daysAgo }).plus({ days: plan.durationDays }).toJSDate(),
 });
 
-// ── Businesses, owners, branches, lines ──────────────────────────
-const businessesData = [
+const weekdays = (from, to, open, close) => Array.from({ length: to - from + 1 }, (_, i) => ({ weekday: from + i, openTime: open, closeTime: close }));
+
+// ── Companies: one place each, with its lines and the services booked on them ──
+// `mood` sets how customers rate the company (so the ranking has a spread); `walkIns` is the daily
+// range of people taking a number; `history: false` makes a brand-new company (no past activity).
+const companiesData = [
   {
-    plan: 'growth',
-    business: { name: 'مستشفى الأرز التخصصي', slug: 'arz-hospital', phone: '+9611350000', description: 'مستشفى خاص متعدد الاختصاصات' },
+    plan: 'enterprise',
+    planDaysAgo: 20,
+    mood: 'good',
+    business: {
+      name: 'مستشفى الأرز التخصصي', slug: 'arz-hospital', category: 'hospital', phone: '+9611350000', whatsapp: '+96171350000',
+      website: 'https://example.com/arz-hospital', instagram: 'arz.hospital', facebook: 'https://facebook.com/arz.hospital',
+      description: 'مستشفى خاص متعدد الاختصاصات في قلب الحمرا. عيادات الأطفال والقلب بمواعيد مسبقة، والمختبر يستقبل دون موعد على مدار الساعة. خذ رقمك من البيت وتعال قبل دورك بربع ساعة.',
+    },
     owner: { name: 'سامي حداد', email: 'owner@arz.test', phone: '+96171000001' },
-    branches: [
+    site: {
+      city: 'بيروت', address: 'شارع الحمرا، بناية الأرز، الطابق الثاني', phone: '+9611350001', latitude: '33.896600', longitude: '35.482300',
+      cancellationPolicyText: 'يمكن الإلغاء مجاناً قبل 24 ساعة. المبلغ غير مسترد عند الإلغاء المتأخر أو عدم الحضور.',
+      hours: weekdays(1, 7, '00:00', '23:59'), // a hospital: open 24/7
+    },
+    lines: [
       {
-        name: 'فرع الحمرا — بيروت',
-        slug: 'arz-hamra',
-        city: 'بيروت',
-        address: 'شارع الحمرا، بناية الأرز، الطابق الثاني',
-        phone: '+9611350001',
-        feeAmount: '15.00',
-        currency: 'USD',
-        feeType: 'deposit',
-        cancellationPolicyText: 'يمكن الإلغاء مجاناً قبل 24 ساعة. العربون غير مسترد عند الإلغاء المتأخر أو عدم الحضور.',
-        hours: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, openTime: '00:00', closeTime: '23:59' })), // hospital: open 24/7
-        lines: [
-          { name: 'عيادة الأطفال', codePrefix: 'A', description: 'د. ريما سليمان — طب الأطفال', avgMinutesPerCustomer: 12, countersCount: 1, queuePolicy: 'interleave', slots: { minutes: 20, from: '09:00', to: '13:00', capacity: 1 } },
-          { name: 'عيادة القلب', codePrefix: 'C', description: 'د. وليد عساف — أمراض القلب', avgMinutesPerCustomer: 15, countersCount: 1, queuePolicy: 'booked_first', slots: { minutes: 30, from: '10:00', to: '14:00', capacity: 1 } },
-          { name: 'المختبر', codePrefix: 'L', description: 'فحوصات الدم والتحاليل — دون موعد', avgMinutesPerCustomer: 6, countersCount: 2, queuePolicy: 'fifo', slots: null },
+        name: 'عيادة الأطفال', codePrefix: 'A', description: 'د. ريما سليمان — طب الأطفال', avgMinutesPerCustomer: 12, countersCount: 1, queuePolicy: 'interleave',
+        slots: { minutes: 20, from: '09:00', to: '13:00', capacity: 1 },
+        services: [
+          { name: 'معاينة طب أطفال', price: '25.00', durationMinutes: 20, description: 'فحص عام، متابعة النمو والوزن، ووصفة إن لزم.' },
+          { name: 'لقاحات الأطفال', price: '15.00', durationMinutes: 15, description: 'حسب الرزنامة الوطنية للقاحات. أحضر دفتر اللقاحات.' },
         ],
       },
       {
-        name: 'فرع جونية',
-        slug: 'arz-jounieh',
-        city: 'جونية',
-        address: 'الأوتوستراد البحري، مقابل الملعب البلدي',
-        phone: '+9619640000',
-        feeAmount: '10.00',
-        currency: 'USD',
-        feeType: 'deposit',
-        hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '08:00', closeTime: '16:00' })).concat([{ weekday: 6, openTime: '08:00', closeTime: '13:00' }]),
-        holiday: { offsetDays: 9, reason: 'عطلة رسمية' },
-        lines: [
-          { name: 'الطب العام', codePrefix: 'G', avgMinutesPerCustomer: 10, countersCount: 2, queuePolicy: 'interleave', slots: { minutes: 15, from: '08:30', to: '12:30', capacity: 2 } },
+        name: 'عيادة القلب', codePrefix: 'C', description: 'د. وليد عساف — أمراض القلب', avgMinutesPerCustomer: 15, countersCount: 1, queuePolicy: 'booked_first',
+        slots: { minutes: 30, from: '10:00', to: '14:00', capacity: 1 },
+        services: [
+          { name: 'استشارة أمراض القلب', price: '40.00', durationMinutes: 30 },
+          { name: 'تخطيط القلب (ECG)', price: '30.00', durationMinutes: 20, description: 'مع قراءة الطبيب للنتيجة في اليوم نفسه.' },
         ],
       },
+      { name: 'المختبر', codePrefix: 'L', description: 'فحوصات الدم والتحاليل — دون موعد', avgMinutesPerCustomer: 6, countersCount: 2, queuePolicy: 'fifo', slots: null, services: [] },
     ],
     operators: [
-      { name: 'ريم خوري', email: 'reem@arz.test', phone: '+96171000002', branches: ['arz-hamra'] },
-      { name: 'جاد نصر', email: 'jad@arz.test', phone: '+96171000003', branches: ['arz-hamra', 'arz-jounieh'] },
+      { name: 'ريم خوري', email: 'reem@arz.test', phone: '+96171000002' },
+      { name: 'جاد نصر', email: 'jad@arz.test', phone: '+96171000003' },
     ],
   },
   {
     plan: 'growth',
-    business: { name: 'مركز النخبة لخدمات المعاملات', slug: 'nokhba-center', phone: '+9616430000', description: 'إنجاز المعاملات الرسمية وتصديق المستندات' },
+    planDaysAgo: 20,
+    mood: 'mixed',
+    business: {
+      name: 'مركز النخبة لخدمات المعاملات', slug: 'nokhba-center', category: 'government', phone: '+9616430000', whatsapp: '+96176430000',
+      description: 'ننجز معاملاتك الرسمية من الألف إلى الياء: جوازات السفر، إخراجات القيد، وتصديق المستندات لدى الوزارات.',
+    },
     owner: { name: 'ليلى منصور', email: 'owner@nokhba.test', phone: '+96176000001' },
-    branches: [
+    site: {
+      city: 'طرابلس', address: 'ساحة التل، قرب برج الساعة', phone: '+9616430001', latitude: '34.436700', longitude: '35.836200',
+      allowReschedule: false,
+      hours: weekdays(1, 5, '08:00', '15:00').concat([{ weekday: 6, openTime: '08:00', closeTime: '13:00' }]),
+    },
+    lines: [
       {
-        name: 'فرع طرابلس — التل',
-        slug: 'nokhba-tripoli',
-        city: 'طرابلس',
-        address: 'ساحة التل، قرب برج الساعة',
-        phone: '+9616430001',
-        feeAmount: '5.00',
-        currency: 'USD',
-        feeType: 'full',
-        hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '08:00', closeTime: '15:00' })).concat([{ weekday: 6, openTime: '08:00', closeTime: '13:00' }]),
-        lines: [
-          { name: 'المعاملات العامة', codePrefix: 'T', avgMinutesPerCustomer: 8, countersCount: 2, queuePolicy: 'interleave', slots: { minutes: 15, from: '08:30', to: '13:30', capacity: 2 } },
-          { name: 'تصديق المستندات', codePrefix: 'D', avgMinutesPerCustomer: 6, countersCount: 1, queuePolicy: 'fifo', requireLogin: true, slots: { minutes: 15, from: '09:00', to: '12:00', capacity: 1 } },
+        name: 'المعاملات العامة', codePrefix: 'T', avgMinutesPerCustomer: 8, countersCount: 2, queuePolicy: 'interleave', walkIns: [16, 30],
+        slots: { minutes: 15, from: '08:30', to: '13:30', capacity: 2 },
+        services: [
+          { name: 'تجديد جواز السفر', price: '10.00', durationMinutes: 15, description: 'نملأ الطلب ونتابعه حتى الاستلام. أحضر الهوية وصورتين.' },
+          { name: 'إخراج قيد فردي', price: '5.00', durationMinutes: 10 },
         ],
       },
       {
-        name: 'فرع صيدا',
-        slug: 'nokhba-saida',
-        city: 'صيدا',
-        address: 'شارع رياض الصلح، بناية النخبة',
-        phone: '+9617720000',
-        feeAmount: '450000',
-        currency: 'LBP',
-        feeType: 'full',
-        allowReschedule: false,
-        hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '08:30', closeTime: '14:30' })),
-        lines: [
-          { name: 'المعاملات العامة', codePrefix: 'S', avgMinutesPerCustomer: 9, countersCount: 1, queuePolicy: 'interleave', slots: { minutes: 20, from: '09:00', to: '13:00', capacity: 1 } },
-        ],
+        name: 'تصديق المستندات', codePrefix: 'D', avgMinutesPerCustomer: 6, countersCount: 1, queuePolicy: 'fifo', requireLogin: true,
+        slots: { minutes: 15, from: '09:00', to: '12:00', capacity: 1 },
+        services: [{ name: 'تصديق مستند لدى الخارجية', price: '7.00', durationMinutes: 15 }],
       },
     ],
-    operators: [{ name: 'عمر الحسن', email: 'omar@nokhba.test', phone: '+96176000002', branches: ['nokhba-tripoli', 'nokhba-saida'] }],
+    operators: [{ name: 'عمر الحسن', email: 'omar@nokhba.test', phone: '+96176000002' }],
   },
   {
-    // One-branch plan: site.com/dr-samir opens the branch page directly.
     plan: 'basic',
-    business: { name: 'عيادة د. سمير نصر لطب الأسنان', slug: 'dr-samir', phone: '+9611200300', description: 'طب وتجميل الأسنان للكبار والصغار' },
+    planDaysAgo: 20,
+    mood: 'great',
+    business: {
+      name: 'عيادة د. سمير نصر لطب الأسنان', slug: 'dr-samir', category: 'dental', phone: '+9611200300', instagram: 'dr.samir.smile',
+      description: 'طب وتجميل الأسنان للكبار والصغار. تنظيف، حشوات، تبييض وتقويم، بمعدات حديثة وتعقيم كامل.',
+    },
     owner: { name: 'سمير نصر', email: 'owner@samir.test', phone: '+96178000001' },
-    branches: [
+    site: {
+      city: 'بيروت', address: 'الأشرفية، شارع مونو، بناية الياسمين', phone: '+9611200301', latitude: '33.892000', longitude: '35.510500',
+      cancellationPolicyText: 'الإلغاء مجاني قبل 12 ساعة.', cancellationCutoffHours: 12,
+      hours: weekdays(1, 5, '09:00', '18:00').concat([{ weekday: 6, openTime: '09:00', closeTime: '14:00' }]),
+    },
+    lines: [
       {
-        name: 'عيادة الأشرفية',
-        slug: 'samir-achrafieh',
-        city: 'بيروت',
-        address: 'الأشرفية، شارع مونو، بناية الياسمين',
-        phone: '+9611200301',
-        feeAmount: '10.00',
-        currency: 'USD',
-        feeType: 'deposit',
-        cancellationPolicyText: 'الإلغاء مجاني قبل 12 ساعة.',
-        cancellationCutoffHours: 12,
-        hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, openTime: '09:00', closeTime: '18:00' })).concat([{ weekday: 6, openTime: '09:00', closeTime: '14:00' }]),
-        lines: [
-          { name: 'طب الأسنان', codePrefix: 'D', description: 'د. سمير نصر', avgMinutesPerCustomer: 20, countersCount: 1, queuePolicy: 'booked_first', slots: { minutes: 30, from: '09:00', to: '17:00', capacity: 1 } },
+        name: 'طب الأسنان', codePrefix: 'D', description: 'د. سمير نصر', avgMinutesPerCustomer: 20, countersCount: 1, queuePolicy: 'booked_first', walkIns: [4, 9],
+        slots: { minutes: 30, from: '09:00', to: '17:00', capacity: 1 },
+        services: [
+          { name: 'فحص وتشخيص', price: '20.00', durationMinutes: 20 },
+          { name: 'تنظيف وتلميع', price: '35.00', durationMinutes: 30 },
+          { name: 'تبييض الأسنان', price: '120.00', durationMinutes: 60, description: 'جلسة تبييض بالضوء مع واقي للّثة.' },
         ],
       },
     ],
     operators: [],
+  },
+  {
+    plan: 'growth',
+    planDaysAgo: 25,
+    mood: 'great',
+    business: {
+      name: 'مختبرات الشفاء', slug: 'shifa-lab', category: 'lab', phone: '+9619640000', whatsapp: '+96179640000', website: 'https://example.com/shifa',
+      description: 'تحاليل طبية دقيقة ونتائج على هاتفك. احجز فحصك الصباحي واحضر صائماً في موعدك.',
+    },
+    owner: { name: 'رولا عازار', email: 'owner@shifa.test', phone: '+96179000001' },
+    site: {
+      city: 'جونية', address: 'الأوتوستراد البحري، مقابل الملعب البلدي', phone: '+9619640001', latitude: '33.980800', longitude: '35.617800',
+      hours: weekdays(1, 5, '07:00', '16:00').concat([{ weekday: 6, openTime: '07:00', closeTime: '13:00' }]),
+      holiday: { offsetDays: 9, reason: 'عطلة رسمية' },
+    },
+    lines: [
+      {
+        name: 'سحب الدم', codePrefix: 'S', avgMinutesPerCustomer: 5, countersCount: 2, queuePolicy: 'booked_first', walkIns: [18, 34],
+        slots: { minutes: 15, from: '07:30', to: '11:30', capacity: 2 },
+        services: [
+          { name: 'فحص دم شامل', price: '45.00', durationMinutes: 10, description: 'تعداد دم، سكري، دهون، كلى وكبد. يتطلب صياماً 10 ساعات.' },
+          { name: 'السكري التراكمي (HbA1c)', price: '12.00', durationMinutes: 5 },
+          { name: 'فيتامين د', price: '18.00', durationMinutes: 5 },
+        ],
+      },
+    ],
+    operators: [{ name: 'إيلي حداد', email: 'elie@shifa.test', phone: '+96179000002' }],
+  },
+  {
+    plan: 'basic',
+    planDaysAgo: 18,
+    mood: 'good',
+    business: {
+      name: 'صالون لمسة للحلاقة', slug: 'lamsa-barber', category: 'barber', phone: '+9617720000', instagram: 'lamsa.barber',
+      description: 'حلاقة رجالية كلاسيكية وعصرية في صيدا. احجز كرسيك واختصر الانتظار.',
+    },
+    owner: { name: 'خالد البزري', email: 'owner@lamsa.test', phone: '+96170720001' },
+    site: {
+      city: 'صيدا', address: 'شارع رياض الصلح، قرب ساحة النجمة', phone: '+9617720001', latitude: '33.560600', longitude: '35.375600',
+      cancellationCutoffHours: 2,
+      hours: weekdays(1, 6, '10:00', '21:00'),
+    },
+    lines: [
+      {
+        name: 'الحلاقة', codePrefix: 'H', avgMinutesPerCustomer: 25, countersCount: 2, queuePolicy: 'interleave', walkIns: [6, 14],
+        slots: { minutes: 30, from: '11:00', to: '20:00', capacity: 1 },
+        services: [
+          { name: 'قص شعر', price: '8.00', durationMinutes: 30 },
+          { name: 'حلاقة ذقن', price: '5.00', durationMinutes: 15 },
+          { name: 'قص شعر وذقن', price: '12.00', durationMinutes: 45 },
+        ],
+      },
+    ],
+    operators: [],
+  },
+  {
+    plan: 'basic',
+    planDaysAgo: 22,
+    mood: 'mixed',
+    business: {
+      name: 'مركز زحلة لصيانة السيارات', slug: 'zahle-auto', category: 'car', phone: '+9618810000', whatsapp: '+96171810000',
+      description: 'صيانة دورية وفحص كمبيوتر لكل أنواع السيارات. احجز موعدك وننجز السيارة وأنت تشرب قهوتك.',
+    },
+    owner: { name: 'طوني معلوف', email: 'owner@zahle.test', phone: '+96171810001' },
+    site: {
+      city: 'زحلة', address: 'طريق الشتورة، قرب جسر البردوني', phone: '+9618810001', latitude: '33.846300', longitude: '35.902000',
+      hours: weekdays(1, 5, '08:00', '17:00').concat([{ weekday: 6, openTime: '08:00', closeTime: '14:00' }]),
+    },
+    lines: [
+      {
+        name: 'الصيانة السريعة', codePrefix: 'M', avgMinutesPerCustomer: 30, countersCount: 3, queuePolicy: 'booked_first', walkIns: [3, 8],
+        slots: { minutes: 60, from: '08:00', to: '15:00', capacity: 2 },
+        services: [
+          { name: 'تغيير زيت وفلتر', price: '35.00', durationMinutes: 30 },
+          { name: 'فحص كمبيوتر', price: '20.00', durationMinutes: 30 },
+          { name: 'فحص الفرامل', price: '15.00', durationMinutes: 45 },
+        ],
+      },
+    ],
+    operators: [],
+  },
+  {
+    // Just joined: no reviews or bookings yet, so search shows it as "new".
+    plan: 'trial',
+    planDaysAgo: 1,
+    history: false,
+    business: {
+      name: 'صالون ريتا للتجميل', slug: 'rita-beauty', category: 'beauty', phone: '+9619540000', instagram: 'rita.beauty.jbeil',
+      description: 'تصفيف، صبغة وعناية بالأظافر في جبيل القديمة.',
+    },
+    owner: { name: 'ريتا شديد', email: 'owner@rita.test', phone: '+96170540001' },
+    site: {
+      city: 'جبيل', address: 'السوق القديم، قرب القلعة', phone: '+9619540001', latitude: '34.120900', longitude: '35.646800',
+      hours: weekdays(2, 6, '10:00', '19:00'),
+    },
+    lines: [
+      {
+        name: 'الصالون', codePrefix: 'R', avgMinutesPerCustomer: 40, countersCount: 2, queuePolicy: 'booked_first',
+        slots: { minutes: 45, from: '10:00', to: '18:00', capacity: 1 },
+        services: [
+          { name: 'قص وتصفيف', price: '25.00', durationMinutes: 45 },
+          { name: 'سشوار', price: '12.00', durationMinutes: 30 },
+          { name: 'مانيكير', price: '15.00', durationMinutes: 45 },
+        ],
+      },
+    ],
+    operators: [],
+  },
+  {
+    plan: 'growth',
+    planDaysAgo: 28,
+    mood: 'good',
+    business: {
+      name: 'عيادات الجنوب الطبية', slug: 'janoub-clinics', category: 'clinic', phone: '+9617340000',
+      description: 'طب عام وطب نسائي في النبطية، مع مواعيد مسائية للعاملين.',
+    },
+    owner: { name: 'حسين فقيه', email: 'owner@janoub.test', phone: '+96170340001' },
+    site: {
+      city: 'النبطية', address: 'الشارع العام، بناية الصحة', phone: '+9617340001', latitude: '33.377800', longitude: '35.483600',
+      hours: weekdays(1, 5, '08:00', '20:00').concat([{ weekday: 6, openTime: '08:00', closeTime: '14:00' }]),
+    },
+    lines: [
+      {
+        name: 'الطب العام', codePrefix: 'G', avgMinutesPerCustomer: 10, countersCount: 2, queuePolicy: 'interleave', walkIns: [12, 24],
+        slots: { minutes: 15, from: '08:30', to: '12:30', capacity: 2 },
+        services: [{ name: 'معاينة طب عام', price: '15.00', durationMinutes: 15 }],
+      },
+      {
+        name: 'الطب النسائي', codePrefix: 'W', description: 'د. منى صبرا', avgMinutesPerCustomer: 20, countersCount: 1, queuePolicy: 'booked_first', walkIns: [3, 7],
+        slots: { minutes: 30, from: '15:00', to: '19:00', capacity: 1 },
+        services: [
+          { name: 'معاينة نسائية', price: '30.00', durationMinutes: 30 },
+          { name: 'صورة صوتية (Echo)', price: '35.00', durationMinutes: 30 },
+        ],
+      },
+    ],
+    operators: [{ name: 'زينب شرف الدين', email: 'zeinab@janoub.test', phone: '+96170340002' }],
   },
 ];
 
@@ -210,14 +346,14 @@ const demoCustomer = customers[0];
 
 const guestNames = ['أبو أحمد', 'أم خليل', 'زياد', 'هالة', 'منى', 'يوسف', 'سمير', 'ديانا', 'إيلي', 'رامي', 'خديجة', 'وسام', 'ميشال', 'بلال', 'جنى'];
 
-const allLines = []; // { line, branch, config }
+const allLines = []; // { line, branch, business, hours, slots, services, walkIns, company }
 const owners = {};
-for (const data of businessesData) {
+for (const data of companiesData) {
   const plan = plans[data.plan];
-  const business = await insert(s.businesses, { ...data.business, ...planFields(plan, 20) });
+  const business = await insert(s.businesses, { ...data.business, ...planFields(plan, data.planDaysAgo) });
   const owner = await insert(s.users, { role: 'business_owner', ...data.owner, passwordHash: hash('Owner@2026'), businessId: business.id });
   owners[business.slug] = owner;
-  // The request that the admin approved 20 days ago (shown in the owner's plan history).
+  // The request that the admin approved when the plan started (shown in the owner's plan history).
   await db.insert(s.planRequests).values({
     businessId: business.id,
     planId: plan.id,
@@ -225,44 +361,48 @@ for (const data of businessesData) {
     amount: plan.price,
     currency: plan.currency,
     status: 'approved',
-    transactionRef: `WH-${business.id}${plan.id}2026`,
-    reviewedById: admin.id,
-    reviewedAt: NOW.minus({ days: 20 }).toJSDate(),
-    createdAt: NOW.minus({ days: 20, hours: 3 }).toJSDate(),
+    transactionRef: Number(plan.price) > 0 ? `WH-${business.id}${plan.id}2026` : null,
+    reviewedById: Number(plan.price) > 0 ? admin.id : null,
+    reviewedAt: NOW.minus({ days: data.planDaysAgo }).toJSDate(),
+    createdAt: NOW.minus({ days: data.planDaysAgo, hours: 3 }).toJSDate(),
   });
 
-  const branchBySlug = {};
-  for (const b of data.branches) {
-    const { hours, lines, holiday, ...fields } = b;
-    const branch = await insert(s.branches, { ...fields, businessId: business.id, timezone: TZ, displayToken: randomToken() });
-    branchBySlug[branch.slug] = branch;
-    await db.insert(s.branchHours).values(hours.map((h) => ({ ...h, branchId: branch.id })));
-    if (holiday) await db.insert(s.branchHolidays).values({ branchId: branch.id, date: NOW.plus({ days: holiday.offsetDays }).toISODate(), reason: holiday.reason });
+  // The company's one place of business (named like the company; customers never see "branch").
+  const { hours, holiday, ...siteFields } = data.site;
+  const branch = await insert(s.branches, { ...siteFields, businessId: business.id, name: business.name, slug: business.slug, timezone: TZ, displayToken: randomToken() });
+  await db.insert(s.branchHours).values(hours.map((h) => ({ ...h, branchId: branch.id })));
+  if (holiday) await db.insert(s.branchHolidays).values({ branchId: branch.id, date: NOW.plus({ days: holiday.offsetDays }).toISODate(), reason: holiday.reason });
 
-    for (const [index, l] of lines.entries()) {
-      const { slots, ...lineFields } = l;
-      const line = await insert(s.lines, { ...lineFields, businessId: business.id, branchId: branch.id, sortOrder: index, displayToken: randomToken() });
-      allLines.push({ line, branch, hours, slots, business });
+  let serviceOrder = 0;
+  for (const [index, l] of data.lines.entries()) {
+    const { slots, services: servicesData, walkIns, ...lineFields } = l;
+    const line = await insert(s.lines, { ...lineFields, businessId: business.id, branchId: branch.id, sortOrder: index, displayToken: randomToken() });
+    const services = [];
+    for (const svc of servicesData) {
+      services.push(await insert(s.services, { ...svc, businessId: business.id, branchId: branch.id, lineId: line.id, sortOrder: serviceOrder++ }));
     }
+    allLines.push({ line, branch, business, hours, slots, services, walkIns: walkIns ?? [10, 26], company: data });
   }
 
   for (const op of data.operators) {
-    const { branches: branchSlugs, ...fields } = op;
-    const operator = await insert(s.users, { role: 'branch_operator', ...fields, passwordHash: hash('Operator@2026'), businessId: business.id });
-    await db.insert(s.operatorBranches).values(branchSlugs.map((slug) => ({ userId: operator.id, branchId: branchBySlug[slug].id })));
+    const operator = await insert(s.users, { role: 'branch_operator', ...op, passwordHash: hash('Operator@2026'), businessId: business.id });
+    await db.insert(s.operatorBranches).values({ userId: operator.id, branchId: branch.id });
   }
 }
 
-// A business that registered today, paid, and waits for the admin to approve its plan.
+// A company that registered today, paid, and waits for the admin to approve its plan.
 {
-  const business = await insert(s.businesses, { name: 'صالون زهرة للتجميل', slug: 'zahra-salon', phone: '+9613555000' });
+  const business = await insert(s.businesses, { name: 'صالون زهرة للتجميل', slug: 'zahra-salon', category: 'beauty', phone: '+9613555000' });
   const owner = await insert(s.users, { role: 'business_owner', name: 'زهرة خليل', email: 'owner@zahra.test', phone: '+9613555001', passwordHash: hash('Owner@2026'), businessId: business.id });
+  const branch = await insert(s.branches, { businessId: business.id, name: business.name, slug: business.slug, city: 'بيروت', timezone: TZ, displayToken: randomToken() });
+  await db.insert(s.branchHours).values(weekdays(1, 6, '09:00', '17:00').map((h) => ({ ...h, branchId: branch.id })));
+  await insert(s.lines, { businessId: business.id, branchId: branch.id, name: 'الدور العام', codePrefix: 'A', displayToken: randomToken() });
   await db.insert(s.planRequests).values({
     businessId: business.id,
-    planId: plans.growth.id,
+    planId: plans.basic.id,
     requestedById: owner.id,
-    amount: plans.growth.price,
-    currency: plans.growth.currency,
+    amount: plans.basic.price,
+    currency: plans.basic.currency,
     transactionRef: 'WH-55120934',
     createdAt: NOW.minus({ minutes: 40 }).toJSDate(),
   });
@@ -316,22 +456,27 @@ function estimateAtJoin(ahead, line) {
   return [Math.floor(low), Math.max(Math.ceil(high), Math.floor(low) + 1)];
 }
 
-async function createAppointment(entry, slot, customer, fields) {
+/** An appointment for one of the line's services, with the price snapshot taken at booking. */
+async function createAppointment(entry, slot, customer, fields, service = pick(entry.services)) {
   return insert(s.appointments, {
-      reference: appointmentReference(),
-      slotId: slot.id,
-      businessId: entry.line.businessId,
-      branchId: entry.line.branchId,
-      lineId: entry.line.id,
-      customerId: customer.id,
-      startsAt: slot.startsAt,
-      localDate: slot.localDate,
-      localTime: slot.localTime,
-      amountDue: entry.branch.feeAmount,
-      currency: entry.branch.currency,
-      feeType: entry.branch.feeType,
-      ...fields,
-    });
+    reference: appointmentReference(),
+    slotId: slot.id,
+    businessId: entry.line.businessId,
+    branchId: entry.line.branchId,
+    lineId: entry.line.id,
+    customerId: customer.id,
+    startsAt: slot.startsAt,
+    localDate: slot.localDate,
+    localTime: slot.localTime,
+    serviceId: service.id,
+    serviceName: service.name,
+    servicePrice: service.price,
+    platformFee: PLATFORM_FEE,
+    amountDue: money(Number(service.price) + Number(PLATFORM_FEE)),
+    currency: 'USD',
+    feeType: 'full',
+    ...fields,
+  });
 }
 
 const txRef = () => `WH${int(10000000, 99999999)}`;
@@ -341,16 +486,19 @@ async function addEvents(appointmentId, events) {
 }
 
 const reviewComments = {
-  5: ['خدمة ممتازة والانتظار كان أقل من المتوقع 👏', 'التنبيه على الهاتف وصلني في الوقت المناسب، شكراً', 'منظم جداً، أنصح به', 'الطاقم لطيف والموعد التزم بالوقت'],
+  5: ['خدمة ممتازة والانتظار كان أقل من المتوقع', 'التنبيه على الهاتف وصلني في الوقت المناسب، شكراً', 'منظم جداً، أنصح به', 'الطاقم لطيف والموعد التزم بالوقت'],
   4: ['تجربة جيدة، تأخير بسيط عن الموعد', 'جيد جداً لكن المكان كان مزدحماً', 'سهل الحجز والدفع'],
   3: ['مقبول، الانتظار كان أطول من التقدير', 'الخدمة جيدة لكن الموقف صعب'],
   2: ['تأخروا كثيراً عن موعدي'],
   1: ['لم يتم الالتزام بالموعد إطلاقاً'],
 };
-const ownerReplies = ['شكراً لملاحظتك، نسعد بخدمتك دائماً 🌷', 'نعتذر عن التأخير وسنعمل على تحسين التنظيم.', 'شكراً لثقتكم بنا!'];
-const ratingFor = () => {
+const ownerReplies = ['شكراً لملاحظتك، نسعد بخدمتك دائماً', 'نعتذر عن التأخير وسنعمل على تحسين التنظيم.', 'شكراً لثقتكم بنا!'];
+// Cumulative chances of 5, 4, 3 and 2 stars (the rest is 1 star).
+const moods = { great: [0.72, 0.94, 0.99, 1], good: [0.5, 0.8, 0.92, 0.97], mixed: [0.28, 0.55, 0.78, 0.9] };
+const ratingFor = (mood) => {
   const r = rand();
-  return r < 0.5 ? 5 : r < 0.8 ? 4 : r < 0.92 ? 3 : r < 0.97 ? 2 : 1;
+  const [p5, p4, p3, p2] = moods[mood] ?? moods.good;
+  return r < p5 ? 5 : r < p4 ? 4 : r < p3 ? 3 : r < p2 ? 2 : 1;
 };
 
 // ── 30 days of history ───────────────────────────────────────────
@@ -366,15 +514,15 @@ let reviewsCount = 0;
 for (let back = 30; back >= 1; back -= 1) {
   const date = NOW.minus({ days: back }).toISODate();
   for (const entry of allLines) {
-    if (!isOpenDay(entry, date)) continue;
-    const { line, branch } = entry;
+    if (entry.company.history === false || !isOpenDay(entry, date)) continue;
+    const { line } = entry;
     const { open, close } = hoursOf(entry, date);
     const openAt = local(date, open);
     const lastJoin = local(date, close).minus({ minutes: 50 });
     const arrivals = [];
 
     // Appointments of that day (from slots).
-    if (entry.slots) {
+    if (entry.slots && entry.services.length) {
       const count = int(2, 5);
       const used = new Set();
       for (let i = 0; i < count; i += 1) {
@@ -399,6 +547,7 @@ for (let back = 30; back >= 1; back -= 1) {
           cancelledById: status === 'cancelled' ? customer.id : null,
           expiredAt: status === 'expired' ? bookedAt.plus({ minutes: 30 }).toJSDate() : null,
           noShowAt: status === 'no_show' ? startsAt.plus({ hours: 8 }).toJSDate() : null,
+          reminderSentAt: paid && status !== 'cancelled' ? startsAt.minus({ minutes: 15 }).toJSDate() : null,
           createdAt: bookedAt.toJSDate(),
         });
         if (status !== 'expired') await reserve(slot);
@@ -425,8 +574,8 @@ for (let back = 30; back >= 1; back -= 1) {
 
         if (status === 'completed') {
           arrivals.push({ appointment: a, customer, joinedAt: startsAt.minus({ minutes: int(5, 20) }), priorityGroup: 'appointment', sortAt: startsAt });
-          if (chance(0.35)) {
-            const rating = ratingFor();
+          if (chance(0.4)) {
+            const rating = ratingFor(entry.company.mood);
             await db.insert(s.reviews).values({
               appointmentId: a.id,
               businessId: a.businessId,
@@ -446,7 +595,7 @@ for (let back = 30; back >= 1; back -= 1) {
     }
 
     // Walk-ins
-    const walkIns = int(10, 26);
+    const walkIns = int(...entry.walkIns);
     const windowMinutes = lastJoin.diff(openAt, 'minutes').minutes;
     for (let i = 0; i < walkIns; i += 1) {
       const joinedAt = openAt.plus({ minutes: between(0, windowMinutes) });
@@ -493,7 +642,6 @@ for (let back = 30; back >= 1; back -= 1) {
         completedAt: arrival.skipped ? null : arrival.doneAt.toJSDate(),
         closedAt: arrival.skipped ? arrival.doneAt.toJSDate() : null,
         trackingToken: randomToken(),
-        alertLeadMinutes: line.defaultAlertLeadMinutes,
         approachAlertedAt: arrival.customer ? arrival.calledAt.minus({ minutes: 15 }).toJSDate() : null,
         estimateLowMin: low,
         estimateHighMin: high,
@@ -521,11 +669,12 @@ console.log('Publishing free appointment slots…');
 for (const entry of allLines) {
   if (!entry.slots) continue; // the lab works without appointments (shows the "no dates" state)
   const { slots: cfg } = entry;
+  const holiday = entry.company.site.holiday;
   const rows = [];
   for (let ahead = 0; ahead <= 21; ahead += 1) {
     const date = NOW.plus({ days: ahead }).toISODate();
     if (!isOpenDay(entry, date)) continue;
-    if (entry.branch.slug === 'arz-jounieh' && ahead === 9) continue; // holiday
+    if (holiday && ahead === holiday.offsetDays) continue;
     for (let at = local(date, cfg.from); at.plus({ minutes: cfg.minutes }) <= local(date, cfg.to); at = at.plus({ minutes: cfg.minutes })) {
       if (at <= NOW.plus({ minutes: 60 })) continue;
       rows.push({
@@ -554,17 +703,20 @@ async function futureSlot(entry, daysAhead, nth = 0) {
   return row && { id: row.id, startsAt: utcDate(row.starts_at), localDate: row.local_date, localTime: row.local_time };
 }
 
-const byName = (branchSlug, lineName) => allLines.find((e) => e.branch.slug === branchSlug && e.line.name === lineName);
-const pediatrics = byName('arz-hamra', 'عيادة الأطفال');
-const cardiology = byName('arz-hamra', 'عيادة القلب');
-const lab = byName('arz-hamra', 'المختبر');
-const jounieh = byName('arz-jounieh', 'الطب العام');
-const tripoli = byName('nokhba-tripoli', 'المعاملات العامة');
-const saida = byName('nokhba-saida', 'المعاملات العامة');
+const byName = (companySlug, lineName) => allLines.find((e) => e.business.slug === companySlug && e.line.name === lineName);
+const pediatrics = byName('arz-hospital', 'عيادة الأطفال');
+const cardiology = byName('arz-hospital', 'عيادة القلب');
+const lab = byName('arz-hospital', 'المختبر');
+const tripoli = byName('nokhba-center', 'المعاملات العامة');
+const dental = byName('dr-samir', 'طب الأسنان');
+const shifa = byName('shifa-lab', 'سحب الدم');
+const barber = byName('lamsa-barber', 'الحلاقة');
+const garage = byName('zahle-auto', 'الصيانة السريعة');
+const general = byName('janoub-clinics', 'الطب العام');
 
 // ── Upcoming appointments in every state ─────────────────────────
 console.log('Creating upcoming appointments…');
-async function upcoming(entry, customer, daysAhead, nth, kind) {
+async function upcoming(entry, customer, daysAhead, nth, kind, service) {
   const slot = await futureSlot(entry, daysAhead, nth);
   if (!slot) return null;
   const bookedAt = NOW.minus({ hours: int(2, 30) });
@@ -577,7 +729,7 @@ async function upcoming(entry, customer, daysAhead, nth, kind) {
   } else {
     fields = { ...base, createdAt: NOW.minus({ minutes: 5 }).toJSDate(), status: 'held', paymentStatus: 'unpaid', holdExpiresAt: NOW.plus({ minutes: 25 }).toJSDate() };
   }
-  const a = await createAppointment(entry, slot, customer, fields);
+  const a = await createAppointment(entry, slot, customer, fields, service);
   await reserve(slot);
   const events = [{ type: 'held', actorUserId: customer.id, createdAt: fields.createdAt }];
   if (kind !== 'held') {
@@ -598,15 +750,16 @@ async function upcoming(entry, customer, daysAhead, nth, kind) {
   return a;
 }
 
-// Demo customer (محمد): one confirmed, one waiting for the admin's verification.
-const demoConfirmed = await upcoming(cardiology, demoCustomer, 2, 0, 'confirmed');
-await upcoming(pediatrics, demoCustomer, 4, 1, 'awaiting');
+// Demo customer (محمد): one confirmed heart consultation, one waiting for the admin's verification.
+const demoConfirmed = await upcoming(cardiology, demoCustomer, 2, 0, 'confirmed', cardiology.services[0]);
+await upcoming(pediatrics, demoCustomer, 4, 1, 'awaiting', pediatrics.services[0]);
 // Others: a fresh unpaid hold and more submissions for the admin queue.
 await upcoming(tripoli, customers[1], 1, 0, 'held');
 await upcoming(tripoli, customers[2], 3, 2, 'awaiting');
-await upcoming(jounieh, customers[3], 2, 3, 'awaiting');
-await upcoming(saida, customers[4], 1, 1, 'confirmed');
-for (const [i, entry] of [pediatrics, cardiology, jounieh, tripoli].entries()) {
+await upcoming(shifa, customers[3], 2, 3, 'awaiting');
+await upcoming(dental, customers[4], 3, 0, 'awaiting', dental.services[2]);
+await upcoming(barber, customers[4], 1, 1, 'confirmed');
+for (const [i, entry] of [pediatrics, cardiology, shifa, tripoli, dental, garage, general].entries()) {
   for (let k = 0; k < 3; k += 1) await upcoming(entry, customers[5 + ((i + k) % 7)], 1 + k, 4 + k, 'confirmed');
 }
 
@@ -620,7 +773,7 @@ if (demoConfirmed) {
   ]);
 }
 
-// ── Today's live lines (Hamra hospital is open 24/7) ─────────────
+// ── Today's live lines (the hospital is open 24/7) ───────────────
 console.log('Filling today\'s live lines…');
 async function liveLine(entry, { served, called, waiting, includeDemo = false, appointmentHolder = null }) {
   const { line } = entry;
@@ -655,32 +808,31 @@ async function liveLine(entry, { served, called, waiting, includeDemo = false, a
     const ahead = rows.filter((o) => o.joinedAt < r.joinedAt && (!o.calledAt || o.calledAt > r.joinedAt)).length;
     const [low, high] = estimateAtJoin(ahead, line);
     const ticket = await insert(s.queueTickets, {
-        businessId: line.businessId,
-        branchId: line.branchId,
-        lineId: line.id,
-        serviceDate: TODAY,
-        number,
-        displayCode: ticketDisplayCode(line.codePrefix, number),
-        source: r.appointment ? 'appointment' : 'walk_in',
-        appointmentId: r.appointment?.id ?? null,
-        customerId: r.customer?.id ?? null,
-        guestName: r.customer ? null : r.guestName,
-        phone: r.customer?.phone ?? null,
-        priorityGroup: r.appointment ? 'appointment' : 'walk_in',
-        sortAt: (r.appointment ? DateTime.fromJSDate(r.appointment.startsAt) : r.joinedAt).toJSDate(),
-        status: r.status,
-        joinedAt: r.joinedAt.toJSDate(),
-        firstCalledAt: r.calledAt?.toJSDate() ?? null,
-        lastCalledAt: r.calledAt?.toJSDate() ?? null,
-        counterLabel: r.counter ?? (r.calledAt ? 'العيادة' : null),
-        completedAt: r.doneAt?.toJSDate() ?? null,
-        trackingToken: randomToken(),
-        alertLeadMinutes: line.defaultAlertLeadMinutes,
-        estimateLowMin: low,
-        estimateHighMin: high,
-        estimateMethod: 'configured',
-        actualWaitSeconds: r.calledAt ? Math.round(r.calledAt.diff(r.joinedAt, 'seconds').seconds) : null,
-      });
+      businessId: line.businessId,
+      branchId: line.branchId,
+      lineId: line.id,
+      serviceDate: TODAY,
+      number,
+      displayCode: ticketDisplayCode(line.codePrefix, number),
+      source: r.appointment ? 'appointment' : 'walk_in',
+      appointmentId: r.appointment?.id ?? null,
+      customerId: r.customer?.id ?? null,
+      guestName: r.customer ? null : r.guestName,
+      phone: r.customer?.phone ?? null,
+      priorityGroup: r.appointment ? 'appointment' : 'walk_in',
+      sortAt: (r.appointment ? DateTime.fromJSDate(r.appointment.startsAt) : r.joinedAt).toJSDate(),
+      status: r.status,
+      joinedAt: r.joinedAt.toJSDate(),
+      firstCalledAt: r.calledAt?.toJSDate() ?? null,
+      lastCalledAt: r.calledAt?.toJSDate() ?? null,
+      counterLabel: r.counter ?? (r.calledAt ? 'العيادة' : null),
+      completedAt: r.doneAt?.toJSDate() ?? null,
+      trackingToken: randomToken(),
+      estimateLowMin: low,
+      estimateHighMin: high,
+      estimateMethod: 'configured',
+      actualWaitSeconds: r.calledAt ? Math.round(r.calledAt.diff(r.joinedAt, 'seconds').seconds) : null,
+    });
     inserted.push(ticket);
   }
   return inserted;
@@ -700,7 +852,7 @@ if (todaySlot) {
     confirmedAt: NOW.minus({ days: 1 }).toJSDate(),
     checkedInAt: NOW.minus({ minutes: 6 }).toJSDate(),
     createdAt: NOW.minus({ days: 2 }).toJSDate(),
-  });
+  }, pediatrics.services[1]);
   await addEvents(checkedIn.id, [
     { type: 'held', actorUserId: customers[6].id, createdAt: NOW.minus({ days: 2 }).toJSDate() },
     { type: 'payment_confirmed', actorUserId: admin.id, createdAt: NOW.minus({ days: 1 }).toJSDate() },
@@ -717,6 +869,11 @@ const pediatricsTickets = await liveLine(pediatrics, {
 });
 await liveLine(cardiology, { served: 5, called: 1, waiting: 3 });
 await liveLine(lab, { served: 14, called: 2, waiting: 5 });
+// The other companies' lines are live too during their opening hours, so search shows waiting counts.
+const openNow = (entry) => entry.hours.some((h) => h.weekday === NOW.weekday && NOW.toFormat('HH:mm') >= h.openTime && NOW.toFormat('HH:mm') < h.closeTime);
+for (const [entry, load] of [[shifa, { served: 12, called: 2, waiting: 7 }], [tripoli, { served: 10, called: 2, waiting: 9 }], [barber, { served: 4, called: 2, waiting: 3 }], [general, { served: 8, called: 1, waiting: 4 }]]) {
+  if (openNow(entry)) await liveLine(entry, load);
+}
 
 // Keep the database's ticket counters in step with the numbers we used.
 for (const [key, lastNumber] of counters) {
@@ -724,27 +881,32 @@ for (const [key, lastNumber] of counters) {
   await db.insert(s.queueCounters).values({ lineId: Number(lineId), serviceDate, lastNumber }).onDuplicateKeyUpdate({ set: { lastNumber } });
 }
 
+// The search ranking reads these numbers (the job sweep keeps them fresh afterwards).
+await refreshStats();
+
 // ── A few audit entries so the log is not empty ──────────────────
 await db.insert(s.auditLogs).values([
-  { actorUserId: admin.id, action: 'platform.settings.update', entityType: 'platform_settings', entityId: 1, after: { defaultHoldMinutes: 30 } },
+  { actorUserId: admin.id, action: 'platform.settings.update', entityType: 'platform_settings', entityId: 1, after: { defaultHoldMinutes: 30, platformFee: PLATFORM_FEE } },
   { actorUserId: owners['arz-hospital'].id, businessId: owners['arz-hospital'].businessId, action: 'slots.generate', entityType: 'line', entityId: pediatrics.line.id, after: { weekdays: [1, 2, 3, 4, 5, 6], startTime: '09:00', endTime: '13:00', slotMinutes: 20 } },
 ]);
 
 const demoTicket = pediatricsTickets.find((tk) => tk.customerId === demoCustomer.id);
 console.log(`
-✅ Demo data ready (${reviewsCount} reviews, 30 days of history).
+✅ Demo data ready (${companiesData.length} companies, ${reviewsCount} reviews, 30 days of history).
 
 Staff logins (/staff/login):
-  Platform admin   admin@dawri.test   / Admin@2026
-  Owner (hospital) owner@arz.test     / Owner@2026
-  Owner (center)   owner@nokhba.test  / Owner@2026
-  Owner (1 branch) owner@samir.test   / Owner@2026   → company link /dr-samir opens the branch
-  Owner (pending)  owner@zahra.test   / Owner@2026   → plan request waiting in Admin → طلبات الخطط
-  Operator         reem@arz.test      / Operator@2026   (Hamra)
-  Operator         jad@arz.test       / Operator@2026   (Hamra + Jounieh)
-  Operator         omar@nokhba.test   / Operator@2026   (Tripoli + Saida)
+  Platform admin   admin@dawri.test    / Admin@2026
+  Owner (hospital) owner@arz.test      / Owner@2026
+  Owner (center)   owner@nokhba.test   / Owner@2026
+  Owner (dentist)  owner@samir.test    / Owner@2026
+  Owner (new)      owner@rita.test     / Owner@2026   → just joined, no history yet
+  Owner (pending)  owner@zahra.test    / Owner@2026   → plan request waiting in Admin → طلبات الخطط
+  Operator         reem@arz.test       / Operator@2026   (hospital)
+  Operator         omar@nokhba.test    / Operator@2026   (center)
+  Other owners: owner@shifa.test, owner@lamsa.test, owner@zahle.test, owner@janoub.test (same password)
 
-Company links: /arz-hospital · /nokhba-center · /dr-samir     New business sign-up: /register
+Search + map: /     Company pages: /arz-hospital · /dr-samir · /shifa-lab · /lamsa-barber …
+For businesses: /business     New company sign-up: /register
 Customer login (/login): phone 70 123 401 → the code appears on /dev/notifications
 Demo customer's live ticket: /t/${demoTicket?.trackingToken ?? '—'}
 `);

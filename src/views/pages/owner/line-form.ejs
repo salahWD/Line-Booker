@@ -1,8 +1,8 @@
 <%
   const l = line || {};
-  const action = line ? `/owner/lines/${line.id}` : `/owner/branches/${branch.id}/lines`;
+  const action = line ? `/owner/lines/${line.id}` : '/owner/lines';
 %>
-<a class="back-link" href="/owner/branches/<%= branch.id %>#lines"><%- icon('back') %><%= branch.name %></a>
+<a class="back-link" href="/owner/lines"><%- icon('back') %><%= t('owner.linesTitle') %></a>
 <h1 class="page-title mb-6 mt-2"><%= line ? `${t('owner.editLine')} — ${line.name}` : t('owner.newLine') %></h1>
 
 <form method="post" action="<%= action %>" class="max-w-3xl space-y-6" novalidate>
@@ -38,11 +38,7 @@
     </div>
   </section>
 
-  <section class="card space-y-4">
-    <div class="grid gap-4 sm:grid-cols-2">
-      <%- include('../../partials/field', { name: 'defaultAlertLeadMinutes', label: t('owner.defaultAlertLead'), type: 'number', required: true, value: l.defaultAlertLeadMinutes ?? 15, attrs: 'min="5" max="120" dir="ltr"' }) %>
-      <%- include('../../partials/field', { name: 'alertAheadThreshold', label: t('owner.alertAhead'), type: 'number', required: true, value: l.alertAheadThreshold ?? 2, attrs: 'min="0" max="20" dir="ltr"' }) %>
-    </div>
+  <section class="card space-y-2">
     <%- include('../../partials/checkbox', { name: 'allowRemoteJoin', label: t('owner.allowRemoteJoin'), checked: line ? l.allowRemoteJoin : true }) %>
     <%- include('../../partials/checkbox', { name: 'requireLogin', label: t('owner.requireLogin'), hint: t('owner.requireLoginHint'), checked: line ? l.requireLogin : false }) %>
     <%- include('../../partials/checkbox', { name: 'isActive', label: t('common.active'), checked: line ? l.isActive : true }) %>

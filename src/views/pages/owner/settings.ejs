@@ -1,0 +1,77 @@
+<%# Settings of the company's place: opening hours, holidays, booking rules, the waiting-room display. %>
+<h1 class="page-title"><%= t('owner.settings') %></h1>
+<p class="muted mb-6 mt-1"><%= t('owner.settingsIntro') %></p>
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+  <div class="min-w-0 space-y-6">
+    <form method="post" action="/owner/settings/hours" class="card space-y-3" id="hours" x-data="hoursEditor" data-rows="<%= JSON.stringify(hours.map((h) => ({ weekday: h.weekday, openTime: fmt.hhmm(h.openTime), closeTime: fmt.hhmm(h.closeTime) }))) %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <h2 class="section-title"><%= t('owner.hours') %></h2>
+      <p class="hint mt-0"><%= t('owner.hoursHint') %></p>
+      <template x-for="(row, index) in rows" x-bind:key="index">
+        <div class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+          <select name="weekday" class="input px-2" x-model.number="row.weekday" aria-label="<%= t('owner.weekdaysLabel') %>">
+            <% [1, 2, 3, 4, 5, 6, 7].forEach((d) => { %><option value="<%= d %>"><%= t(`weekdays.${d}`) %></option><% }) %>
+          </select>
+          <input type="time" name="openTime" class="input px-2" x-model="row.openTime" aria-label="<%= t('owner.openTime') %>" required>
+          <input type="time" name="closeTime" class="input px-2" x-model="row.closeTime" aria-label="<%= t('owner.closeTime') %>" required>
+          <button type="button" class="btn btn-ghost btn-icon text-danger" @click="remove(index)" aria-label="<%= t('common.delete') %>"><%- icon('x') %></button>
+        </div>
+      </template>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button type="button" class="btn btn-ghost btn-sm" @click="add"><%- icon('plus') %><%= t('owner.addHours') %></button>
+        <button type="submit" class="btn btn-secondary btn-sm"><%= t('common.save') %></button>
+      </div>
+    </form>
+
+    <form method="post" action="/owner/settings" class="card space-y-4" id="rules" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <h2 class="section-title"><%= t('owner.bookingRules') %></h2>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <%- include('../../partials/field', { name: 'minNoticeMinutes', label: t('owner.minNoticeMinutes'), type: 'number', required: true, value: branch.minNoticeMinutes ?? 60, attrs: 'min="0" dir="ltr"' }) %>
+        <%- include('../../partials/field', { name: 'bookingWindowDays', label: t('owner.bookingWindowDays'), type: 'number', required: true, value: branch.bookingWindowDays ?? 30, attrs: 'min="1" max="60" dir="ltr"' }) %>
+        <%- include('../../partials/field', { name: 'cancellationCutoffHours', label: t('owner.cancellationCutoffHours'), type: 'number', required: true, value: branch.cancellationCutoffHours ?? 24, attrs: 'min="0" dir="ltr"' }) %>
+        <%- include('../../partials/field', { name: 'holdMinutes', label: t('owner.holdMinutes'), type: 'number', value: branch.holdMinutes, hint: t('owner.holdMinutesHint'), attrs: 'min="5" max="1440" dir="ltr"' }) %>
+      </div>
+      <%- include('../../partials/checkbox', { name: 'allowReschedule', label: t('owner.allowReschedule'), checked: branch.allowReschedule }) %>
+      <%- include('../../partials/field', { name: 'cancellationPolicyText', label: t('owner.cancellationPolicyText'), type: 'textarea', value: branch.cancellationPolicyText, attrs: 'maxlength="1000"' }) %>
+      <%- include('../../partials/field', { name: 'timezone', label: t('owner.timezone'), required: true, value: branch.timezone || 'Asia/Beirut', attrs: 'dir="ltr"' }) %>
+      <button type="submit" class="btn btn-primary"><%= t('common.saveChanges') %></button>
+    </form>
+  </div>
+
+  <aside class="space-y-6">
+    <section class="card space-y-3" id="holidays">
+      <h2 class="section-title"><%= t('owner.holidays') %></h2>
+      <% if (holidays.length) { %>
+        <ul class="divide-y divide-line text-sm">
+          <% holidays.forEach((h) => { %>
+            <li class="flex items-center justify-between gap-2 py-1.5">
+              <span><span class="num"><%= h.date %></span> <span class="text-muted"><%= h.reason || '' %></span></span>
+              <form method="post" action="/owner/settings/holidays/<%= h.id %>/delete">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-ghost btn-icon text-danger" type="submit" aria-label="<%= t('common.delete') %>"><%- icon('x') %></button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <form method="post" action="/owner/settings/holidays" class="grid gap-2">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="date" name="date" class="input" required aria-label="<%= t('common.date') %>">
+        <input name="reason" class="input" placeholder="<%= t('common.reason') %>" maxlength="120" aria-label="<%= t('common.reason') %>">
+        <button class="btn btn-secondary btn-sm" type="submit"><%= t('owner.addHoliday') %></button>
+      </form>
+    </section>
+
+    <section class="card space-y-3" id="display">
+      <h2 class="section-title"><%= t('owner.displayLink') %></h2>
+      <p class="hint mt-0"><%= t('owner.displayHint') %></p>
+      <a class="num block break-all rounded-xl bg-surface-2 p-2.5 text-sm text-gold hover:text-gold-hi" href="/display/<%= branch.displayToken %>" target="_blank" rel="noopener">/display/<%= branch.displayToken %></a>
+      <form method="post" action="/owner/settings/display-token" data-confirm="<%= t('owner.regenerateConfirm') %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-secondary btn-sm"><%= t('owner.regenerateToken') %></button>
+      </form>
+    </section>
+  </aside>
+</div>

@@ -1,130 +1,250 @@
-// Business owner: dashboard, branches, lines, slots, operators, reports, reviews, audit.
-import * as branchService from '../services/branch.service.js';
+// Business owner: dashboard, the company profile (public page), settings (hours, holidays,
+// booking rules, display), services, lines + free times, staff, reports, reviews, audit.
+import QRCode from 'qrcode';
+import * as siteService from '../services/site.service.js';
+import * as businessService from '../services/business.service.js';
+import * as catalog from '../services/catalog.service.js';
 import * as staffService from '../services/staff.service.js';
 import * as availability from '../services/availability.service.js';
 import * as reportService from '../services/report.service.js';
 import * as reviewService from '../services/review.service.js';
-import * as lineModel from '../models/line.model.js';
-import * as businessService from '../services/business.service.js';
+import * as settings from '../services/settings.service.js';
 import * as planModel from '../models/plan.model.js';
-import { absolute, companyPath, isSingleBranch } from '../utils/links.js';
+import * as lineModel from '../models/line.model.js';
+import { absolute, companyPath } from '../utils/links.js';
 import { parse } from '../middleware/validate.js';
+import { discardImages, mediaUrl } from '../middleware/media.js';
 import * as v from '../validators/staff.validators.js';
-import { CURRENCIES, FEE_TYPES, QUEUE_POLICIES } from '../config/constants.js';
+import { COMPANY_CATEGORIES, MAX_PROFILE_PHOTOS, QUEUE_POLICIES, SERVICE_CURRENCY } from '../config/constants.js';
+import { env } from '../config/env.js';
 import { isoDate } from '../validators/common.js';
 import { toCsv, sendCsv } from '../utils/csv.js';
+import { formatMoney, moneyInText } from '../utils/money.js';
 import { todayIn, addDays } from '../utils/dates.js';
 import { clientIp } from '../utils/http.js';
 import { t } from '../locales/ar.js';
 
 const staffLayout = { layout: 'layouts/staff' };
-const branchFormOptions = { currencies: CURRENCIES, feeTypes: FEE_TYPES };
 
 export async function dashboard(req, res) {
   const business = await businessService.findForOwner(req.user);
-  const [today, ratings, plan, allowance] = await Promise.all([
+  const [today, plan, branch, services] = await Promise.all([
     reportService.ownerDashboard(req.user),
-    branchService.listForOwner(req.user).then((list) => reviewService.ratingByBranch(list.map((b) => b.id))),
     planModel.findById(business.planId),
-    branchService.branchAllowance(req.user),
+    siteService.siteFor(req.user),
+    catalog.listForOwner(req.user),
   ]);
+  const lines = await lineModel.listByBranch(branch.id);
+  // What a new company still has to do before customers see a complete page.
+  const todo = [
+    !business.logoPath && { href: '/owner/profile#images', label: t('owner.todoLogo') },
+    (!branch.city || branch.latitude == null) && { href: '/owner/profile#location', label: t('owner.todoLocation') },
+    !business.description && { href: '/owner/profile', label: t('owner.todoDescription') },
+    !services.length && { href: '/owner/services/new', label: t('owner.todoServices') },
+  ].filter(Boolean);
   res.render('pages/owner/dashboard', {
     ...staffLayout,
     title: t('owner.title'),
-    today,
-    ratings,
+    today: today[0] ?? null,
     business,
     plan,
-    allowance,
+    lines,
+    todo,
+    stats: { bookings: business.bookingsCount, rating: business.ratingCount ? Number(business.ratingAvg) : null, reviews: business.ratingCount },
     companyLink: absolute(companyPath(business)),
   });
 }
 
-// ── Branches ─────────────────────────────────────────────────────
+// ── Company profile (the public page) ────────────────────────────
 
-export async function branches(req, res) {
-  const list = await branchService.listForOwner(req.user);
-  // One-branch plan: there is no list to manage, "my branch" opens the branch itself.
-  if (isSingleBranch(req.user.business) && list.length === 1) return res.redirect(`/owner/branches/${list[0].id}`);
-  const [lines, allowance] = await Promise.all([lineModel.listByBranchIds(list.map((b) => b.id)), branchService.branchAllowance(req.user)]);
-  res.render('pages/owner/branches', { ...staffLayout, title: t('owner.branches'), list, lines, allowance });
+export async function profilePage(req, res) {
+  const { business, branch, photos } = await businessService.profileFor(req.user);
+  const link = absolute(companyPath(business));
+  const qrSvg = await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  res.render('pages/owner/profile', {
+    ...staffLayout,
+    title: t('profile.title'),
+    business,
+    branch,
+    logo: mediaUrl(business.logoPath),
+    cover: mediaUrl(business.coverPath),
+    photos: photos.map((p) => ({ id: p.id, url: mediaUrl(p.path) })),
+    maxPhotos: MAX_PROFILE_PHOTOS,
+    maxUploadMb: env.MAX_UPLOAD_MB,
+    categories: COMPANY_CATEGORIES.map((key) => [key, t(`categories.${key}`)]),
+    link,
+    qrSvg,
+    siteUrl: absolute('/'),
+    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION },
+  });
 }
 
-export async function newBranch(req, res) {
-  const allowance = await branchService.branchAllowance(req.user);
-  if (!allowance.remaining) {
-    req.flash('error', t('plans.branchLimit', { max: allowance.max }));
-    return res.redirect('/owner/plan');
-  }
-  res.render('pages/owner/branch-form', { ...staffLayout, ...branchFormOptions, title: t('owner.newBranch'), branch: null });
-}
-
-export async function createBranch(req, res) {
-  const data = parse(v.branch, req.body);
-  const branch = await branchService.create(req.user, data, clientIp(req));
-  req.flash('success', t('owner.branchCreated'));
-  res.redirect(`/owner/branches/${branch.id}`);
-}
-
-export async function editBranch(req, res) {
-  const data = await branchService.editData(req.user, req.params.branchId);
-  res.render('pages/owner/branch-form', { ...staffLayout, ...branchFormOptions, title: t('owner.editBranch'), ...data });
-}
-
-export async function updateBranch(req, res) {
-  const data = parse(v.branch, req.body);
-  await branchService.update(req.user, req.params.branchId, data, clientIp(req));
+export async function saveProfile(req, res) {
+  const data = parse(v.profile, req.body);
+  await businessService.updateProfile(req.user, data, clientIp(req));
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/branches/${req.params.branchId}`);
+  res.redirect('/owner/profile');
+}
+
+/** Logo or cover (one image); the old file is removed. */
+export function uploadImage(kind) {
+  return async (req, res) => {
+    const [image] = req.images ?? [];
+    if (!image) {
+      req.flash('error', t('media.noFile'));
+      return res.redirect('/owner/profile#images');
+    }
+    try {
+      await businessService.setImage(req.user, kind, image.fileName, clientIp(req));
+    } catch (err) {
+      await discardImages(req);
+      throw err;
+    }
+    req.flash('success', t('common.saved'));
+    res.redirect('/owner/profile#images');
+  };
+}
+
+export function removeImage(kind) {
+  return async (req, res) => {
+    await businessService.setImage(req.user, kind, null, clientIp(req));
+    req.flash('success', t('common.saved'));
+    res.redirect('/owner/profile#images');
+  };
+}
+
+export async function uploadPhotos(req, res) {
+  try {
+    await businessService.addPhotos(req.user, (req.images ?? []).map((i) => i.fileName));
+  } catch (err) {
+    await discardImages(req);
+    throw err;
+  }
+  req.flash('success', t('media.photosAdded', { count: req.images.length }));
+  res.redirect('/owner/profile#photos');
+}
+
+export async function deletePhoto(req, res) {
+  await businessService.removePhoto(req.user, req.params.photoId);
+  req.flash('success', t('media.photoDeleted'));
+  res.redirect('/owner/profile#photos');
+}
+
+// ── Settings: booking rules, hours, holidays, display ────────────
+
+export async function settingsPage(req, res) {
+  const data = await siteService.settingsData(req.user);
+  res.render('pages/owner/settings', { ...staffLayout, title: t('owner.settings'), ...data });
+}
+
+export async function saveSettings(req, res) {
+  const data = parse(v.siteSettings, req.body);
+  await siteService.updateSettings(req.user, data, clientIp(req));
+  req.flash('success', t('common.saved'));
+  res.redirect('/owner/settings');
 }
 
 export async function saveHours(req, res) {
   const rows = parse(v.hours, req.body);
-  await branchService.setHours(req.user, req.params.branchId, rows, clientIp(req));
+  await siteService.setHours(req.user, rows, clientIp(req));
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/branches/${req.params.branchId}#hours`);
+  res.redirect('/owner/settings#hours');
 }
 
 export async function addHoliday(req, res) {
   const { date, reason } = parse(v.holiday, req.body);
-  await branchService.addHoliday(req.user, req.params.branchId, date, reason);
+  await siteService.addHoliday(req.user, date, reason);
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/branches/${req.params.branchId}#holidays`);
+  res.redirect('/owner/settings#holidays');
 }
 
 export async function removeHoliday(req, res) {
-  await branchService.removeHoliday(req.user, req.params.branchId, req.params.holidayId);
-  res.redirect(`/owner/branches/${req.params.branchId}#holidays`);
+  await siteService.removeHoliday(req.user, req.params.holidayId);
+  res.redirect('/owner/settings#holidays');
 }
 
 export async function regenerateDisplay(req, res) {
-  await branchService.regenerateDisplayToken(req.user, req.params.branchId, clientIp(req));
+  await siteService.regenerateDisplayToken(req.user, clientIp(req));
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/branches/${req.params.branchId}#display`);
+  res.redirect('/owner/settings#display');
+}
+
+// ── Services ─────────────────────────────────────────────────────
+
+export async function services(req, res) {
+  const [list, { lines }, fee] = await Promise.all([catalog.listForOwner(req.user), siteService.listLines(req.user), settings.platformFee()]);
+  res.render('pages/owner/services', {
+    ...staffLayout,
+    title: t('services.title'),
+    list: list.map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), totalText: formatMoney(s.price.total, SERVICE_CURRENCY) })),
+    lineCount: lines.length,
+    platformFee: moneyInText(fee, SERVICE_CURRENCY),
+  });
+}
+
+async function serviceForm(req, res, service) {
+  const [{ lines }, fee] = await Promise.all([siteService.listLines(req.user), settings.platformFee()]);
+  res.render('pages/owner/service-form', {
+    ...staffLayout,
+    title: service ? t('services.edit') : t('services.new'),
+    service,
+    lines,
+    platformFee: Number(fee),
+  });
+}
+
+export const newService = (req, res) => serviceForm(req, res, null);
+
+export async function editService(req, res) {
+  return serviceForm(req, res, await catalog.serviceForOwner(req.user, req.params.serviceId));
+}
+
+export async function createService(req, res) {
+  const data = parse(v.service, req.body);
+  await catalog.create(req.user, data, clientIp(req));
+  req.flash('success', t('services.created'));
+  res.redirect('/owner/services');
+}
+
+export async function updateService(req, res) {
+  const data = parse(v.service, req.body);
+  await catalog.update(req.user, req.params.serviceId, data, clientIp(req));
+  req.flash('success', t('common.saved'));
+  res.redirect('/owner/services');
+}
+
+export async function deleteService(req, res) {
+  const outcome = await catalog.remove(req.user, req.params.serviceId, clientIp(req));
+  req.flash('success', outcome === 'hidden' ? t('services.hidden') : t('services.deleted'));
+  res.redirect('/owner/services');
 }
 
 // ── Lines ────────────────────────────────────────────────────────
 
+export async function lines(req, res) {
+  const { branch, lines: list } = await siteService.listLines(req.user);
+  res.render('pages/owner/lines', { ...staffLayout, title: t('owner.lines'), branch, list });
+}
+
 export async function newLine(req, res) {
-  const { branch } = await branchService.editData(req.user, req.params.branchId);
-  res.render('pages/owner/line-form', { ...staffLayout, title: t('owner.newLine'), branch, line: null, policies: QUEUE_POLICIES });
+  res.render('pages/owner/line-form', { ...staffLayout, title: t('owner.newLine'), line: null, policies: QUEUE_POLICIES });
 }
 
 export async function createLine(req, res) {
   const data = parse(v.line, req.body);
-  const line = await branchService.createLine(req.user, req.params.branchId, data, clientIp(req));
+  const line = await siteService.createLine(req.user, data, clientIp(req));
   req.flash('success', t('owner.lineCreated'));
-  res.redirect(`/owner/lines/${line.id}/slots`);
+  res.redirect(`/owner/lines/${line.id}/edit`);
 }
 
 export async function editLine(req, res) {
-  const { line, branch } = await branchService.lineForOwner(req.user, req.params.lineId);
+  const { line, branch } = await siteService.lineForOwner(req.user, req.params.lineId);
   res.render('pages/owner/line-form', { ...staffLayout, title: t('owner.editLine'), branch, line, policies: QUEUE_POLICIES });
 }
 
 export async function updateLine(req, res) {
   const data = parse(v.line, req.body);
-  await branchService.updateLine(req.user, req.params.lineId, data, clientIp(req));
+  await siteService.updateLine(req.user, req.params.lineId, data, clientIp(req));
   req.flash('success', t('common.saved'));
   res.redirect(`/owner/lines/${req.params.lineId}/edit`);
 }
@@ -132,7 +252,7 @@ export async function updateLine(req, res) {
 // ── Slots (free appointment times) ───────────────────────────────
 
 export async function slots(req, res) {
-  const { line, branch } = await branchService.lineForOwner(req.user, req.params.lineId);
+  const { line, branch } = await siteService.lineForOwner(req.user, req.params.lineId);
   const today = todayIn(branch.timezone);
   const date = isoDate.safeParse(req.query.date).success ? req.query.date : today;
   const day = await availability.daySlots(req.user, line.id, date);
@@ -182,16 +302,15 @@ export async function closeDay(req, res) {
   res.redirect(`/owner/lines/${req.params.lineId}/slots?date=${date}`);
 }
 
-// ── Operators ────────────────────────────────────────────────────
+// ── Staff (operators) ────────────────────────────────────────────
 
 export async function operators(req, res) {
-  const [list, branches] = await Promise.all([staffService.listOperators(req.user), branchService.listForOwner(req.user)]);
-  res.render('pages/owner/operators', { ...staffLayout, title: t('owner.operators'), list, branches });
+  const list = await staffService.listOperators(req.user);
+  res.render('pages/owner/operators', { ...staffLayout, title: t('owner.operators'), list });
 }
 
 export async function newOperator(req, res) {
-  const branches = await branchService.listForOwner(req.user);
-  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.newOperator'), operator: null, branches });
+  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.newOperator'), operator: null });
 }
 
 export async function createOperator(req, res) {
@@ -202,8 +321,8 @@ export async function createOperator(req, res) {
 }
 
 export async function editOperator(req, res) {
-  const [operator, branches] = await Promise.all([staffService.getOperator(req.user, req.params.id), branchService.listForOwner(req.user)]);
-  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.editOperator'), operator, branches });
+  const operator = await staffService.getOperator(req.user, req.params.id);
+  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.editOperator'), operator });
 }
 
 export async function updateOperator(req, res) {
@@ -221,9 +340,8 @@ async function reportData(req) {
 }
 
 export async function reports(req, res) {
-  const [report, branches] = await Promise.all([reportData(req), branchService.listForOwner(req.user)]);
-  const lines = await lineModel.listByBranchIds(branches.map((b) => b.id));
-  res.render('pages/owner/reports', { ...staffLayout, title: t('reports.title'), report, branches, lines });
+  const [report, { lines: lineList }] = await Promise.all([reportData(req), siteService.listLines(req.user)]);
+  res.render('pages/owner/reports', { ...staffLayout, title: t('reports.title'), report, lines: lineList });
 }
 
 export async function exportCsv(req, res) {
@@ -232,7 +350,6 @@ export async function exportCsv(req, res) {
   const type = req.query.type;
   if (type === 'tickets') {
     return sendCsv(res, `tickets-${from}-${to}.csv`, toCsv(report.tickets, [
-      { key: 'branch_name', label: t('common.branch') },
       { key: 'line_name', label: t('common.line') },
       { key: 'total', label: t('reports.tickets') },
       { key: 'walk_ins', label: t('reports.walkIns') },
@@ -245,9 +362,10 @@ export async function exportCsv(req, res) {
     ]));
   }
   if (type === 'fees') {
-    return sendCsv(res, `fees-${from}-${to}.csv`, toCsv(report.fees, [
-      { key: 'branch_name', label: t('common.branch') },
+    return sendCsv(res, `income-${from}-${to}.csv`, toCsv(report.fees, [
+      { key: 'service_name', label: t('services.service') },
       { key: 'currency', label: t('common.currency') },
+      { key: 'bookings', label: t('reports.appointments') },
       { key: 'expected', label: t('reports.expectedFees') },
       { key: 'confirmed', label: t('reports.confirmedFees') },
       { key: 'awaiting', label: t('payment.statusLabels.awaiting_verification') },
@@ -264,7 +382,6 @@ export async function exportCsv(req, res) {
     ]));
   }
   return sendCsv(res, `appointments-${from}-${to}.csv`, toCsv(report.appointments, [
-    { key: 'branch_name', label: t('common.branch') },
     { key: 'line_name', label: t('common.line') },
     { key: 'total', label: t('reports.appointments') },
     { key: 'completed', label: t('reports.attended') },
@@ -278,9 +395,8 @@ export async function exportCsv(req, res) {
 // ── Reviews & audit ──────────────────────────────────────────────
 
 export async function reviews(req, res) {
-  const branchId = req.query.branchId ? Number(req.query.branchId) : undefined;
-  const [list, branches] = await Promise.all([reviewService.listForOwner(req.user, { branchId }), branchService.listForOwner(req.user)]);
-  res.render('pages/owner/reviews', { ...staffLayout, title: t('owner.reviews'), list, branches, branchId });
+  const list = await reviewService.listForOwner(req.user, {});
+  res.render('pages/owner/reviews', { ...staffLayout, title: t('owner.reviews'), list });
 }
 
 export async function replyReview(req, res) {

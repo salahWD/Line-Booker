@@ -1,0 +1,136 @@
+<%#
+  The home page is a search engine for companies: words, a type, a sort (most booked, top rated,
+  nearest), the ranked list and a map of every company found. Works without script; the map, the
+  phone map toggle and "nearest" (it needs the browser's location) are added by /js/maps.js.
+%>
+<%
+  const initial = (name) => String(name).trim().charAt(0);
+  const sorts = ['popular', 'rating', 'near'];
+%>
+<section class="x-hero" aria-labelledby="home-title">
+  <div class="l-wrap">
+    <h1 id="home-title" class="x-title"><%= t('home.heading') %></h1>
+    <p class="x-lead"><%= t('home.lead') %></p>
+
+    <form method="get" action="/" class="l-search x-search" role="search">
+      <%- icon('search') %>
+      <label for="q" class="sr-only"><%= t('home.searchLabel') %></label>
+      <input id="q" name="q" type="search" value="<%= query.q %>" placeholder="<%= t('home.searchPlaceholder') %>" maxlength="80" autocomplete="off" enterkeyhint="search">
+      <% if (query.category) { %><input type="hidden" name="category" value="<%= query.category %>"><% } %>
+      <% if (query.sort === 'rating') { %><input type="hidden" name="sort" value="rating"><% } %>
+      <button type="submit"><%= t('common.search') %></button>
+    </form>
+
+    <% if (categories.length) { %>
+      <nav class="x-cats" aria-label="<%= t('home.categoriesLabel') %>">
+        <a class="x-cat" href="<%= categoryHref(null) %>" <%= !query.category ? 'aria-current=true' : '' %>><%= t('home.allCategories') %></a>
+        <% categories.forEach((c) => { %>
+          <a class="x-cat" href="<%= categoryHref(c.key) %>" <%= query.category === c.key ? 'aria-current=true' : '' %>><%= c.label %> <small class="num"><%= c.count %></small></a>
+        <% }) %>
+      </nav>
+    <% } %>
+  </div>
+</section>
+
+<div class="l-wrap x-explore" data-explore>
+  <section class="x-explore__list" aria-labelledby="results-title">
+    <div class="x-toolbar">
+      <h2 id="results-title" class="x-count">
+        <b class="num"><%= total %></b> <%= t('home.countLabel') %>
+        <% if (query.q) { %><span class="text-faint" aria-hidden="true">·</span> <span><%= t('home.resultsFor', { q: query.q }) %></span><% } %>
+      </h2>
+      <nav class="x-sorts" aria-label="<%= t('home.sortLabel') %>">
+        <% sorts.forEach((sort) => { %>
+          <a class="x-sort" href="<%= sortHref(sort) %>" <%= sort === 'near' ? 'data-near' : '' %> <%= query.sort === sort ? 'aria-current=true' : '' %>>
+            <%- icon({ popular: 'trending', rating: 'star', near: 'locate' }[sort]) %><%= t(`home.sorts.${sort}`) %>
+          </a>
+        <% }) %>
+      </nav>
+    </div>
+
+    <p class="alert alert-error mt-4" data-near-message role="status" hidden></p>
+    <% if (nearMissing) { %>
+      <div class="alert alert-info mt-4">
+        <%- icon('locate') %>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span><%= t('home.nearAsk') %></span>
+          <a class="btn btn-secondary btn-sm" href="<%= sortHref('near') %>" data-near><%= t('home.nearButton') %></a>
+        </div>
+      </div>
+    <% } %>
+
+    <% if (results.length) { %>
+      <ol class="x-results">
+        <% results.forEach((r) => { %>
+          <li>
+            <a class="x-result" href="<%= r.href %>" data-pin-id="<%= r.id %>">
+              <span class="x-avatar" aria-hidden="true">
+                <% if (r.logo) { %><img src="<%= r.logo %>" alt="" width="56" height="56" loading="lazy" decoding="async"><% } else { %><%= initial(r.name) %><% } %>
+              </span>
+              <span class="min-w-0">
+                <span class="x-result__name"><%= r.name %></span>
+                <% if (r.category || r.city || r.distance != null) { %>
+                  <span class="x-result__meta">
+                    <%= [r.category, r.city].filter(Boolean).join(' · ') %>
+                    <% if (r.distance != null) { %><%= r.category || r.city ? ' · ' : '' %><span class="num"><%= r.distance < 10 ? r.distance.toFixed(1) : Math.round(r.distance) %></span> <%= t('home.kmUnit') %><% } %>
+                  </span>
+                <% } %>
+                <span class="x-result__stats">
+                  <% if (r.rating) { %>
+                    <span class="x-rating" aria-label="<%= t('reviews.stars', { n: Number(r.rating.avg).toFixed(1) }) %>"><%- icon('star') %><span class="num text-ink-2"><%= Number(r.rating.avg).toFixed(1) %></span><span class="num">(<%= r.rating.count %>)</span></span>
+                  <% } else { %>
+                    <span class="text-gold-hi"><%= t('home.isNew') %></span>
+                  <% } %>
+                  <% if (r.bookings) { %><span><span class="num text-ink-2"><%= r.bookings.toLocaleString('en-US') %></span> <%= t('home.bookingsUnit') %></span><% } %>
+                  <% if (r.waiting) { %><span class="text-teal"><span class="live-dot" aria-hidden="true"></span><span class="num"><%= r.waiting %></span> <%= t('home.waitingUnit') %></span><% } %>
+                  <% if (r.open === true) { %><span><%= t('home.open') %></span><% } else if (r.open === false) { %><span class="text-faint"><%= t('home.closed') %></span><% } %>
+                </span>
+              </span>
+              <span class="x-result__side">
+                <% if (r.fromPrice) { %><span class="x-price"><small><%= t('home.fromPrice') %></small> <span class="num"><%= r.fromPrice %></span></span><% } %>
+                <%- icon('chevron-fwd', 'x-result__chev') %>
+              </span>
+            </a>
+          </li>
+        <% }) %>
+      </ol>
+      <% if (moreHref) { %>
+        <div class="mt-6 text-center"><a class="btn btn-secondary" href="<%= moreHref %>"><%= t('home.more') %></a></div>
+      <% } %>
+    <% } else if (query.q || query.category) { %>
+      <div class="py-14 text-center">
+        <p class="display text-2xl"><%= t('home.empty') %></p>
+        <p class="mt-2 text-muted"><%= t('home.emptyHint') %></p>
+        <a class="btn btn-secondary mt-6" href="/"><%= t('home.clear') %></a>
+      </div>
+    <% } else { %>
+      <div class="py-14 text-center">
+        <p class="display text-2xl"><%= t('home.noCompanies') %></p>
+        <a class="btn btn-primary mt-6" href="/business"><%= t('home.forBusinessCta') %></a>
+      </div>
+    <% } %>
+  </section>
+
+  <div class="x-explore__map">
+    <div class="map-frame x-map" role="region" aria-label="<%= t('home.mapAria') %>"
+         data-map="explore" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
+  </div>
+
+  <button type="button" class="x-maptoggle" data-map-toggle hidden>
+    <%- icon('map', 'is-map') %><%- icon('list', 'is-list') %><span data-map-toggle-label><%= t('home.showMap') %></span>
+  </button>
+</div>
+<script type="application/json" id="map-pins"><%- safeJson(pins) %></script>
+
+<section class="l-section l-band x-business" aria-labelledby="business-title">
+  <div class="l-wrap x-business__inner">
+    <div>
+      <h2 id="business-title" class="l-h2"><%= t('home.forBusinessTitle') %></h2>
+      <p class="l-lead mt-3"><%= t('home.forBusinessText') %></p>
+    </div>
+    <a href="/business" class="l-btn l-btn-gold"><%= t('home.forBusinessCta') %><%- icon('arrow', 'l-arrow') %></a>
+  </div>
+</section>
+
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script type="module" src="/js/maps.js"></script>

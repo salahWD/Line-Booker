@@ -4,11 +4,8 @@ import * as ticketModel from '../models/ticket.model.js';
 import * as lineService from '../services/line.service.js';
 import * as realtime from '../services/realtime.service.js';
 import { firebaseWebConfig } from '../integrations/push/index.js';
-import { parse } from '../middleware/validate.js';
 import { viewerOf } from '../middleware/device.js';
-import * as v from '../validators/customer.validators.js';
 import { env } from '../config/env.js';
-import { ALERT_LEAD_CHOICES } from '../config/constants.js';
 import { notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
 
@@ -25,14 +22,14 @@ function takeNumber(req, lineId, options) {
     : lineService.joinAsGuest(req.deviceHash, lineId, options);
 }
 
-/** Remote "take a number" from the branch page. */
+/** Remote "take a number" from the company page. */
 export async function join(req, res) {
   const { ticket, outcome } = await takeNumber(req, req.params.lineId);
   req.flash(outcome === 'existing' ? 'info' : 'success', joinedMessage(outcome));
   res.redirect(`/t/${ticket.trackingToken}`);
 }
 
-/** QR poster at the branch → /join/<line display token>. Works even when remote joining is off. */
+/** QR poster at the company → /join/<line display token>. Works even when remote joining is off. */
 export async function onsitePage(req, res) {
   const line = await lineModel.findByDisplayToken(String(req.params.token));
   if (!line || !line.isActive) throw notFound();
@@ -55,7 +52,6 @@ export async function trackerPage(req, res) {
     title: `${t('ticket.title')} ${view.ticket.code}`,
     view,
     token: req.params.token,
-    alertChoices: ALERT_LEAD_CHOICES,
     canEnablePush: view.owner,
     pushConfig: firebaseWebConfig(),
     vapidKey: env.FIREBASE_WEB_VAPID_KEY,
@@ -71,12 +67,6 @@ export async function trackerEvents(req, res) {
   const ticket = await ticketModel.findByToken(String(req.params.token));
   if (!ticket) throw notFound();
   realtime.subscribe(req, res, [`line:${ticket.lineId}`]);
-}
-
-export async function setAlert(req, res) {
-  const { minutes } = parse(v.alertLead, req.body);
-  await lineService.setAlertLead(String(req.params.token), minutes, viewerOf(req));
-  res.json({ ok: true, minutes });
 }
 
 export async function cancel(req, res) {

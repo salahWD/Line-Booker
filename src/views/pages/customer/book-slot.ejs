@@ -1,6 +1,7 @@
-<%# Book a time: pick a day, pick a time, confirm. The confirm bar stays in reach on phones. %>
-<a class="back-link" href="/b/<%= branch.slug %>"><%- icon('back') %><%= branch.name %></a>
-<h1 class="page-title mb-6 mt-2"><%= line.name %></h1>
+<%# Book a service: pick a day, pick a time, confirm. The confirm bar stays in reach on phones. %>
+<a class="back-link" href="<%= hasManyServices ? `/book/${business.slug}` : `/${business.slug}` %>"><%- icon('back') %><%= hasManyServices ? t('services.choose') : business.name %></a>
+<h1 class="page-title mt-2"><%= service.name %></h1>
+<p class="mb-6 mt-1 text-sm text-muted"><%= business.name %> · <%= line.name %><% if (service.durationMinutes) { %> · <%= t('services.duration', { minutes: service.durationMinutes }) %><% } %></p>
 
 <% if (!dates.length) { %>
   <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar' }) %>
@@ -14,7 +15,7 @@
     <% }) %>
   </div>
 
-  <form method="post" action="/book/<%= branch.slug %>/<%= line.id %>">
+  <form method="post" action="/book/<%= business.slug %>/<%= service.id %>">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <% if (!slots.length) { %>
       <p class="muted"><%= t('appointment.noSlots') %></p>
@@ -47,13 +48,14 @@
       <div class="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-ground px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
         <div class="flex items-center justify-between gap-4">
           <p class="text-sm leading-6">
-            <span class="num font-semibold text-gold"><%= free ? t('branch.free') : feeText %></span>
+            <span class="num font-display text-xl font-semibold text-gold"><%= free ? t('branch.free') : total %></span>
+            <% if (breakdown) { %><span class="block text-muted"><%= breakdown %></span><% } %>
             <span class="block text-muted"><%= free ? t('appointment.freeShort') : t('appointment.holdShort', { minutes: holdMinutes }) %></span>
           </p>
           <% if (currentUser && currentUser.role === 'customer') { %>
             <button type="submit" class="btn btn-primary btn-lg"><%= t('appointment.confirmBooking') %></button>
           <% } else { %>
-            <a href="/login?next=<%= encodeURIComponent(`/book/${branch.slug}/${line.id}?date=${selectedDate}`) %>" class="btn btn-primary btn-lg"><%= t('nav.login') %></a>
+            <a href="/login?next=<%= encodeURIComponent(`/book/${business.slug}/${service.id}?date=${selectedDate}`) %>" class="btn btn-primary btn-lg"><%= t('nav.login') %></a>
           <% } %>
         </div>
       </div>

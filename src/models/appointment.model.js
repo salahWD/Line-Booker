@@ -28,6 +28,8 @@ const detailColumns = {
   allowReschedule: branches.allowReschedule,
   cancellationPolicyText: branches.cancellationPolicyText,
   businessName: businesses.name,
+  businessSlug: businesses.slug,
+  businessLogo: businesses.logoPath,
   customerName: users.name,
   customerPhone: users.phone,
 };
@@ -149,12 +151,12 @@ export async function claimReminder(id, tx) {
 }
 
 /**
- * Confirmed appointments whose reminder is due now: starting within `hoursBefore` hours,
- * not reminded yet, and booked earlier than that window (late bookings get no reminder).
+ * Confirmed appointments whose reminder is due now: starting within `minutesBefore` minutes,
+ * not reminded yet, and confirmed before that window began (late bookings get no reminder).
  */
-export async function dueReminders(hoursBefore, limit, tx) {
+export async function dueReminders(minutesBefore, limit, tx) {
   const now = new Date();
-  const windowEnd = new Date(now.getTime() + hoursBefore * 3600_000);
+  const windowEnd = new Date(now.getTime() + minutesBefore * 60_000);
   return exec(tx)
     .select({ id: appointments.id, startsAt: appointments.startsAt })
     .from(appointments)
@@ -164,7 +166,7 @@ export async function dueReminders(hoursBefore, limit, tx) {
         sql`${appointments.reminderSentAt} is null`,
         sql`${appointments.startsAt} > ${now}`,
         lte(appointments.startsAt, windowEnd),
-        sql`${appointments.confirmedAt} <= ${appointments.startsAt} - interval ${hoursBefore * 60} minute`,
+        sql`${appointments.confirmedAt} <= ${appointments.startsAt} - interval ${minutesBefore} minute`,
       ),
     )
     .limit(limit);

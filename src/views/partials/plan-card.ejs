@@ -20,9 +20,7 @@
     <span class="muted block"><%= plan.durationDays ? (priceFree ? t('plans.forDays', { days: plan.durationDays }) : t('plans.perDays', { days: plan.durationDays })) : t('plans.noExpiry') %></span>
   </p>
   <ul class="space-y-2 text-sm text-ink-2">
-    <li class="flex gap-2"><%- icon('building') %><span><%= plan.maxBranches === 1 ? t('plans.oneBranch') : t('plans.branchesUpTo', { count: plan.maxBranches }) %></span></li>
-    <li class="flex gap-2"><%- icon('calendar') %><span><%= t('branch.bookTitle') %></span></li>
-    <li class="flex gap-2"><%- icon('ticket') %><span><%= t('branch.takeNumberTitle') %></span></li>
+    <% t('landing.planFeatures').forEach((feature) => { %><li class="flex gap-2"><%- icon('check', 'mt-1 text-gold') %><span><%= feature %></span></li><% }) %>
   </ul>
   <% if (typeof href !== 'undefined' && href) { %>
     <% if (isDisabled) { %>

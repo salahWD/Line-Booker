@@ -1,6 +1,7 @@
 // Manual Whish Money payments.
 //
-// • All appointment fees are paid to the PLATFORM's Whish account (platform_settings).
+// • Every booking (service price + the platform fee) is paid to the PLATFORM's Whish account
+//   (platform_settings); the admin later settles each company's share (settlement report).
 // • We only show the link (as a button and QR code) exactly as the admin saved it — no
 //   parameters are added and the amount is never assumed to be pre-filled.
 // • "I transferred the money" records a submission → payment status awaiting_verification.
@@ -18,7 +19,7 @@ import * as settingsService from './settings.service.js';
 import * as notifications from './notification.service.js';
 import * as audit from './audit.service.js';
 import { assertPlatformAdmin } from './access.service.js';
-import { formatMoney } from '../utils/money.js';
+import { formatMoney, moneyInText } from '../utils/money.js';
 import { formatDate, hhmm } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
@@ -33,7 +34,10 @@ export async function paymentPanel(detail) {
     url,
     qrSvg,
     amount: formatMoney(a.amountDue, a.currency),
-    feeTypeLabel: t(`payment.feeTypes.${a.feeType}`),
+    // "service price + booking fee" under the total (bookings made before services had no fee).
+    breakdown: Number(a.platformFee) > 0
+      ? { service: a.serviceName, servicePrice: moneyInText(a.servicePrice, a.currency), fee: moneyInText(a.platformFee, a.currency) }
+      : null,
     reference: a.reference,
     branchName: detail.branchName,
     businessName: detail.businessName,

@@ -1,0 +1,63 @@
+<%# New / edit service. The customer pays the price + the platform's booking fee (shown live). %>
+<%
+  const s = service || {};
+  const action = service ? `/owner/services/${service.id}` : '/owner/services';
+  const price = old.price !== undefined ? old.price : (s.price ?? '');
+%>
+<a class="back-link" href="/owner/services"><%- icon('back') %><%= t('services.title') %></a>
+<h1 class="page-title mb-6 mt-2"><%= service ? service.name : t('services.new') %></h1>
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <form method="post" action="<%= action %>" class="card min-w-0 space-y-4" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <%- include('../../partials/field', { name: 'name', label: t('services.name'), required: true, value: s.name, attrs: `maxlength="120" placeholder="${t('services.namePlaceholder')}"` }) %>
+    <%- include('../../partials/field', { name: 'description', label: t('services.description'), type: 'textarea', value: s.description, attrs: 'maxlength="500"' }) %>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label class="label" for="f-price"><%= t('services.price') %></label>
+        <div class="prefix-field" dir="ltr">
+          <span>$</span>
+          <input id="f-price" name="price" type="number" inputmode="decimal" min="0" step="0.01" required value="<%= price %>" aria-invalid="<%= Boolean(errors.price) %>" aria-describedby="price-hint">
+        </div>
+        <p class="hint" id="price-hint"><%= t('services.priceHint') %></p>
+        <% if (errors.price) { %><p class="field-error"><%= errors.price %></p><% } %>
+      </div>
+      <%- include('../../partials/field', { name: 'durationMinutes', label: t('services.durationLabel'), type: 'number', value: s.durationMinutes, hint: t('services.durationHint'), attrs: 'min="5" max="600" dir="ltr"' }) %>
+    </div>
+
+    <% if (lines.length > 1) { %>
+      <%- include('../../partials/field', { name: 'lineId', label: t('services.line'), type: 'select', required: true, value: s.lineId ?? lines[0].id, hint: t('services.lineHint'), options: lines.map((l) => [l.id, l.name]) }) %>
+    <% } else if (lines.length) { %>
+      <input type="hidden" name="lineId" value="<%= lines[0].id %>">
+    <% } %>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <%- include('../../partials/field', { name: 'sortOrder', label: t('services.sortOrder'), type: 'number', value: s.sortOrder ?? 0, attrs: 'min="0" max="1000" dir="ltr"' }) %>
+    </div>
+    <%- include('../../partials/checkbox', { name: 'isActive', label: t('services.visible'), checked: service ? s.isActive : true }) %>
+
+    <div class="flex flex-wrap gap-2 pt-2">
+      <button type="submit" class="btn btn-primary"><%= service ? t('common.saveChanges') : t('common.create') %></button>
+      <a class="btn btn-ghost" href="/owner/services"><%= t('common.cancel') %></a>
+    </div>
+  </form>
+
+  <aside class="space-y-4">
+    <section class="card" aria-labelledby="pays-title">
+      <h2 id="pays-title" class="section-title mb-3"><%= t('services.customerPays') %></h2>
+      <dl class="space-y-2 text-sm" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="f-price">
+        <div class="flex justify-between gap-3"><dt class="text-muted"><%= t('services.service') %></dt><dd class="num" x-text="servicePart()">$<%= Number(price || 0).toFixed(2) %></dd></div>
+        <div class="flex justify-between gap-3"><dt class="text-muted"><%= t('services.feeLabel') %></dt><dd class="num">$<%= platformFee.toFixed(2) %></dd></div>
+        <div class="flex justify-between gap-3 border-t border-line pt-2"><dt class="font-semibold"><%= t('common.total') %></dt><dd class="num font-display text-2xl font-semibold text-gold" x-text="total()">$<%= (Number(price || 0) + platformFee).toFixed(2) %></dd></div>
+      </dl>
+    </section>
+    <% if (service) { %>
+      <form method="post" action="/owner/services/<%= service.id %>/delete" data-confirm="<%= t('services.deleteConfirm') %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-danger btn-sm"><%- icon('trash') %><%= t('common.delete') %></button>
+      </form>
+      <a class="btn btn-ghost btn-sm" href="/owner/lines/<%= service.lineId %>/slots"><%- icon('calendar') %><%= t('services.manageTimes') %></a>
+    <% } %>
+  </aside>
+</div>

@@ -1,14 +1,11 @@
 // Business owner: plan (choose → pay through the platform's Whish link → wait for the admin)
-// and the company profile with its custom link.
-import QRCode from 'qrcode';
+// The company profile lives in owner.controller.js.
 import * as planService from '../services/plan.service.js';
-import * as businessService from '../services/business.service.js';
 import { parse } from '../middleware/validate.js';
 import { discardUpload } from '../middleware/upload.js';
 import * as v from '../validators/staff.validators.js';
 import { env } from '../config/env.js';
 import { isFree } from '../utils/money.js';
-import { absolute, companyPath } from '../utils/links.js';
 import { clientIp } from '../utils/http.js';
 import { t } from '../locales/ar.js';
 
@@ -34,7 +31,6 @@ export async function payPage(req, res) {
     plan,
     free,
     panel,
-    activeBranches: status.activeBranches,
     maxUploadMb: env.MAX_UPLOAD_MB,
   });
 }
@@ -64,20 +60,4 @@ export async function proof(req, res) {
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Content-Disposition', 'inline');
   res.type(file.mime).sendFile(file.absolute);
-}
-
-// ── Company profile + custom link ───────────────────────────────
-
-export async function companyPage(req, res) {
-  const business = await businessService.findForOwner(req.user);
-  const link = absolute(companyPath(business));
-  const qrSvg = await QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
-  res.render('pages/owner/company', { ...staffLayout, title: t('company.settingsTitle'), business, link, qrSvg, siteUrl: absolute('/') });
-}
-
-export async function saveCompany(req, res) {
-  const data = parse(v.company, req.body);
-  await businessService.updateCompany(req.user, data, clientIp(req));
-  req.flash('success', t('common.saved'));
-  res.redirect('/owner/company');
 }

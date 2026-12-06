@@ -1,0 +1,251 @@
+<%#
+  site.com/<company>: the company's profile, laid out like a social profile. Cover, logo, name and
+  three numbers (bookings, rating, waiting now), the bio and contact links, then the two things a
+  visitor comes to do (take a number, book a service) and tabs: line, services, photos, reviews, info.
+  Without script every tab is a link (?tab=…); with it the tabs switch in place and the counts stay live.
+%>
+<%
+  const phone = business.phone || branch.phone;
+  const whatsapp = business.whatsapp ? business.whatsapp.replace(/\D/g, '') : null;
+  const tabs = [
+    ['lines', 'ticket', lines.length],
+    ['services', 'tag', services.length],
+    ['photos', 'image', photos.length],
+    ['reviews', 'star', stats.reviews],
+    ['info', 'info', null],
+  ];
+  const active = tab || (lines.length ? 'lines' : 'services');
+  // One line: "take a number" is one tap from the header. Several: the header opens the line tab.
+  const soleLine = lines.length === 1 ? lines[0] : null;
+  const soleNeedsLogin = soleLine && soleLine.requireLogin && !isCustomer && !soleLine.myTicket;
+  const place = [branch.city, branch.address].filter(Boolean).join('، ');
+  const mapsUrl = pin ? `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}` : null;
+%>
+<div x-data="branchLive" data-state-url="/b/<%= branch.slug %>/state" data-events-url="/b/<%= branch.slug %>/events" data-initial="<%= JSON.stringify(lines.map((l) => l.summary)) %>">
+  <%- include('../../partials/connection-banner') %>
+  <div x-data="profileTabs" data-initial="<%= active %>">
+  <header class="p-header">
+    <div class="p-cover<%= cover ? '' : ' is-empty' %>">
+      <% if (cover) { %><img src="<%= cover %>" alt="" fetchpriority="high" decoding="async"><% } %>
+    </div>
+
+    <div class="p-head">
+      <div class="p-avatar">
+        <% if (logo) { %><img src="<%= logo %>" alt="<%= t('profile.logoAlt', { name: business.name }) %>" width="128" height="128"><% } else { %><span aria-hidden="true"><%= business.name.trim().charAt(0) %></span><% } %>
+      </div>
+
+      <dl class="p-stats">
+        <div class="p-stat">
+          <dt><%= t('profile.statBookings') %></dt>
+          <dd class="num"><%= stats.bookings.toLocaleString('en-US') %></dd>
+        </div>
+        <div class="p-stat">
+          <dt><%= t('profile.statRating') %></dt>
+          <dd><% if (stats.rating) { %><span class="num"><%= stats.rating.toFixed(1) %></span><%- icon('star', 'p-star') %><% } else { %><span class="text-faint">—</span><% } %></dd>
+        </div>
+        <div class="p-stat is-live">
+          <dt><%= t('profile.statWaiting') %></dt>
+          <dd class="num" x-text="totalWaiting()"><%= stats.waiting %></dd>
+        </div>
+      </dl>
+
+      <div class="p-info rise-in">
+        <h1 class="p-name"><%= business.name %></h1>
+        <p class="meta-row mt-1.5">
+          <% if (category) { %><span class="text-ink-2"><%= category %></span><% } %>
+          <% if (branch.city) { %><span><%- icon('pin') %><%= branch.city %></span><% } %>
+          <% if (today.open === true) { %><span class="font-semibold text-teal"><span class="live-dot" aria-hidden="true"></span><%= t('company.openNow') %></span><% } else if (today.open === false) { %><span class="text-faint"><%= t('company.closedNow') %></span><% } %>
+          <span><%- icon('clock') %><span class="<%= /\d/.test(today.text) ? 'num' : '' %>"><%= today.text %></span></span>
+        </p>
+        <% if (business.description) { %><p class="p-bio"><%= business.description %></p><% } %>
+
+        <% if (phone || whatsapp || business.website || business.instagram || business.facebook || mapsUrl) { %>
+          <ul class="p-contacts">
+            <% if (phone) { %><li><a class="p-contact" href="tel:<%= phone %>"><%- icon('phone') %><%= t('profile.call') %></a></li><% } %>
+            <% if (whatsapp) { %><li><a class="p-contact" href="https://wa.me/<%= whatsapp %>" rel="noopener" target="_blank"><%- icon('whatsapp') %><%= t('profile.whatsapp') %></a></li><% } %>
+            <% if (mapsUrl) { %><li><a class="p-contact" href="<%= mapsUrl %>" rel="noopener" target="_blank"><%- icon('navigation') %><%= t('profile.directions') %></a></li><% } %>
+            <% if (business.instagram) { %><li><a class="p-contact" href="https://instagram.com/<%= business.instagram %>" rel="noopener" target="_blank"><%- icon('instagram') %><%= t('profile.instagram') %></a></li><% } %>
+            <% if (business.facebook) { %><li><a class="p-contact" href="<%= business.facebook %>" rel="noopener" target="_blank"><%- icon('facebook') %><%= t('profile.facebook') %></a></li><% } %>
+            <% if (business.website) { %><li><a class="p-contact" href="<%= business.website %>" rel="noopener" target="_blank"><%- icon('globe') %><%= t('profile.website') %></a></li><% } %>
+          </ul>
+        <% } %>
+      </div>
+
+      <%# The two reasons to be here. %>
+      <div class="p-actions<%= services.length && lines.length ? '' : ' is-single' %>">
+        <% if (soleLine && soleLine.myTicket) { %>
+          <a href="/t/<%= soleLine.myTicket.trackingToken %>" class="btn btn-primary btn-lg"><%- icon('ticket') %><%= t('branch.yourNumber') %> <span class="num"><%= soleLine.myTicket.displayCode %></span></a>
+        <% } else if (soleLine && soleLine.allowRemoteJoin && !soleNeedsLogin) { %>
+          <form method="post" action="/lines/<%= soleLine.id %>/join">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-primary btn-lg w-full" <%= soleLine.summary.isOpen ? '' : 'disabled' %>><%- icon('ticket') %><%= t('profile.takeNumber') %></button>
+          </form>
+        <% } else if (soleNeedsLogin) { %>
+          <a href="<%= loginHere %>" class="btn btn-primary btn-lg"><%- icon('lock') %><%= t('profile.takeNumber') %></a>
+        <% } else if (lines.length > 1) { %>
+          <a href="?tab=lines#tabs" class="btn btn-primary btn-lg" x-on:click.prevent="openTab('lines')"><%- icon('ticket') %><%= t('profile.takeNumber') %></a>
+        <% } %>
+        <% if (services.length) { %>
+          <a href="/book/<%= business.slug %>" class="btn btn-lg <%= lines.length ? 'btn-secondary' : 'btn-primary' %>"><%- icon('calendar') %><%= t('profile.book') %></a>
+        <% } %>
+      </div>
+    </div>
+  </header>
+
+    <nav class="p-tabs" id="tabs" aria-label="<%= t('profile.tabsLabel') %>">
+      <% tabs.forEach(([name, iconName, count]) => { %>
+        <a class="p-tab" href="?tab=<%= name %>#tabs" <%= active === name ? 'aria-current=page' : '' %>
+           x-on:click.prevent="select('<%= name %>')" x-bind:aria-current="currentFor('<%= name %>')">
+          <%- icon(iconName) %><span><%= t(`profile.tabs.${name}`) %></span><% if (count) { %><small class="num"><%= count %></small><% } %>
+        </a>
+      <% }) %>
+    </nav>
+
+    <%# ── The line: take a number, see the wait ── %>
+    <section class="p-panel" aria-label="<%= t('profile.tabs.lines') %>" <%= active === 'lines' ? '' : 'hidden' %> x-bind:hidden="hides('lines')">
+      <% if (!lines.length) { %>
+        <%- include('../../partials/empty', { message: t('branch.noLines'), iconName: 'clock' }) %>
+      <% } else { %>
+        <ul class="space-y-3">
+          <% lines.forEach((line) => { const s = line.summary; const needLogin = line.requireLogin && !isCustomer && !line.myTicket && line.allowRemoteJoin && s.isOpen; %>
+            <li class="card sm:p-6" data-line-id="<%= line.id %>">
+              <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                <h2 class="display text-xl sm:text-2xl"><%= line.name %></h2>
+                <p class="flex flex-wrap items-center gap-2 text-sm">
+                  <span class="badge badge-red" x-show="lineState(<%= line.id %>).closed" <%= s.isOpen ? 'x-cloak' : '' %>><%= t('branch.closed') %></span>
+                  <span class="badge badge-amber" x-show="lineState(<%= line.id %>).paused" <%= s.paused ? '' : 'x-cloak' %>><%= t('branch.paused') %></span>
+                  <span class="text-muted"><span class="num text-lg font-semibold text-teal" x-text="lineState(<%= line.id %>).waiting"><%= s.waiting %></span> <%= t('branch.waiting') %></span>
+                  <span class="text-faint" aria-hidden="true">·</span>
+                  <span class="text-muted"><span class="num" x-text="lineState(<%= line.id %>).range"><%= s.estimate.lowMin %>–<%= s.estimate.highMin %></span> <%= t('common.minutesShort') %></span>
+                </p>
+              </div>
+              <div class="mt-4">
+                <% if (line.myTicket) { %>
+                  <a href="/t/<%= line.myTicket.trackingToken %>" class="btn btn-primary btn-lg w-full sm:w-auto"><%- icon('ticket') %><%= t('branch.yourNumber') %> <span class="num"><%= line.myTicket.displayCode %></span></a>
+                <% } else if (!line.allowRemoteJoin) { %>
+                  <p class="flex items-center gap-2 text-sm text-muted"><%- icon('pin', 'text-gold') %><%= t('branch.remoteJoinOff') %></p>
+                <% } else if (needLogin) { %>
+                  <a href="<%= loginHere %>" class="btn btn-primary btn-lg w-full sm:w-auto"><%- icon('lock') %><%= t('branch.takeNumber') %></a>
+                  <p class="hint mt-2"><%= t('branch.loginToJoin') %></p>
+                <% } else { %>
+                  <form method="post" action="/lines/<%= line.id %>/join">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-primary btn-lg w-full sm:w-auto" <%= s.isOpen ? '' : 'disabled' %>><%- icon('ticket') %><%= t('branch.takeNumber') %></button>
+                  </form>
+                <% } %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+        <details class="disclosure mt-6 border-y border-line">
+          <summary><span class="flex items-center gap-2"><%- icon('list', 'text-gold') %><%= t('branch.queuePolicy') %></span><%- icon('chevron-fwd', 'chev') %></summary>
+          <div class="disclosure__body space-y-3 text-sm leading-7">
+            <% lines.forEach((line) => { %><p><span class="font-semibold"><%= line.name %>:</span> <span class="text-muted"><%= line.policyText %></span></p><% }) %>
+            <p class="text-muted"><%= t('branch.priorityNote') %></p>
+          </div>
+        </details>
+      <% } %>
+    </section>
+
+    <%# ── Services: what can be booked, at what price ── %>
+    <section class="p-panel" aria-label="<%= t('profile.tabs.services') %>" <%= active === 'services' ? '' : 'hidden' %> x-bind:hidden="hides('services')">
+      <% if (!services.length) { %>
+        <%- include('../../partials/empty', { message: t('profile.noServices'), iconName: 'tag' }) %>
+      <% } else { %>
+        <ul class="rows">
+          <% services.forEach((s) => { %>
+            <li>
+              <a href="/book/<%= business.slug %>/<%= s.id %>" class="row-link">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold"><%= s.name %></span>
+                  <span class="block text-sm text-muted">
+                    <% const parts = []; if (lines.length > 1) parts.push(s.lineName); if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); parts.push(s.nextDate ? t('profile.nextDate', { date: s.nextDate }) : t('profile.noDates')); %>
+                    <%= parts.join(' · ') %>
+                  </span>
+                  <% if (s.description) { %><span class="mt-1 block text-sm leading-6 text-ink-2"><%= s.description %></span><% } %>
+                </span>
+                <span class="num shrink-0 font-display text-xl font-semibold text-gold"><%= s.total %></span>
+                <%- icon('chevron-fwd') %>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+        <% if (platformFee) { %><p class="hint mt-3"><%= t('profile.feeIncluded', { fee: platformFee }) %></p><% } %>
+      <% } %>
+    </section>
+
+    <%# ── Photos: the grid ── %>
+    <section class="p-panel" aria-label="<%= t('profile.tabs.photos') %>" <%= active === 'photos' ? '' : 'hidden' %> x-bind:hidden="hides('photos')">
+      <% if (!photos.length) { %>
+        <%- include('../../partials/empty', { message: t('profile.noPhotos'), iconName: 'image' }) %>
+      <% } else { %>
+        <ul class="p-photos">
+          <% photos.forEach((photo, i) => { %>
+            <li><a class="p-photo" href="<%= photo.url %>" target="_blank" rel="noopener"><img src="<%= photo.url %>" alt="<%= t('profile.photoAlt', { n: i + 1, name: business.name }) %>" loading="lazy" decoding="async"></a></li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <%# ── Reviews ── %>
+    <section class="p-panel" aria-label="<%= t('profile.tabs.reviews') %>" <%= active === 'reviews' ? '' : 'hidden' %> x-bind:hidden="hides('reviews')">
+      <% if (!reviews.length) { %>
+        <%- include('../../partials/empty', { message: t('profile.noReviews'), iconName: 'star' }) %>
+      <% } else { %>
+        <% if (stats.rating) { %>
+          <p class="mb-5 flex items-center gap-3">
+            <span class="num font-display text-4xl font-semibold"><%= stats.rating.toFixed(1) %></span>
+            <span><span aria-label="<%= t('reviews.stars', { n: stats.rating.toFixed(1) }) %>"><%- stars(stats.rating) %></span><span class="block text-sm text-muted"><%= t('profile.reviewsCount', { count: stats.reviews }) %></span></span>
+          </p>
+        <% } %>
+        <ul class="divide-y divide-line border-y border-line">
+          <% reviews.forEach(({ review, customerName }) => { %>
+            <li class="py-4">
+              <p class="flex items-center gap-3"><span aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%- stars(review.rating) %></span><span class="muted"><%= customerName ? customerName.split(' ')[0] : '' %></span></p>
+              <% if (review.comment) { %><p class="mt-1.5 leading-7"><%= review.comment %></p><% } %>
+              <% if (review.ownerReply) { %><p class="mt-2 rounded-xl bg-surface-2 px-3.5 py-2 text-sm leading-7 text-muted"><span class="font-semibold text-ink-2"><%= t('branch.ownerReply') %>:</span> <%= review.ownerReply %></p><% } %>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <%# ── Info: hours, place, policy ── %>
+    <section class="p-panel" aria-label="<%= t('profile.tabs.info') %>" <%= active === 'info' ? '' : 'hidden' %> x-bind:hidden="hides('info')">
+      <div class="grid grid-cols-1 gap-8 md:grid-cols-2">
+        <div>
+          <h2 class="section-title mb-3 flex items-center gap-2"><%- icon('clock', 'text-gold') %><%= t('profile.hours') %></h2>
+          <% if (hours.length) { %>
+            <dl class="divide-y divide-line border-y border-line text-sm">
+              <% [1, 2, 3, 4, 5, 6, 7].forEach((d) => { const rows = hours.filter((h) => h.weekday === d); %>
+                <div class="flex justify-between gap-3 py-2.5">
+                  <dt class="text-muted"><%= t(`weekdays.${d}`) %></dt>
+                  <dd class="<%= rows.length ? 'num' : 'text-faint' %>"><%= rows.length ? fmt.hours(rows) : '—' %></dd>
+                </div>
+              <% }) %>
+            </dl>
+          <% } else { %>
+            <p class="text-sm text-muted"><%= t('company.noHours') %></p>
+          <% } %>
+          <% if (branch.cancellationPolicyText) { %>
+            <h2 class="section-title mb-2 mt-8"><%= t('branch.cancellationPolicy') %></h2>
+            <p class="text-sm leading-7 text-muted"><%= branch.cancellationPolicyText %></p>
+          <% } %>
+        </div>
+        <div>
+          <h2 class="section-title mb-3 flex items-center gap-2"><%- icon('pin', 'text-gold') %><%= t('profile.location') %></h2>
+          <% if (place) { %><p class="mb-3 leading-7 text-ink-2"><%= place %></p><% } %>
+          <% if (pin) { %>
+            <div class="map-frame p-map" role="region" aria-label="<%= t('profile.mapAria', { name: business.name }) %>"
+                 data-map="place" data-lat="<%= pin.lat %>" data-lng="<%= pin.lng %>" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
+            <a class="link mt-3 inline-flex items-center gap-1.5 text-sm" href="<%= mapsUrl %>" target="_blank" rel="noopener"><%- icon('external') %><%= t('profile.openInMaps') %></a>
+          <% } %>
+          <% if (phone) { %><p class="mt-4"><a class="link num" href="tel:<%= phone %>"><%= phone %></a></p><% } %>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<% if (pin) { %><link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script type="module" src="/js/maps.js"></script><% } %>

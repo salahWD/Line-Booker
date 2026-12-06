@@ -1,4 +1,4 @@
-// Report queries (aggregates). Dates are branch-local calendar days ('YYYY-MM-DD').
+// Report queries (aggregates). Dates are the company's local calendar days ('YYYY-MM-DD').
 // MySQL returns SUM/AVG as decimal strings, so every query converts its numeric fields.
 // `sum(condition)` counts the rows where the condition is true (MySQL booleans are 0/1).
 import { sql } from 'drizzle-orm';
@@ -6,17 +6,16 @@ import { rows, numbers } from './db-helpers.js';
 import { todayIn } from '../utils/dates.js';
 
 /** Optional filters shared by the owner reports. */
-function filters(alias, { businessId, branchId, lineId }) {
+function filters(alias, { businessId, lineId }) {
   const parts = [];
   if (businessId) parts.push(sql`and ${sql.raw(alias)}.business_id = ${businessId}`);
-  if (branchId) parts.push(sql`and ${sql.raw(alias)}.branch_id = ${branchId}`);
   if (lineId) parts.push(sql`and ${sql.raw(alias)}.line_id = ${lineId}`);
   return sql.join(parts, sql` `);
 }
 
 export async function appointmentSummary(f) {
   const result = await rows(sql`
-    select a.branch_id, b.name as branch_name, a.line_id, l.name as line_name,
+    select a.line_id, l.name as line_name,
            count(*) as total,
            sum(a.status = 'completed') as completed,
            sum(a.status = 'no_show') as no_show,
@@ -24,30 +23,33 @@ export async function appointmentSummary(f) {
            sum(a.status = 'expired') as expired,
            sum(a.status in ('held', 'confirmed', 'checked_in')) as open
     from appointments a
-    join branches b on b.id = a.branch_id
     join \`lines\` l on l.id = a.line_id
     where a.local_date between ${f.from} and ${f.to} ${filters('a', f)}
-    group by a.branch_id, b.name, a.line_id, l.name
-    order by b.name, l.name
+    group by a.line_id, l.name
+    order by l.name
   `);
   return numbers(result, ['total', 'completed', 'no_show', 'cancelled', 'expired', 'open']);
 }
 
-/** Expected fees (bookings that were not cancelled/expired) vs fees the platform admin confirmed. */
+/**
+ * The company's income per service: its share of each booking (what the customer paid minus the
+ * platform fee). Expected = bookings not cancelled/expired; confirmed = verified by the admin.
+ */
 export async function feeSummary(f) {
   const result = await rows(sql`
-    select a.branch_id, b.name as branch_name, a.currency,
+    select coalesce(a.service_name, l.name) as service_name, a.currency,
+           sum(a.status not in ('cancelled', 'expired')) as bookings,
            coalesce(sum(case when a.payment_status <> 'not_required' and a.status not in ('cancelled', 'expired')
-                             then a.amount_due end), 0) as expected,
-           coalesce(sum(case when a.payment_status = 'confirmed' then a.amount_due end), 0) as confirmed,
+                             then a.amount_due - a.platform_fee end), 0) as expected,
+           coalesce(sum(case when a.payment_status = 'confirmed' then a.amount_due - a.platform_fee end), 0) as confirmed,
            sum(a.payment_status = 'awaiting_verification') as awaiting
     from appointments a
-    join branches b on b.id = a.branch_id
+    join \`lines\` l on l.id = a.line_id
     where a.local_date between ${f.from} and ${f.to} ${filters('a', f)}
-    group by a.branch_id, b.name, a.currency
-    order by b.name, a.currency
+    group by coalesce(a.service_name, l.name), a.currency
+    order by service_name, a.currency
   `);
-  return numbers(result, ['expected', 'confirmed', 'awaiting']);
+  return numbers(result, ['bookings', 'expected', 'confirmed', 'awaiting']);
 }
 
 /** Continuous 90th percentile (same result as PostgreSQL's percentile_cont(0.9)). */
@@ -65,7 +67,7 @@ function p90(sortedValues) {
  */
 export async function ticketSummary(f) {
   const result = await rows(sql`
-    select t.branch_id, b.name as branch_name, t.line_id, l.name as line_name,
+    select t.line_id, l.name as line_name,
            count(*) as total,
            sum(t.source = 'walk_in') as walk_ins,
            sum(t.source = 'appointment') as from_appointments,
@@ -78,11 +80,10 @@ export async function ticketSummary(f) {
            round(avg(case when t.actual_wait_seconds is not null and t.estimate_low_min is not null
                           then abs(t.actual_wait_seconds / 60.0 - (t.estimate_low_min + t.estimate_high_min) / 2.0) end), 1) as mae
     from queue_tickets t
-    join branches b on b.id = t.branch_id
     join \`lines\` l on l.id = t.line_id
     where t.service_date between ${f.from} and ${f.to} ${filters('t', f)}
-    group by t.branch_id, b.name, t.line_id, l.name
-    order by b.name, l.name
+    group by t.line_id, l.name
+    order by l.name
   `);
   numbers(result, ['total', 'walk_ins', 'from_appointments', 'served', 'not_served', 'avg_wait', 'estimated', 'within_range', 'mae']);
 
@@ -130,26 +131,30 @@ export async function ticketsDaily(f) {
   return numbers(result, ['tickets', 'avg_wait']);
 }
 
-/** Platform admin: fees it confirmed, per business/branch/currency — for manual settlement. */
+/**
+ * Platform admin: payments it confirmed, per company and currency, for manual settlement.
+ * total = what customers paid; platform_fees = the platform's share; company_share = what to
+ * pay the company.
+ */
 export async function settlement({ from, to }) {
   const result = await rows(sql`
-    select bu.name as business_name, b.name as branch_name, a.currency,
-           count(*) as count, sum(a.amount_due) as total
+    select bu.id as business_id, bu.name as business_name, a.currency,
+           count(*) as count, sum(a.amount_due) as total,
+           sum(a.platform_fee) as platform_fees, sum(a.amount_due - a.platform_fee) as company_share
     from appointments a
-    join branches b on b.id = a.branch_id
     join businesses bu on bu.id = a.business_id
     where a.payment_status = 'confirmed'
       and a.payment_confirmed_at >= ${from}
       and a.payment_confirmed_at < date_add(${to}, interval 1 day)
-    group by bu.name, b.name, a.currency
-    order by bu.name, b.name, a.currency
+    group by bu.id, bu.name, a.currency
+    order by bu.name, bu.id, a.currency
   `);
-  return numbers(result, ['count', 'total']);
+  return numbers(result, ['count', 'total', 'platform_fees', 'company_share']);
 }
 
-/** Owner dashboard numbers for today, per branch ("today" in each branch's own timezone). */
+/** Owner dashboard numbers for today ("today" in the company's own time zone). */
 export async function ownerToday(businessId) {
-  const branchRows = await rows(sql`select id, name, timezone from branches where business_id = ${businessId} order by name`);
+  const branchRows = await rows(sql`select id, name, timezone from branches where business_id = ${businessId} order by is_active desc, id limit 1`);
   const result = [];
   for (const b of branchRows) {
     const today = todayIn(b.timezone);

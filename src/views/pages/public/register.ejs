@@ -12,6 +12,7 @@
     <fieldset class="space-y-4">
       <legend class="display mb-3 text-xl"><%= t('register.companySection') %></legend>
       <%- include('../../partials/field', { name: 'companyName', label: t('register.companyName'), required: true, attrs: 'maxlength="120" autocomplete="organization"' }) %>
+      <%- include('../../partials/field', { name: 'category', label: t('register.category'), type: 'select', options: [['', t('register.categoryPlaceholder')], ...categories] }) %>
       <div>
         <label class="label" for="f-slug"><%= t('register.slug') %></label>
         <div class="prefix-field" dir="ltr">

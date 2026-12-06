@@ -1,10 +1,11 @@
 // Phone alerts for people waiting in a line:
-//   • "approaching" — sent once, when the estimated wait drops to the customer's chosen lead
-//     time (e.g. 15 min) OR when only a few people are left ahead (line.alertAheadThreshold).
+//   • "approaching" — the one reminder, sent once when the earliest estimated call time is
+//     REMINDER_MINUTES_BEFORE minutes away (15 by default).
 //   • "your turn"   — sent when the ticket is called (and again on recall).
 // Delivery: Firebase push to the customer's devices, SMS when push is unavailable/fails.
 // Guests (no account) get push on the device they took the number with, never SMS.
 import { transaction } from '../config/db.js';
+import { env } from '../config/env.js';
 import * as lineModel from '../models/line.model.js';
 import * as ticketModel from '../models/ticket.model.js';
 import * as notifications from './notification.service.js';
@@ -46,9 +47,7 @@ export async function checkLine(lineId) {
       if (!projected) continue;
       const { ahead } = projected;
       const est = estimate.fromProjection(timeline.stats, projected, { timezone: branch.timezone });
-      const lead = ticket.alertLeadMinutes ?? line.defaultAlertLeadMinutes;
-      const due = ahead < line.alertAheadThreshold || est.lowMin <= lead;
-      if (!due) continue;
+      if (est.lowMin > env.REMINDER_MINUTES_BEFORE) continue;
       // A guest is reached by push only; wait until they turn it on rather than "send" to nobody.
       if (!ticket.customerId && !ticket.phone && !(await notifications.deviceHasPush(ticket.deviceHash))) continue;
 

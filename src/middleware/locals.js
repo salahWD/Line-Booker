@@ -4,8 +4,8 @@ import { env } from '../config/env.js';
 import { t } from '../locales/ar.js';
 import ar from '../locales/ar.js';
 import { ensureCsrfToken } from './csrf.js';
-import { formatMoney } from '../utils/money.js';
-import { formatDate, formatTime, formatDateTime, hhmm } from '../utils/dates.js';
+import { formatMoney, moneyInText } from '../utils/money.js';
+import { formatDate, formatTime, formatDateTime, hhmm, hoursText } from '../utils/dates.js';
 import { maskPhone } from '../utils/phone.js';
 import * as links from '../utils/links.js';
 import { icon, stars } from '../utils/icons.js';
@@ -42,7 +42,7 @@ export function locals(req, res, next) {
   res.locals.links = links;
   res.locals.icon = icon;
   res.locals.stars = stars;
-  res.locals.fmt = { money: formatMoney, date: formatDate, time: formatTime, dateTime: formatDateTime, hhmm, maskPhone };
+  res.locals.fmt = { money: formatMoney, moneyInText, hours: (rows) => hoursText(rows, t('company.allDay')), date: formatDate, time: formatTime, dateTime: formatDateTime, hhmm, maskPhone };
   next();
 }
 

@@ -9,7 +9,7 @@
 
   <section class="ticket">
     <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span class="text-muted"><%= view.branchName %> · <%= view.lineName %></span>
+      <span class="text-muted"><a class="hover:text-gold-hi" href="/<%= view.businessSlug %>"><%= view.businessName %></a> · <%= a.serviceName || view.lineName %></span>
       <span class="flex flex-wrap gap-1.5">
         <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
         <% if (showPayBadge) { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
@@ -32,6 +32,8 @@
     <p class="alert alert-error"><%- icon('alert') %><span><%= t('payment.rejectedNote', { reason: latestSubmission?.reviewNote || '' }) %></span></p>
   <% } else if (a.status === 'expired') { %>
     <p class="alert alert-error"><%- icon('hourglass') %><span><%= t('appointment.holdExpired') %></span></p>
+  <% } else if (a.status === 'confirmed' && new Date(a.startsAt) > new Date()) { %>
+    <p class="flex items-center gap-2 text-sm text-muted"><%- icon('bell', 'text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
   <% } %>
 
   <% if (panel && a.paymentStatus === 'unpaid') { %>

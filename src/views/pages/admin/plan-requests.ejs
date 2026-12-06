@@ -25,7 +25,7 @@
           <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('payment.transactionRef') %></dt><dd class="num font-bold break-all"><%= r.transactionRef || '—' %></dd></div>
           <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('admin.submittedAt') %></dt><dd class="num"><%= fmt.dateTime(r.createdAt, tz) %></dd></div>
         </dl>
-        <p class="text-xs text-muted"><%= row.plan.maxBranches === 1 ? t('plans.oneBranch') : t('plans.branchesUpTo', { count: row.plan.maxBranches }) %> · <%= row.plan.durationDays ? t('plans.forDays', { days: row.plan.durationDays }) : t('plans.noExpiry') %></p>
+        <p class="text-xs text-muted"><%= row.plan.durationDays ? t('plans.forDays', { days: row.plan.durationDays }) : t('plans.noExpiry') %></p>
         <% if (r.proofPath) { %><a class="btn btn-ghost btn-sm" href="/admin/plan-requests/<%= r.id %>/proof" target="_blank" rel="noopener"><%- icon('paperclip') %> <%= t('payment.viewProof') %></a><% } %>
       </div>
       <div class="space-y-3">

@@ -7,7 +7,6 @@
   <div class="grid gap-4 sm:grid-cols-2">
     <%- include('../../partials/field', { name: 'price', label: t('plans.price'), type: 'number', required: true, value: plan?.price ?? '0', attrs: 'min="0" step="0.01" dir="ltr"' }) %>
     <%- include('../../partials/field', { name: 'currency', label: t('common.currency'), type: 'select', options: currencies.map((c) => [c, c]), value: plan?.currency ?? 'USD' }) %>
-    <%- include('../../partials/field', { name: 'maxBranches', label: t('plans.maxBranches'), type: 'number', required: true, value: plan?.maxBranches ?? 1, attrs: 'min="1" max="500" dir="ltr"' }) %>
     <%- include('../../partials/field', { name: 'durationDays', label: t('plans.durationDays'), type: 'number', value: plan?.durationDays ?? '', hint: t('plans.durationHint'), attrs: 'min="1" max="3650" dir="ltr"' }) %>
     <%- include('../../partials/field', { name: 'sortOrder', label: t('plans.sortOrder'), type: 'number', required: true, value: plan?.sortOrder ?? 0, attrs: 'min="0" max="1000" dir="ltr"' }) %>
   </div>

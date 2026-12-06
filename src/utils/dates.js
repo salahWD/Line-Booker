@@ -49,6 +49,12 @@ export function formatDateTime(date, tz) {
 /** 'HH:mm:ss' (Postgres time) → 'HH:mm' */
 export const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
 
+/** One day's opening hours as text ("09:00–13:00، 15:00–19:00"); a whole day reads as `allDayText`. */
+export function hoursText(rows, allDayText) {
+  if (rows.some((h) => hhmm(h.openTime) === '00:00' && hhmm(h.closeTime) >= '23:59')) return allDayText;
+  return rows.map((h) => `${hhmm(h.openTime)}–${hhmm(h.closeTime)}`).join('، ');
+}
+
 /** ISO weekday (1 = Monday … 7 = Sunday) of a 'YYYY-MM-DD' date. */
 export const weekdayOf = (isoDate) => DateTime.fromISO(isoDate).weekday;
 

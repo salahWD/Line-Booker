@@ -14,6 +14,7 @@ import { sendDue } from '../services/notification.service.js';
 import { expireDueHolds, sendDueReminders } from '../services/appointment.service.js';
 import { sweepAllLines } from '../services/alert.service.js';
 import { dayClose, hourlyCleanup } from '../services/maintenance.service.js';
+import { refreshStats } from '../models/business.model.js';
 import { logger } from '../utils/logger.js';
 
 const TICK_MS = 15_000;
@@ -32,6 +33,7 @@ const TASKS = [
   },
   { name: 'day-close', everyMs: 15 * 60_000, run: dayClose }, // expire old tickets, mark no-shows
   { name: 'cleanup', everyMs: 60 * 60_000, run: hourlyCleanup }, // delete old OTP codes and sessions
+  { name: 'stats', everyMs: 10 * 60_000, run: () => refreshStats() }, // bookings + rating per company (search ranking)
 ];
 
 /** Takes the task's lock if it is due and nobody else is running it. */

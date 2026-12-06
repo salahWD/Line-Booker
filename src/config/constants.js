@@ -6,6 +6,15 @@ export const STAFF_ROLES = ['platform_admin', 'business_owner', 'branch_operator
 
 export const CURRENCIES = ['USD', 'LBP'];
 export const FEE_TYPES = ['deposit', 'full'];
+// Service prices and the platform fee are in US dollars.
+export const SERVICE_CURRENCY = 'USD';
+
+// ── Companies: what kind of place it is (search filter + profile). Labels: ar.js → categories ──
+export const COMPANY_CATEGORIES = [
+  'hospital', 'clinic', 'dental', 'lab', 'pharmacy', 'beauty', 'barber',
+  'government', 'bank', 'telecom', 'car', 'education', 'restaurant', 'other',
+];
+export const MAX_PROFILE_PHOTOS = 12;
 
 // ── Plans (businesses subscribe; the platform admin approves after checking the payment) ──
 export const PLAN_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
@@ -16,7 +25,8 @@ export const RESERVED_SLUGS = new Set([
   'b', 't', 'join', 'lines', 'display', 'dev', 'internal', 'webhooks', 'healthz', 'vendor', 'fonts', 'css',
   'js', 'images', 'icons', 'push', 'plans', 'pricing', 'about', 'help', 'contact', 'terms', 'privacy',
   'search', 'api', 'uploads', 'static', 'assets', 'favicon.ico', 'robots.txt', 'manifest.webmanifest',
-  'firebase-messaging-sw.js', 'www', 'mail', 'app', 'dawri',
+  'firebase-messaging-sw.js', 'www', 'mail', 'app', 'dawri', 'business', 'businesses', 'companies',
+  'media', 'map', 'explore', 'services',
 ]);
 
 // ── Live lines ────────────────────────────────────────
@@ -25,7 +35,6 @@ export const TICKET_SOURCES = ['walk_in', 'appointment'];
 export const PRIORITY_GROUPS = ['appointment', 'walk_in'];
 export const TICKET_STATUSES = ['waiting', 'called', 'completed', 'skipped', 'cancelled', 'expired'];
 export const ACTIVE_TICKET_STATUSES = ['waiting', 'called'];
-export const ALERT_LEAD_CHOICES = [10, 15, 20, 30, 45, 60];
 
 // ── Appointments ──────────────────────────────────────
 export const APPOINTMENT_STATUSES = ['held', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired'];

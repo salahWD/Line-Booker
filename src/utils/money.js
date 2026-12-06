@@ -11,6 +11,14 @@ export function formatMoney(amount, currency) {
   return currency === 'USD' ? `$${formatted}` : `${formatted} ل.ل`;
 }
 
+/**
+ * An amount for use inside an Arabic sentence. Bidi isolates (LRI … PDI) keep "$11" in that
+ * order; without them the right-to-left text around it shows "11$".
+ */
+export function moneyInText(amount, currency) {
+  return `⁦${formatMoney(amount, currency)}⁩`;
+}
+
 export function isFree(amount) {
   return Number(amount ?? 0) <= 0;
 }

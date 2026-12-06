@@ -1,5 +1,6 @@
-// Branches with their opening hours and holidays.
-import { and, eq, asc, gte, like, or, inArray, sql } from 'drizzle-orm';
+// A company's place of business (one `branches` row per company: its address, map pin, time
+// zone and booking rules) with its opening hours and holidays.
+import { and, eq, asc, desc, gte, inArray, sql } from 'drizzle-orm';
 import { branches, businesses, branchHours, branchHolidays } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 import { liveCondition } from './business.model.js';
@@ -19,21 +20,33 @@ export async function findPublicBySlug(slug, tx) {
   );
 }
 
-/** Active branches of one business, for its public company page. */
-export async function listActiveByBusiness(businessId, tx) {
-  return exec(tx)
-    .select()
-    .from(branches)
-    .where(and(eq(branches.businessId, businessId), eq(branches.isActive, true)))
-    .orderBy(asc(branches.id));
+/** A live company and its (active) site, by the company's link name: site.com/<slug>. */
+export async function findLiveSite(companySlug, tx) {
+  return one(
+    await exec(tx)
+      .select({ business: businesses, branch: branches })
+      .from(businesses)
+      .innerJoin(
+        branches,
+        eq(branches.id, sql`(select min(b2.id) from branches b2 where b2.business_id = ${businesses.id} and b2.is_active)`),
+      )
+      .where(and(eq(businesses.slug, companySlug), liveCondition())),
+  );
 }
 
-export async function countActiveByBusiness(businessId, tx) {
-  const [row] = await exec(tx)
-    .select({ n: sql`count(*)`.mapWith(Number) })
-    .from(branches)
-    .where(and(eq(branches.businessId, businessId), eq(branches.isActive, true)));
-  return row.n;
+/**
+ * The company's place of business. Every company has exactly one (created with it); older data
+ * may hold more, in which case the first active one is the company's site.
+ */
+export async function findForBusiness(businessId, tx) {
+  return one(
+    await exec(tx)
+      .select()
+      .from(branches)
+      .where(eq(branches.businessId, businessId))
+      .orderBy(desc(branches.isActive), asc(branches.id))
+      .limit(1),
+  );
 }
 
 /** Weekly hours of several branches at once: branchId → rows. */
@@ -47,6 +60,10 @@ export async function hoursByBranch(branchIds, tx) {
   const map = {};
   for (const row of rows) (map[row.branchId] ??= []).push(row);
   return map;
+}
+
+export async function findBySlug(slug, tx) {
+  return one(await exec(tx).select().from(branches).where(eq(branches.slug, slug)));
 }
 
 export async function findByDisplayToken(token, tx) {

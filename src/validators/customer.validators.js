@@ -1,7 +1,7 @@
-// Customer-side input: login, booking, payments, notes, reviews, line alerts.
+// Customer-side input: login, search, booking, payments, notes, reviews.
 import { z } from 'zod';
-import { phone, optionalPhone, requiredText, optionalText, int, isoDate, companySlug } from './common.js';
-import { ALERT_LEAD_CHOICES } from '../config/constants.js';
+import { phone, optionalPhone, requiredText, optionalText, int, isoDate, companySlug, optionalChoice } from './common.js';
+import { COMPANY_CATEGORIES } from '../config/constants.js';
 
 export const phoneLogin = z.object({ phone, next: z.string().optional() });
 
@@ -32,18 +32,28 @@ export const note = z.object({ body: requiredText(1000) });
 
 export const review = z.object({ rating: int(1, 5), comment: optionalText(1000) });
 
-export const alertLead = z.object({ minutes: z.coerce.number().int().refine((v) => ALERT_LEAD_CHOICES.includes(v)) });
-
 export const pushToken = z.object({ token: z.string().min(10).max(4096) });
 
 // Business owner sign-up (company + owner account). The plan is chosen afterwards.
 export const registerBusiness = z.object({
   companyName: requiredText(120),
   slug: companySlug,
+  category: optionalChoice(COMPANY_CATEGORIES),
   ownerName: requiredText(80),
   email: z.string().trim().toLowerCase().email('بريد إلكتروني غير صالح').max(160),
   phone: optionalPhone,
   password: z.string().min(10, 'كلمة المرور 10 أحرف على الأقل').max(200),
   // Plan picked on the landing page (optional: "I'll choose later" sends an empty value).
   plan: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{1,9}$/).optional()),
+});
+
+// Home page search: words, a category, the sort and (for "nearest") the visitor's position.
+const SORTS = ['popular', 'rating', 'near'];
+export const search = z.object({
+  q: z.string().trim().max(80).optional().catch('').transform((v) => v ?? ''),
+  category: optionalChoice(COMPANY_CATEGORIES).catch(null),
+  sort: z.enum(SORTS).optional().catch(undefined).transform((v) => v ?? 'popular'),
+  lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
+  lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).max(50).optional().catch(undefined).transform((v) => v ?? 1),
 });

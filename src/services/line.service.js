@@ -11,6 +11,7 @@
 // then updates rows only if they are still in the expected status. Two operators pressing
 // "call next" at once are therefore served one after the other and get different tickets.
 import { transaction, isUniqueViolation } from '../config/db.js';
+import { env } from '../config/env.js';
 import * as lineModel from '../models/line.model.js';
 import * as ticketModel from '../models/ticket.model.js';
 import * as branchModel from '../models/branch.model.js';
@@ -90,7 +91,6 @@ async function createTicket(tx, { line, branch, appointment, customerId, deviceH
       priorityGroup,
       sortAt,
       trackingToken: randomToken(),
-      alertLeadMinutes: line.defaultAlertLeadMinutes,
       createdById: createdById ?? null,
     },
     tx,
@@ -206,16 +206,6 @@ export async function claimGuestTickets(customer, deviceHash) {
   }
   await notifications.claimDevicePushTokens(deviceHash, customer.id);
   return moved;
-}
-
-/** The ticket's owner chooses how many minutes before their turn to be alerted. */
-export async function setAlertLead(token, minutes, viewer) {
-  const ticket = await ticketModel.findByToken(token);
-  access.assertTicketOwner(ticket, viewer);
-  if (!['waiting', 'called'].includes(ticket.status)) throw notFound();
-  const updated = await ticketModel.update(ticket.id, { alertLeadMinutes: minutes });
-  await alerts.checkLine(ticket.lineId);
-  return updated;
 }
 
 /** The ticket's owner cancels it. Someone who only has the link cannot. */
@@ -469,10 +459,9 @@ export async function publicLineSummary(line, branch) {
   };
 }
 
-/** Customer tracker page data (no other customer's details, ever). */
 /**
- * Tracker page data. Anyone with the link may watch; `owner` tells the page whether this
- * viewer took the ticket (alarm, alert time, push, cancel).
+ * Tracker page data (no other customer's details, ever). Anyone with the link may watch;
+ * `owner` tells the page whether this viewer took the ticket (alarm, push, cancel).
  */
 export async function ticketView(token, viewer) {
   const ticket = await ticketModel.findByToken(token);
@@ -499,7 +488,7 @@ export async function ticketView(token, viewer) {
       counterLabel: ticket.counterLabel,
       lastCalledAt: ticket.lastCalledAt,
       recallCount: ticket.recallCount,
-      alertLeadMinutes: ticket.alertLeadMinutes ?? line.defaultAlertLeadMinutes,
+      reminderMinutes: env.REMINDER_MINUTES_BEFORE,
       joinedAt: ticket.joinedAt,
       guest: !ticket.customerId && Boolean(ticket.deviceHash),
     },
@@ -507,7 +496,8 @@ export async function ticketView(token, viewer) {
     ahead: position,
     estimate: est,
     line: { id: line.id, name: line.name, isOpen: line.isOpen, paused: line.isPaused, policy: policyText(line) },
-    branch: { name: branch.name, slug: branch.slug, timezone: branch.timezone },
+    branch: { name: found.businessName, slug: branch.slug, timezone: branch.timezone },
+    company: { name: found.businessName, slug: found.businessSlug },
     updatedAt: new Date().toISOString(),
   };
 }

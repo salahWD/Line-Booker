@@ -17,18 +17,13 @@
       <h1 id="hero-title" class="l-h1"><% headline.forEach((word, i) => { %><span class="l-rise"><span><%= word %></span></span><%= i < headline.length - 1 ? ' ' : '' %><% }) %></h1>
       <p class="l-lead l-enter l-enter-1"><%= t('landing.heroText') %></p>
 
-      <div class="l-hero__actions l-enter l-enter-2">
+      <div class="l-hero__actions is-buttons l-enter l-enter-2">
         <% if (staffHome) { %>
           <a href="<%= staffHome %>" class="l-btn l-btn-gold" data-hero-action><%= t('landing.ctaDashboard') %><%- icon('arrow', 'l-arrow') %></a>
         <% } else { %>
           <a href="/register" class="l-btn l-btn-gold" data-hero-action><%= t('landing.ctaRegister') %><%- icon('arrow', 'l-arrow') %></a>
         <% } %>
-        <form method="get" action="/#search" class="l-search" role="search">
-          <%- icon('search') %>
-          <label for="q" class="sr-only"><%= t('landing.searchTitle') %></label>
-          <input id="q" name="q" value="<%= q %>" placeholder="<%= t('landing.searchPlaceholder') %>" maxlength="80" autocomplete="off" enterkeyhint="search">
-          <button type="submit"><%= t('common.search') %></button>
-        </form>
+        <a href="#plans" class="l-btn l-btn-line"><%= t('landing.navPlans') %></a>
       </div>
 
       <% if (freePlan) { %>
@@ -77,33 +72,6 @@
     </figure>
   </div>
 </section>
-
-<%# ── Search results (only after a search) ── %>
-<% if (results) { %>
-  <section class="l-section l-band" id="search" aria-labelledby="search-title">
-    <div class="l-wrap">
-      <div class="l-section__head">
-        <h2 id="search-title" class="l-h2"><%= t('landing.resultsFor', { q }) %></h2>
-        <% if (!results.length) { %><p class="l-lead"><%= t('landing.noResults') %> <%= t('landing.searchText') %></p><% } %>
-      </div>
-      <% if (results.length) { %>
-        <ul class="l-results">
-          <% results.forEach((b) => { %>
-            <li>
-              <a href="<%= links.companyPath(b) %>" class="l-result">
-                <span>
-                  <span class="l-result__name block"><%= b.name %></span>
-                  <span class="l-result__meta block"><%= b.cities ? `${b.cities} · ` : '' %><%= t('landing.branchesCount', { count: b.branchCount }) %></span>
-                </span>
-                <%- icon('arrow', 'l-arrow') %>
-              </a>
-            </li>
-          <% }) %>
-        </ul>
-      <% } %>
-    </div>
-  </section>
-<% } %>
 
 <%# ── The moment: booked times come first, the line flows around them (pinned chapters) ── %>
 <section class="l-moment" id="priority" aria-labelledby="moment-title" data-moment>
@@ -177,7 +145,7 @@
   </div>
 </section>
 
-<%# ── Product fragments: what a branch gets ── %>
+<%# ── Product fragments: what a company gets ── %>
 <section class="l-section" id="features" aria-labelledby="features-title">
   <div class="l-wrap">
     <div class="l-section__head">
@@ -256,15 +224,14 @@
               <span class="l-plan__per"><%= plan.durationDays ? (free ? t('plans.forDays', { days: plan.durationDays }) : t('plans.perDays', { days: plan.durationDays })) : t('plans.noExpiry') %></span>
             </p>
             <ul>
-              <li><%- icon('check') %><span><%= plan.maxBranches === 1 ? t('plans.oneBranch') : t('plans.branchesUpTo', { count: plan.maxBranches }) %></span></li>
-              <li><%- icon('check') %><span><%= t('branch.bookTitle') %></span></li>
-              <li><%- icon('check') %><span><%= t('branch.takeNumberTitle') %></span></li>
+              <% t('landing.planFeatures').forEach((feature) => { %><li><%- icon('check') %><span><%= feature %></span></li><% }) %>
             </ul>
             <a href="/register?plan=<%= plan.id %>" class="l-btn <%= free ? 'l-btn-gold' : 'l-btn-ink' %>"><%= free ? t('landing.startFree') : t('landing.choosePlan') %></a>
           </article>
         <% }) %>
       </div>
     <% } %>
+    <% if (platformFee) { %><p class="l-plans__note"><%= t('landing.feeNote', { fee: platformFee }) %></p><% } %>
   </div>
 </section>
 
@@ -289,7 +256,7 @@
 <%# Phone action bar: hidden until the hero's button scrolls away (inert while hidden). %>
 <nav class="l-actionbar" aria-label="<%= t('nav.menu') %>" data-actionbar inert>
   <a href="/register" class="l-btn l-btn-gold l-btn-sm"><%= t('landing.ctaRegister') %></a>
-  <a href="#q" class="l-btn l-btn-line l-btn-sm"><%= t('landing.ctaFind') %></a>
+  <a href="#plans" class="l-btn l-btn-line l-btn-sm"><%= t('landing.navPlans') %></a>
 </nav>
 
 <script type="module" src="/js/landing.js"></script>

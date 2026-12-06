@@ -1,0 +1,159 @@
+<%#
+  The company's public page, edited by its owner: details, contact links and the map pin (one
+  form), the logo and cover (one upload each), the photo grid, and the link + QR to share.
+%>
+<%
+  const value = (key, fallback) => (old[key] !== undefined ? old[key] : fallback ?? '');
+  const lat = value('latitude', branch.latitude);
+  const lng = value('longitude', branch.longitude);
+%>
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title"><%= t('profile.title') %></h1>
+    <p class="muted mt-1 max-w-xl"><%= t('profile.editorIntro') %></p>
+  </div>
+  <a class="btn btn-secondary btn-sm" href="<%= link %>" target="_blank" rel="noopener"><%- icon('external') %><%= t('profile.viewPage') %></a>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <div class="min-w-0 space-y-6">
+    <form method="post" action="/owner/profile" class="space-y-6" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <section class="card space-y-4" aria-labelledby="basics-title">
+        <h2 id="basics-title" class="section-title"><%= t('profile.basics') %></h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <%- include('../../partials/field', { name: 'name', label: t('company.name'), required: true, value: business.name, attrs: 'maxlength="120"' }) %>
+          <%- include('../../partials/field', { name: 'category', label: t('profile.category'), type: 'select', value: business.category, options: [['', t('profile.categoryPlaceholder')], ...categories] }) %>
+        </div>
+        <div>
+          <label class="label" for="f-slug"><%= t('company.slug') %></label>
+          <div class="prefix-field" dir="ltr">
+            <span><%= siteUrl.replace(/^https?:\/\//, '') %></span>
+            <input id="f-slug" name="slug" value="<%= value('slug', business.slug) %>" required maxlength="50" pattern="[a-z0-9-]{3,50}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-invalid="<%= Boolean(errors.slug) %>">
+          </div>
+          <p class="hint"><%= t('company.slugChangeWarning') %> <%= t('register.slugHint') %></p>
+          <% if (errors.slug) { %><p class="field-error"><%= errors.slug %></p><% } %>
+        </div>
+        <%- include('../../partials/field', { name: 'description', label: t('profile.bio'), type: 'textarea', value: business.description, hint: t('profile.bioHint'), attrs: 'maxlength="1000" rows="4"' }) %>
+      </section>
+
+      <section class="card space-y-4" aria-labelledby="contact-title">
+        <h2 id="contact-title" class="section-title"><%= t('profile.contactSection') %></h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <%- include('../../partials/field', { name: 'phone', label: t('profile.phone'), type: 'tel', value: business.phone, attrs: 'dir="ltr" autocomplete="tel"' }) %>
+          <%- include('../../partials/field', { name: 'whatsapp', label: t('profile.whatsappNumber'), type: 'tel', value: business.whatsapp, attrs: 'dir="ltr"' }) %>
+          <%- include('../../partials/field', { name: 'website', label: t('profile.websiteUrl'), type: 'url', value: business.website, attrs: 'dir="ltr" placeholder="https://"' }) %>
+          <%- include('../../partials/field', { name: 'instagram', label: t('profile.instagramHandle'), value: business.instagram, attrs: 'dir="ltr" placeholder="@name"' }) %>
+        </div>
+        <%- include('../../partials/field', { name: 'facebook', label: t('profile.facebookUrl'), type: 'url', value: business.facebook, attrs: 'dir="ltr" placeholder="https://facebook.com/…"' }) %>
+      </section>
+
+      <section class="card space-y-4" id="location" aria-labelledby="location-title">
+        <h2 id="location-title" class="section-title"><%= t('profile.locationSection') %></h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <%- include('../../partials/field', { name: 'city', label: t('common.city'), value: branch.city, attrs: 'maxlength="80"' }) %>
+          <%- include('../../partials/field', { name: 'address', label: t('common.address'), value: branch.address, attrs: 'maxlength="300"' }) %>
+        </div>
+        <p class="hint mt-0"><%= t('profile.locationHint') %></p>
+        <div class="map-frame o-picker" role="application" aria-label="<%= t('profile.locationSection') %>"
+             data-map="picker" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
+        <input type="hidden" name="latitude" value="<%= lat ?? '' %>" data-lat-input>
+        <input type="hidden" name="longitude" value="<%= lng ?? '' %>" data-lng-input>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" data-locate hidden><%- icon('locate') %><%= t('profile.useMyLocation') %></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-clear-pin <%= lat ? '' : 'hidden' %>><%- icon('x') %><%= t('profile.clearPin') %></button>
+          <p class="text-sm text-muted" data-pin-status aria-live="polite"><%= lat ? '' : t('profile.noPin') %></p>
+        </div>
+        <% if (errors.latitude) { %><p class="field-error"><%= errors.latitude %></p><% } %>
+      </section>
+
+      <div class="flex justify-end"><button type="submit" class="btn btn-primary btn-lg"><%= t('common.saveChanges') %></button></div>
+    </form>
+
+    <section class="card space-y-5" id="images" aria-labelledby="images-title">
+      <h2 id="images-title" class="section-title"><%= t('profile.images') %></h2>
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="o-logo"><% if (logo) { %><img src="<%= logo %>" alt="<%= t('profile.logoAlt', { name: business.name }) %>"><% } else { %><span aria-hidden="true"><%= business.name.trim().charAt(0) %></span><% } %></div>
+        <div class="min-w-0 flex-1 space-y-2">
+          <p class="font-semibold text-ink-2"><%= t('profile.logo') %> <span class="text-sm font-normal text-muted">· <%= t('profile.logoHint') %></span></p>
+          <form method="post" action="/owner/profile/logo" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="sr-only" for="logo-file"><%= t('profile.logo') %></label>
+            <input id="logo-file" type="file" name="image" accept="image/jpeg,image/png,image/webp" class="file-input w-auto max-w-full flex-1" required>
+            <button type="submit" class="btn btn-secondary btn-sm"><%- icon('upload') %><%= t('profile.upload') %></button>
+          </form>
+          <% if (logo) { %>
+            <form method="post" action="/owner/profile/logo/remove" data-confirm="<%= t('profile.removeConfirm') %>">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-ghost btn-sm text-danger"><%- icon('trash') %><%= t('profile.remove') %></button>
+            </form>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="space-y-2 border-t border-line pt-5">
+        <p class="font-semibold text-ink-2"><%= t('profile.cover') %> <span class="text-sm font-normal text-muted">· <%= t('profile.coverHint') %></span></p>
+        <div class="o-cover<%= cover ? ' has-image' : '' %>"><% if (cover) { %><img src="<%= cover %>" alt=""><% } else { %><span><%= t('profile.noImage') %></span><% } %></div>
+        <form method="post" action="/owner/profile/cover" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="sr-only" for="cover-file"><%= t('profile.cover') %></label>
+          <input id="cover-file" type="file" name="image" accept="image/jpeg,image/png,image/webp" class="file-input w-auto max-w-full flex-1" required>
+          <button type="submit" class="btn btn-secondary btn-sm"><%- icon('upload') %><%= t('profile.upload') %></button>
+        </form>
+        <% if (cover) { %>
+          <form method="post" action="/owner/profile/cover/remove" data-confirm="<%= t('profile.removeConfirm') %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-ghost btn-sm text-danger"><%- icon('trash') %><%= t('profile.remove') %></button>
+          </form>
+        <% } %>
+      </div>
+    </section>
+
+    <section class="card space-y-4" id="photos" aria-labelledby="photos-title">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="photos-title" class="section-title"><%= t('profile.photos') %></h2>
+        <span class="text-sm text-muted num"><%= photos.length %> / <%= maxPhotos %></span>
+      </div>
+      <p class="hint mt-0"><%= t('profile.photosHint', { max: maxPhotos, mb: maxUploadMb }) %></p>
+      <% if (photos.length) { %>
+        <ul class="o-photos">
+          <% photos.forEach((photo, i) => { %>
+            <li class="o-photo">
+              <img src="<%= photo.url %>" alt="<%= t('profile.photoAlt', { n: i + 1, name: business.name }) %>" loading="lazy">
+              <form method="post" action="/owner/profile/photos/<%= photo.id %>/delete" data-confirm="<%= t('profile.deletePhotoConfirm') %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit"><%- icon('trash') %><%= t('profile.deletePhoto') %></button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <% if (photos.length < maxPhotos) { %>
+        <form method="post" action="/owner/profile/photos" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="sr-only" for="photo-files"><%= t('profile.addPhotos') %></label>
+          <input id="photo-files" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple class="file-input w-auto max-w-full flex-1" required>
+          <button type="submit" class="btn btn-secondary btn-sm"><%- icon('upload') %><%= t('profile.addPhotos') %></button>
+        </form>
+      <% } %>
+    </section>
+  </div>
+
+  <aside class="space-y-6">
+    <section class="card space-y-4 lg:sticky lg:top-6" aria-labelledby="link-title">
+      <h2 id="link-title" class="section-title"><%= t('company.link') %></h2>
+      <div class="flex items-center gap-2" x-data="copyText" data-text="<%= link %>">
+        <a href="<%= link %>" target="_blank" rel="noopener" class="num min-w-0 flex-1 truncate font-semibold text-gold hover:text-gold-hi" dir="ltr"><%= link.replace(/^https?:\/\//, '') %></a>
+        <button type="button" class="btn btn-secondary btn-sm" @click="copy" x-text="label"><%= t('common.copy') %></button>
+      </div>
+      <p class="hint mt-0"><%= t('company.linkHint') %></p>
+      <figure class="flex justify-center">
+        <div class="size-44 rounded-xl bg-bone p-2.5" role="img" aria-label="QR"><%- qrSvg %></div>
+      </figure>
+    </section>
+  </aside>
+</div>
+
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script type="module" src="/js/maps.js"></script>

@@ -1,8 +1,8 @@
-// Platform admin: businesses, platform settings (Whish link), payment verification,
+// Platform admin: companies, platform settings (Whish link, platform fee), payment verification,
 // settlement report, notification log and audit log.
 import * as businessService from '../services/business.service.js';
 import * as planService from '../services/plan.service.js';
-import { CURRENCIES } from '../config/constants.js';
+import { CURRENCIES, COMPANY_CATEGORIES } from '../config/constants.js';
 import * as settingsService from '../services/settings.service.js';
 import * as payments from '../services/payment.service.js';
 import * as reportService from '../services/report.service.js';
@@ -25,7 +25,12 @@ export async function businesses(req, res) {
 }
 
 export async function newBusiness(req, res) {
-  res.render('pages/admin/business-form', { ...staffLayout, title: t('admin.newBusiness'), plans: await planService.listAll() });
+  res.render('pages/admin/business-form', {
+    ...staffLayout,
+    title: t('admin.newBusiness'),
+    plans: await planService.listAll(),
+    categories: COMPANY_CATEGORIES.map((key) => [key, t(`categories.${key}`)]),
+  });
 }
 
 export async function createBusiness(req, res) {
@@ -141,10 +146,11 @@ export async function settlement(req, res) {
   if (req.query.format === 'csv') {
     return sendCsv(res, `settlement-${report.period.from}-${report.period.to}.csv`, toCsv(report.rows, [
       { key: 'business_name', label: t('common.business') },
-      { key: 'branch_name', label: t('common.branch') },
       { key: 'currency', label: t('common.currency') },
       { key: 'count', label: t('reports.appointments') },
-      { key: 'total', label: t('reports.confirmedFees') },
+      { key: 'total', label: t('settlement.paid') },
+      { key: 'platform_fees', label: t('settlement.platformFees') },
+      { key: 'company_share', label: t('settlement.companyShare') },
     ]));
   }
   res.render('pages/admin/settlement', { ...staffLayout, title: t('admin.settlement'), report });

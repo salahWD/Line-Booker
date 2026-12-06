@@ -125,7 +125,6 @@ const listColumns = {
   guestName: queueTickets.guestName,
   customerName: users.name,
   trackingToken: queueTickets.trackingToken,
-  alertLeadMinutes: queueTickets.alertLeadMinutes,
   approachAlertedAt: queueTickets.approachAlertedAt,
 };
 

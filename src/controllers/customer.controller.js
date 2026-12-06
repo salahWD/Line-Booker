@@ -39,6 +39,7 @@ export async function appointmentPage(req, res) {
     canCheckIn: a.status === 'confirmed' && a.localDate === todayIn(view.timezone), // only on the day itself
     canReview: a.status === 'completed' && !view.review,
     maxUploadMb: env.MAX_UPLOAD_MB,
+    reminderMinutes: env.REMINDER_MINUTES_BEFORE,
   });
 }
 

@@ -4,9 +4,6 @@
 <div class="grid gap-6 lg:grid-cols-3">
   <div class="lg:col-span-1">
     <%- include('../../partials/plan-card', { plan }) %>
-    <% if (activeBranches > plan.maxBranches) { %>
-      <p class="alert alert-warning mt-3"><%= t('plans.tooManyBranches', { count: activeBranches, max: plan.maxBranches }) %></p>
-    <% } %>
   </div>
   <div class="lg:col-span-2">
     <% if (free) { %>

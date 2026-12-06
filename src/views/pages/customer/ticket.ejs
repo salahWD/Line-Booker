@@ -1,6 +1,6 @@
 <%#
   Live ticket tracker. The server renders the first state; the "ticketTracker" component then
-  keeps it fresh via SSE + fetch, rings an alarm when the ticket is called, and manages alerts.
+  keeps it fresh via SSE + fetch, rings an alarm when the ticket is called, and turns on push alerts.
 %>
 <%
   const tk = view.ticket;
@@ -17,7 +17,6 @@
   x-data="ticketTracker"
   data-state-url="/t/<%= token %>/state"
   data-events-url="/t/<%= token %>/events"
-  data-alert-url="/t/<%= token %>/alert"
   data-initial="<%= JSON.stringify(view) %>"
   data-status-labels="<%= JSON.stringify(statusLabels) %>"
   data-method-labels="<%= JSON.stringify(methodLabels) %>"
@@ -40,7 +39,7 @@
 
   <section class="ticket mb-4" aria-labelledby="ticket-title">
     <div class="flex items-center justify-between gap-3 text-sm">
-      <span class="text-muted"><%= view.branch.name %> · <%= view.line.name %></span>
+      <span class="text-muted"><% if (view.company && view.company.slug) { %><a class="hover:text-gold-hi" href="/<%= view.company.slug %>"><%= view.company.name %></a><% } else { %><%= view.branch.name %><% } %> · <%= view.line.name %></span>
       <span class="badge" x-bind:class="statusClass" x-text="statusLabel"><%= statusLabels[tk.status] %></span>
     </div>
     <p id="ticket-title" class="mt-6 text-sm font-semibold text-muted"><%= owner ? t('ticket.yourNumber') : t('ticket.theNumber') %></p>
@@ -78,17 +77,9 @@
   <% if (!owner) { %>
     <p class="hint flex items-center justify-center gap-2 text-center"><%- icon('monitor') %><%= t('ticket.viewOnly') %></p>
   <% } else { %>
-  <%# Alerts: lead time + push. %>
+  <%# Alerts: one reminder ~15 minutes before the turn, then the call itself. Push turns them on for this phone. %>
   <section class="card mb-4 space-y-3" x-show="isActive" <%= active ? '' : 'x-cloak' %>>
-    <div class="flex items-center justify-between gap-3">
-      <label for="alert-lead" class="flex items-center gap-2 font-semibold"><%- icon('bell', 'text-gold') %><%= t('ticket.alertTitle') %></label>
-      <select id="alert-lead" class="input w-auto min-w-32" x-model.number="alertLead" @change="saveAlert">
-        <% alertChoices.forEach((m) => { %>
-          <option value="<%= m %>" <%= m === tk.alertLeadMinutes ? 'selected' : '' %>><%= m %> <%= t('common.minutes') %></option>
-        <% }) %>
-      </select>
-    </div>
-    <p class="hint mt-0" x-show="alertMessage" x-text="alertMessage"></p>
+    <p class="flex items-start gap-2 font-semibold"><%- icon('bell', 'mt-0.5 text-gold') %><span><%= t('ticket.reminderHint', { minutes: tk.reminderMinutes }) %></span></p>
     <% if (canEnablePush) { %>
       <button type="button" class="btn btn-secondary w-full" @click="enablePush" x-show="!pushEnabled" x-bind:disabled="pushBusy"><%- icon('smartphone') %><%= t('ticket.enablePush') %></button>
       <p class="hint" x-show="pushMessage" x-text="pushMessage"></p>

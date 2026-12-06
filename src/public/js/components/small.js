@@ -72,3 +72,54 @@ export const devInbox = () => ({
     clearInterval(this.timer);
   },
 });
+
+/**
+ * Company profile tabs. The server renders the chosen tab (?tab=…) and the links work without
+ * script; this switches tabs in place and keeps the address in step.
+ */
+export const profileTabs = () => ({
+  tab: 'lines',
+  init() {
+    this.tab = this.$el.dataset.initial || 'lines';
+  },
+  select(name) {
+    this.tab = name;
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', name);
+    url.hash = '';
+    window.history.replaceState(null, '', url);
+  },
+  /** From the header's "take a number" when there are several lines: show them. */
+  openTab(name) {
+    this.select(name);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('tabs')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  },
+  hides(name) {
+    return this.tab !== name;
+  },
+  currentFor(name) {
+    return this.tab === name ? 'page' : false;
+  },
+});
+
+/** Service form: what the customer pays (the price typed in #data-source + the booking fee). */
+export const servicePrice = () => ({
+  price: 0,
+  fee: 0,
+  init() {
+    this.fee = Number(this.$el.dataset.fee) || 0;
+    const input = document.getElementById(this.$el.dataset.source);
+    const read = () => {
+      this.price = Math.max(0, Number(input?.value) || 0);
+    };
+    read();
+    input?.addEventListener('input', read);
+  },
+  servicePart() {
+    return `$${this.price.toFixed(2)}`;
+  },
+  total() {
+    return `$${(this.price + this.fee).toFixed(2)}`;
+  },
+});

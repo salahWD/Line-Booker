@@ -1,10 +1,10 @@
 // Customer's live ticket page (/t/:token).
 // Keeps the position and estimate fresh, rings + vibrates when the ticket is called,
-// lets the customer choose the alert lead time and enable push notifications.
+// and lets the customer enable push notifications (one reminder ~15 min before, then the call).
 // Someone else who opens the link (not the account or device that took the number) only watches:
 // no alarm, no controls.
 import { connectLive } from '../lib/live.js';
-import { api, post } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import { t, dataJson } from '../lib/i18n.js';
 import { aheadText, rangeText, clockTime } from '../lib/format.js';
 import { startAlarm, unlockAudio } from '../lib/alarm.js';
@@ -22,8 +22,6 @@ const STATUS_CLASSES = {
 export default () => ({
   state: { ticket: {}, line: {}, branch: {}, estimate: null, ahead: null, updatedAt: null },
   disconnected: false,
-  alertLead: 15,
-  alertMessage: '',
   pushEnabled: false,
   pushBusy: false,
   pushMessage: '',
@@ -35,14 +33,13 @@ export default () => ({
 
   init() {
     const el = this.$el;
-    this.urls = { state: el.dataset.stateUrl, events: el.dataset.eventsUrl, alert: el.dataset.alertUrl };
+    this.urls = { state: el.dataset.stateUrl, events: el.dataset.eventsUrl };
     this.statusLabels = dataJson(el, 'statusLabels', {});
     this.methodLabels = dataJson(el, 'methodLabels', {});
     this.endMessages = dataJson(el, 'endMessages', {});
     this.owner = Boolean(el.dataset.owner);
     this.push = { config: dataJson(el, 'pushConfig'), vapidKey: el.dataset.vapidKey, sdkVersion: el.dataset.firebaseSdk };
     this.apply(dataJson(el, 'initial', this.state));
-    this.alertLead = this.state.ticket.alertLeadMinutes ?? 15;
     this.pushEnabled = 'Notification' in window && Notification.permission === 'granted' && Boolean(el.dataset.canPush);
     if (this.pushEnabled) registerServiceWorker();
     // Any tap on the page unlocks audio so the alarm can play later.
@@ -98,15 +95,6 @@ export default () => ({
   acknowledge() {
     this.alarmAck = true;
     this.silence();
-  },
-
-  async saveAlert() {
-    try {
-      await post(this.urls.alert, { minutes: this.alertLead });
-      this.alertMessage = t('alertSaved', { minutes: this.alertLead });
-    } catch (err) {
-      this.alertMessage = err.message;
-    }
   },
 
   async enablePush() {
