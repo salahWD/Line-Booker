@@ -39,24 +39,7 @@ export async function enablePush({ config, vapidKey, sdkVersion }) {
   const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
   if (!token) return 'denied';
   await post('/push/tokens', { token });
-  // While the page is open, Firebase hands messages to the page instead of showing them;
-  // the tracker already reacts to the live state, so nothing else is needed here.
+  // While the page is open, Firebase hands messages to the page instead of showing them.
   onMessage(messaging, () => {});
   return 'enabled';
-}
-
-/** Shows a local notification (used when the tracker tab is in the background). */
-export async function showLocalNotification(title, body, link) {
-  if (!pushSupported() || Notification.permission !== 'granted') return;
-  const registration = await navigator.serviceWorker.getRegistration();
-  registration?.showNotification(title, {
-    body,
-    dir: 'rtl',
-    lang: 'ar',
-    tag: 'your-turn',
-    renotify: true,
-    requireInteraction: true,
-    vibrate: [500, 200, 500, 200, 900],
-    data: { local: true, link },
-  });
 }

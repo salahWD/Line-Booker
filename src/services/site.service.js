@@ -1,14 +1,13 @@
 // The company's place of business: one per company (a `branches` row, created with the company).
-// Owners manage its booking rules, opening hours, holidays, the waiting-room display link and its
-// lines here. Customers never see the word "branch": to them it is simply the company.
+// Owners manage its booking rules, opening hours, holidays and its departments here.
+// Customers never see the word "branch": to them it is simply the company.
 import { transaction } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as branchModel from '../models/branch.model.js';
 import * as businessModel from '../models/business.model.js';
-import * as lineModel from '../models/line.model.js';
+import * as departmentModel from '../models/department.model.js';
 import * as access from './access.service.js';
 import * as audit from './audit.service.js';
-import * as realtime from './realtime.service.js';
 import { randomToken } from '../utils/codes.js';
 import { notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
@@ -25,7 +24,7 @@ async function siteSlug(companySlug, tx) {
 
 /**
  * Creates a new company's site inside the caller's transaction: the place itself, default
- * opening hours and one line, so the company can take numbers as soon as its plan is approved.
+ * opening hours and one department, ready for services and free times.
  */
 export async function createSite(tx, business) {
   const branch = await branchModel.create(
@@ -35,20 +34,16 @@ export async function createSite(tx, business) {
       slug: await siteSlug(business.slug, tx),
       city: '',
       timezone: env.DEFAULT_TIMEZONE,
-      displayToken: randomToken(),
     },
     tx,
   );
   await branchModel.replaceHours(branch.id, DEFAULT_HOURS, tx);
-  await lineModel.create(
-    { businessId: business.id, branchId: branch.id, name: t('site.defaultLine'), codePrefix: 'A', displayToken: randomToken() },
-    tx,
-  );
+  await departmentModel.create({ businessId: business.id, branchId: branch.id, name: t('site.defaultDepartment') }, tx);
   return branch;
 }
 
 /**
- * The site of the user's own company (owners and operators). A company created before
+ * The site of the user's own company (owners). A company created before
  * "one company = one place" may have none yet: it is created on first use.
  */
 export async function siteFor(user) {
@@ -106,48 +101,38 @@ export async function removeHoliday(user, holidayId) {
   await branchModel.removeHoliday(branch.id, Number(holidayId));
 }
 
-/** New secret link for the waiting-room display (the old link stops working). */
-export async function regenerateDisplayToken(user, ip) {
-  const branch = await ownedSite(user);
-  return transaction(async (tx) => {
-    const updated = await branchModel.update(branch.id, { displayToken: randomToken() }, tx);
-    await audit.log(tx, { actor: user, action: 'site.display_token', entityType: 'branch', entityId: branch.id, businessId: branch.businessId, ip });
-    return updated;
-  });
-}
+// ── Departments ────────────────────────────────────────────────
 
-// ── Lines ──────────────────────────────────────────────────────
-
-export async function listLines(user) {
+/** The owner's departments with how many services and free places each has. */
+export async function listDepartments(user) {
   const branch = await siteFor(user);
-  return { branch, lines: await lineModel.listByBranch(branch.id) };
+  const rows = await departmentModel.listWithCounts(branch.businessId);
+  return { branch, departments: rows.map((r) => ({ ...r.department, serviceCount: r.services, freeAhead: r.freeAhead })) };
 }
 
-export async function createLine(user, data, ip) {
+export async function departmentForOwner(user, departmentId) {
+  const found = await access.getDepartmentForOwner(user, departmentId);
+  access.assertOwnerOf(user, found.department.businessId);
+  return found;
+}
+
+export async function createDepartment(user, data, ip) {
   const branch = await ownedSite(user);
   return transaction(async (tx) => {
-    const line = await lineModel.create({ ...data, branchId: branch.id, businessId: branch.businessId, displayToken: randomToken() }, tx);
-    await audit.log(tx, { actor: user, action: 'line.create', entityType: 'line', entityId: line.id, businessId: branch.businessId, after: data, ip });
-    return line;
+    const department = await departmentModel.create({ ...data, branchId: branch.id, businessId: branch.businessId }, tx);
+    await audit.log(tx, { actor: user, action: 'department.create', entityType: 'department', entityId: department.id, businessId: branch.businessId, after: data, ip });
+    return department;
   });
 }
 
-export async function updateLine(user, lineId, data, ip) {
-  const { line } = await lineForOwner(user, lineId);
+export async function updateDepartment(user, departmentId, data, ip) {
+  const { department } = await departmentForOwner(user, departmentId);
   return transaction(async (tx) => {
-    const updated = await lineModel.update(line.id, data, tx);
-    const changes = audit.diff(line, data);
+    const updated = await departmentModel.update(department.id, data, tx);
+    const changes = audit.diff(department, data);
     if (Object.keys(changes.after).length) {
-      await audit.log(tx, { actor: user, action: 'line.update', entityType: 'line', entityId: line.id, businessId: line.businessId, ...changes, ip });
+      await audit.log(tx, { actor: user, action: 'department.update', entityType: 'department', entityId: department.id, businessId: department.businessId, ...changes, ip });
     }
-    // Policy or pace changes affect everyone's position/estimate → refresh live screens.
-    await realtime.notifyLineChange(tx, { lineId: line.id, branchId: line.branchId, type: 'settings' });
     return updated;
   });
-}
-
-export async function lineForOwner(user, lineId) {
-  const found = await access.getLineForStaff(user, lineId);
-  access.assertOwnerOf(user, found.line.businessId);
-  return found;
 }

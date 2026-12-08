@@ -1,32 +1,25 @@
-// Services a company sells (name + price), each served in one of its lines.
+// Services a company sells (name + price), each in one of its departments.
 import { and, eq, asc, inArray, count } from 'drizzle-orm';
-import { services, lines, appointments } from './schema/index.js';
+import { services, departments, appointments } from './schema/index.js';
 import { exec, one, insertOne, updateOne } from './db-helpers.js';
 
 export async function findById(id, tx) {
   return one(await exec(tx).select().from(services).where(eq(services.id, id)));
 }
 
-/** Service with its line (for booking: the line holds the free times). */
-export async function findWithLine(id, tx) {
-  return one(
-    await exec(tx).select({ service: services, line: lines }).from(services).innerJoin(lines, eq(lines.id, services.lineId)).where(eq(services.id, id)),
-  );
-}
-
 /**
- * Services of a company in display order. `bookableOnly` keeps the active ones whose line is
- * active too (what customers may book).
+ * Services of a company in display order, with their department. `bookableOnly` keeps the
+ * active ones whose department is active too (what customers may book).
  */
 export async function listByBusiness(businessId, { bookableOnly = false } = {}, tx) {
   const conditions = [eq(services.businessId, businessId)];
-  if (bookableOnly) conditions.push(eq(services.isActive, true), eq(lines.isActive, true));
+  if (bookableOnly) conditions.push(eq(services.isActive, true), eq(departments.isActive, true));
   return exec(tx)
-    .select({ service: services, lineName: lines.name })
+    .select({ service: services, departmentName: departments.name, departmentSort: departments.sortOrder })
     .from(services)
-    .innerJoin(lines, eq(lines.id, services.lineId))
+    .innerJoin(departments, eq(departments.id, services.departmentId))
     .where(and(...conditions))
-    .orderBy(asc(services.sortOrder), asc(services.id));
+    .orderBy(asc(departments.sortOrder), asc(departments.id), asc(services.sortOrder), asc(services.id));
 }
 
 export async function create(data, tx) {

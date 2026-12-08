@@ -1,6 +1,6 @@
 // Appointments and their event history.
 import { and, eq, inArray, desc, asc, or, like, sql, lte, lt } from 'drizzle-orm';
-import { appointments, appointmentEvents, appointmentSlots, users, lines, branches, businesses } from './schema/index.js';
+import { appointments, appointmentEvents, users, departments, branches, businesses } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 
 export async function create(data, tx) {
@@ -16,11 +16,10 @@ export async function findByIdForUpdate(id, tx) {
   return one(await tx.select().from(appointments).where(eq(appointments.id, id)).for('update'));
 }
 
-/** Full view: appointment + line + branch + business + customer. */
+/** Full view: appointment + department + company place + company + customer. */
 const detailColumns = {
   appointment: appointments,
-  lineName: lines.name,
-  lineCheckinOpenMinutes: lines.checkinOpenMinutes,
+  departmentName: departments.name,
   branchName: branches.name,
   branchSlug: branches.slug,
   timezone: branches.timezone,
@@ -38,7 +37,7 @@ function detailQuery(tx) {
   return exec(tx)
     .select(detailColumns)
     .from(appointments)
-    .innerJoin(lines, eq(lines.id, appointments.lineId))
+    .innerJoin(departments, eq(departments.id, appointments.departmentId))
     .innerJoin(branches, eq(branches.id, appointments.branchId))
     .innerJoin(businesses, eq(businesses.id, appointments.businessId))
     .innerJoin(users, eq(users.id, appointments.customerId));
@@ -57,14 +56,14 @@ export async function listForCustomer(customerId, tx) {
 }
 
 /**
- * Staff list. `branchIds` = null means all branches (platform admin).
- * Filters: date, lineId, status, q (reference or phone).
+ * Company list. `branchIds` = null means every company (platform admin).
+ * Filters: date, departmentId, status, q (reference, phone or name).
  */
-export async function listForStaff({ branchIds, date, lineId, status, q, limit = 100 }, tx) {
+export async function listForStaff({ branchIds, date, departmentId, status, q, limit = 100 }, tx) {
   const conditions = [];
   if (branchIds) conditions.push(branchIds.length ? inArray(appointments.branchId, branchIds) : sql`false`);
   if (date) conditions.push(eq(appointments.localDate, date));
-  if (lineId) conditions.push(eq(appointments.lineId, lineId));
+  if (departmentId) conditions.push(eq(appointments.departmentId, departmentId));
   if (status) conditions.push(eq(appointments.status, status));
   if (q) conditions.push(or(like(appointments.reference, `%${q}%`), like(users.phone, `%${q}%`), like(users.name, `%${q}%`)));
   return detailQuery(tx)
@@ -87,23 +86,6 @@ export async function update(id, data, tx) {
   return updateOne(appointments, id, data, tx);
 }
 
-/** The customer's confirmed or checked-in appointment on a line for a given day (if any). */
-export async function findForCustomerLineDay(customerId, lineId, localDate, tx) {
-  return one(
-    await exec(tx)
-      .select()
-      .from(appointments)
-      .where(
-        and(
-          eq(appointments.customerId, customerId),
-          eq(appointments.lineId, lineId),
-          eq(appointments.localDate, localDate),
-          inArray(appointments.status, ['confirmed', 'checked_in']),
-        ),
-      ),
-  );
-}
-
 /** Unpaid holds whose time is up. */
 export async function dueHolds(limit, tx) {
   return exec(tx)
@@ -119,23 +101,20 @@ export async function dueHolds(limit, tx) {
     .limit(limit);
 }
 
-/** Confirmed / checked-in appointments of earlier days that never completed → no-show. */
-export async function markPastAsNoShow(branchId, today, tx) {
+/**
+ * Day close: confirmed appointments of earlier days count as attended (completed) unless the
+ * company marked them as a no-show. Returns the rows it completed.
+ */
+export async function completePastDays(branchId, today, tx) {
   const past = await exec(tx)
-    .select({ id: appointments.id, slotId: appointments.slotId })
+    .select({ id: appointments.id })
     .from(appointments)
-    .where(
-      and(
-        eq(appointments.branchId, branchId),
-        inArray(appointments.status, ['confirmed', 'checked_in']),
-        lt(appointments.localDate, today),
-      ),
-    )
+    .where(and(eq(appointments.branchId, branchId), eq(appointments.status, 'confirmed'), lt(appointments.localDate, today)))
     .for('update');
   if (past.length) {
     await exec(tx)
       .update(appointments)
-      .set({ status: 'no_show', noShowAt: new Date() })
+      .set({ status: 'completed', completedAt: new Date() })
       .where(inArray(appointments.id, past.map((r) => r.id)));
   }
   return past;
@@ -170,55 +149,6 @@ export async function dueReminders(minutesBefore, limit, tx) {
       ),
     )
     .limit(limit);
-}
-
-/** Today's appointments of a line for the operator console. */
-export async function listForLineDay(lineId, localDate, tx) {
-  return exec(tx)
-    .select({
-      id: appointments.id,
-      reference: appointments.reference,
-      localTime: appointments.localTime,
-      startsAt: appointments.startsAt,
-      status: appointments.status,
-      paymentStatus: appointments.paymentStatus,
-      customerName: users.name,
-      customerPhone: users.phone,
-    })
-    .from(appointments)
-    .innerJoin(users, eq(users.id, appointments.customerId))
-    .where(
-      and(
-        eq(appointments.lineId, lineId),
-        eq(appointments.localDate, localDate),
-        inArray(appointments.status, ['confirmed', 'checked_in', 'completed', 'no_show', 'held']),
-      ),
-    )
-    .orderBy(asc(appointments.startsAt));
-}
-
-/**
- * Booked times the line must keep free today: active appointments with their slot length.
- * (The line projection in timeline.service decides which of them still block the counter.)
- */
-export async function bookedTimesForLineDay(lineId, localDate, tx) {
-  return exec(tx)
-    .select({
-      id: appointments.id,
-      status: appointments.status,
-      startsAt: appointments.startsAt,
-      durationMinutes: appointmentSlots.durationMinutes,
-    })
-    .from(appointments)
-    .innerJoin(appointmentSlots, eq(appointmentSlots.id, appointments.slotId))
-    .where(
-      and(
-        eq(appointments.lineId, lineId),
-        eq(appointments.localDate, localDate),
-        inArray(appointments.status, ['held', 'confirmed', 'checked_in']),
-      ),
-    )
-    .orderBy(asc(appointments.startsAt));
 }
 
 // ── Events ─────────────────────────────────────────────────────

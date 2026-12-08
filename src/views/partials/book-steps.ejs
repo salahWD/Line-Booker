@@ -1,0 +1,19 @@
+<%#
+  Booking steps: 1 service, 2 date and time, 3 pay. include('book-steps', { steps })
+  steps come from bookingSteps() in booking.controller: [{ n, label, href, state: done|current|next }].
+  A finished step links back when it can (choosing another service or another time).
+%>
+<nav aria-label="<%= t('book.stepsLabel') %>" class="mb-7">
+  <ol class="stepper">
+    <% steps.forEach((s) => { %>
+      <li class="is-<%= s.state %>" <%- s.state === 'current' ? 'aria-current="step"' : '' %>>
+        <% const inner = `<span class="stepper__dot">${s.state === 'done' ? icon('check') : s.n}</span><span class="stepper__label">${s.label}</span>`; %>
+        <% if (s.href) { %>
+          <a href="<%= s.href %>" class="stepper__item"><%- inner %><span class="sr-only"> (<%= t('book.stepDone') %>)</span></a>
+        <% } else { %>
+          <span class="stepper__item"><%- inner %><% if (s.state === 'done') { %><span class="sr-only"> (<%= t('book.stepDone') %>)</span><% } %></span>
+        <% } %>
+      </li>
+    <% }) %>
+  </ol>
+</nav>

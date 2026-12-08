@@ -66,10 +66,6 @@ export async function findBySlug(slug, tx) {
   return one(await exec(tx).select().from(branches).where(eq(branches.slug, slug)));
 }
 
-export async function findByDisplayToken(token, tx) {
-  return one(await exec(tx).select().from(branches).where(eq(branches.displayToken, token)));
-}
-
 export async function listByBusiness(businessId, tx) {
   return exec(tx).select().from(branches).where(eq(branches.businessId, businessId)).orderBy(asc(branches.name));
 }

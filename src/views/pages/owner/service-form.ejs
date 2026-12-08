@@ -26,10 +26,10 @@
       <%- include('../../partials/field', { name: 'durationMinutes', label: t('services.durationLabel'), type: 'number', value: s.durationMinutes, hint: t('services.durationHint'), attrs: 'min="5" max="600" dir="ltr"' }) %>
     </div>
 
-    <% if (lines.length > 1) { %>
-      <%- include('../../partials/field', { name: 'lineId', label: t('services.line'), type: 'select', required: true, value: s.lineId ?? lines[0].id, hint: t('services.lineHint'), options: lines.map((l) => [l.id, l.name]) }) %>
-    <% } else if (lines.length) { %>
-      <input type="hidden" name="lineId" value="<%= lines[0].id %>">
+    <% if (departments.length > 1) { %>
+      <%- include('../../partials/field', { name: 'departmentId', label: t('services.department'), type: 'select', required: true, value: s.departmentId ?? departments[0].id, hint: t('services.departmentHint'), options: departments.map((d) => [d.id, d.name]) }) %>
+    <% } else if (departments.length) { %>
+      <input type="hidden" name="departmentId" value="<%= departments[0].id %>">
     <% } %>
 
     <div class="grid gap-4 sm:grid-cols-2">
@@ -57,7 +57,7 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button type="submit" class="btn btn-danger btn-sm"><%- icon('trash') %><%= t('common.delete') %></button>
       </form>
-      <a class="btn btn-ghost btn-sm" href="/owner/lines/<%= service.lineId %>/slots"><%- icon('calendar') %><%= t('services.manageTimes') %></a>
+      <a class="btn btn-ghost btn-sm" href="/owner/departments/<%= service.departmentId %>/slots"><%- icon('calendar') %><%= t('services.manageTimes') %></a>
     <% } %>
   </aside>
 </div>

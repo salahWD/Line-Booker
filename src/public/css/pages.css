@@ -530,5 +530,4 @@
 .map-pop__facts { display: flex; gap: 0.8rem; margin: 0.35rem 0 0; }
 .map-pop__rating { display: inline-flex; align-items: center; gap: 0.25rem; }
 .map-pop__star { width: 0.9rem; height: 0.9rem; color: var(--color-gold); fill: currentColor; stroke-width: 1.25; }
-.map-pop__live { color: var(--color-teal); }
 

@@ -1,15 +1,12 @@
-// Staff input: operator console, owner settings, platform admin.
+// Staff input: owner (appointments, profile, settings, departments, services) and platform admin.
 import { z } from 'zod';
 import {
   requiredText, optionalText, checkbox, int, optionalInt, isoDate, hhmmTime,
   optionalPhone, arrayOf, companySlug, money, optionalChoice, optionalUrl, optionalCoordinate,
 } from './common.js';
-import { CURRENCIES, QUEUE_POLICIES, COMPANY_CATEGORIES } from '../config/constants.js';
+import { CURRENCIES, COMPANY_CATEGORIES } from '../config/constants.js';
 
-// ── Operator ───────────────────────────────────────────────────
-export const counter = z.object({ counterLabel: optionalText(40) });
-export const walkIn = z.object({ guestName: optionalText(80), phone: z.string().trim().max(30).optional() });
-export const pause = z.object({ reason: optionalText(200) });
+// ── Owner: appointments ────────────────────────────────────────
 export const staffNote = z.object({ body: requiredText(1000), kind: z.enum(['internal', 'shared']) });
 export const cancelReason = z.object({ reason: optionalText(300) });
 
@@ -67,20 +64,11 @@ export const hours = z
 
 export const holiday = z.object({ date: isoDate, reason: optionalText(120) });
 
-// ── Owner: line ────────────────────────────────────────────────
-export const line = z.object({
+// ── Owner: department ──────────────────────────────────────────
+export const department = z.object({
   name: requiredText(120),
   description: optionalText(300),
-  codePrefix: z.string().trim().toUpperCase().regex(/^[A-Z]{1,3}$/, 'حرف إنجليزي واحد إلى ثلاثة'),
-  avgMinutesPerCustomer: int(1, 240),
-  countersCount: int(1, 50),
-  queuePolicy: z.enum(QUEUE_POLICIES),
-  interleaveRatio: int(1, 10),
-  lateGraceMinutes: int(0, 240),
-  checkinOpenMinutes: int(0, 720),
-  allowRemoteJoin: checkbox,
-  requireLogin: checkbox,
-  sortOrder: int(0, 100),
+  sortOrder: int(0, 100).catch(0),
   isActive: checkbox,
 });
 
@@ -90,7 +78,7 @@ export const service = z.object({
   description: optionalText(500),
   price: z.coerce.number().min(0, 'السعر لا يكون سالباً').max(100_000).transform((v) => v.toFixed(2)),
   durationMinutes: optionalInt(5, 600),
-  lineId: int(1, 2_147_483_647),
+  departmentId: int(1, 2_147_483_647),
   sortOrder: int(0, 1000).catch(0),
   isActive: checkbox,
 });
@@ -110,31 +98,12 @@ export const slotGenerator = z
 
 export const singleSlot = z.object({ date: isoDate, time: hhmmTime, durationMinutes: int(5, 480), capacity: int(1, 50) });
 
-// ── Owner: operators ───────────────────────────────────────────
-const operatorBase = {
-  name: requiredText(80),
-  email: z.string().trim().toLowerCase().email('بريد إلكتروني غير صالح').max(160).optional().or(z.literal('')).transform((v) => v || null),
-  phone: optionalPhone,
-};
-
-export const operatorCreate = z
-  .object({ ...operatorBase, password: z.string().min(8, 'كلمة المرور 8 أحرف على الأقل').max(200) })
-  .refine((v) => v.email || v.phone, { path: ['email'], message: 'أدخل البريد الإلكتروني أو الهاتف لتسجيل الدخول' });
-
-export const operatorUpdate = z
-  .object({
-    ...operatorBase,
-    isActive: checkbox,
-    password: z.string().max(200).optional().transform((v) => v || null).refine((v) => !v || v.length >= 8, 'كلمة المرور 8 أحرف على الأقل'),
-  })
-  .refine((v) => v.email || v.phone, { path: ['email'], message: 'أدخل البريد الإلكتروني أو الهاتف لتسجيل الدخول' });
-
 export const reply = z.object({ reply: requiredText(1000) });
 
 export const reportQuery = z.object({
   from: isoDate.optional().or(z.literal('')).transform((v) => v || undefined),
   to: isoDate.optional().or(z.literal('')).transform((v) => v || undefined),
-  lineId: optionalInt(1, 2_147_483_647).optional(),
+  departmentId: optionalInt(1, 2_147_483_647).optional(),
 });
 
 // ── Platform admin ─────────────────────────────────────────────

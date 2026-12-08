@@ -1,4 +1,4 @@
-<%# Settings of the company's place: opening hours, holidays, booking rules, the waiting-room display. %>
+<%# Settings of the company's place: opening hours, holidays, booking rules. %>
 <h1 class="page-title"><%= t('owner.settings') %></h1>
 <p class="muted mb-6 mt-1"><%= t('owner.settingsIntro') %></p>
 
@@ -64,14 +64,5 @@
       </form>
     </section>
 
-    <section class="card space-y-3" id="display">
-      <h2 class="section-title"><%= t('owner.displayLink') %></h2>
-      <p class="hint mt-0"><%= t('owner.displayHint') %></p>
-      <a class="num block break-all rounded-xl bg-surface-2 p-2.5 text-sm text-gold hover:text-gold-hi" href="/display/<%= branch.displayToken %>" target="_blank" rel="noopener">/display/<%= branch.displayToken %></a>
-      <form method="post" action="/owner/settings/display-token" data-confirm="<%= t('owner.regenerateConfirm') %>">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-secondary btn-sm"><%= t('owner.regenerateToken') %></button>
-      </form>
-    </section>
   </aside>
 </div>

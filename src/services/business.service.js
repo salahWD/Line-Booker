@@ -27,7 +27,7 @@ function takenError(err) {
 
 /**
  * Self-service sign-up: creates the company (no plan yet, so nothing is public), its place of
- * business with one line, and its owner account. The owner is then sent to choose a plan.
+ * business with one department, and its owner account. The owner is then sent to choose a plan.
  */
 export async function register({ companyName, slug, category, ownerName, email, phone, password }, ip) {
   const passwordHash = await hashPassword(password);

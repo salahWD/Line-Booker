@@ -56,7 +56,7 @@ export function requireCustomer(req, res, next) {
   res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
 }
 
-/** Staff roles. Example: requireRole('business_owner', 'branch_operator') */
+/** Staff roles. Example: requireRole('business_owner', 'platform_admin') */
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (req.user && roles.includes(req.user.role)) return next();

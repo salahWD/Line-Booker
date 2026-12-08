@@ -1,6 +1,6 @@
-// Users: customers, operators, business owners and platform admins.
-import { and, eq, inArray, or, asc, sql } from 'drizzle-orm';
-import { users, operatorBranches, businesses } from './schema/index.js';
+// Users: customers, business owners and platform admins.
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
+import { users, businesses } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 
 export async function findById(id, tx) {
@@ -32,7 +32,7 @@ export async function findStaffByIdentifier({ email, phone }, tx) {
     await exec(tx)
       .select()
       .from(users)
-      .where(and(or(...conditions), inArray(users.role, ['platform_admin', 'business_owner', 'branch_operator']))),
+      .where(and(or(...conditions), inArray(users.role, ['platform_admin', 'business_owner']))),
   );
 }
 
@@ -46,30 +46,6 @@ export async function update(id, data, tx) {
 
 export async function touchLogin(id, tx) {
   await exec(tx).update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, id));
-}
-
-export async function listOperators(businessId, tx) {
-  return exec(tx)
-    .select()
-    .from(users)
-    .where(and(eq(users.businessId, businessId), eq(users.role, 'branch_operator')))
-    .orderBy(asc(users.name));
-}
-
-export async function operatorBranchIds(userId, tx) {
-  const rows = await exec(tx)
-    .select({ branchId: operatorBranches.branchId })
-    .from(operatorBranches)
-    .where(eq(operatorBranches.userId, userId));
-  return rows.map((r) => r.branchId);
-}
-
-/** Replace an operator's branch assignments. */
-export async function setOperatorBranches(userId, branchIds, tx) {
-  await exec(tx).delete(operatorBranches).where(eq(operatorBranches.userId, userId));
-  if (branchIds.length) {
-    await exec(tx).insert(operatorBranches).values(branchIds.map((branchId) => ({ userId, branchId })));
-  }
 }
 
 export async function countByRole(tx) {

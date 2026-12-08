@@ -1,6 +1,6 @@
 <a class="back-link" href="/me/appointments/<%= a.reference %>"><%- icon('back') %><%= t('common.back') %></a>
 <h1 class="page-title mb-1 mt-3"><%= t('appointment.rescheduleTitle') %></h1>
-<p class="muted mb-6"><%= view.branchName %> · <%= view.lineName %> — <%= t('appointment.when') %>: <%= fmt.date(a.localDate, view.timezone) %> <span class="num"><%= fmt.hhmm(a.localTime) %></span></p>
+<p class="muted mb-6"><%= view.businessName %> · <%= a.serviceName || view.departmentName %> — <%= t('appointment.when') %>: <%= fmt.date(a.localDate, view.timezone) %> <span class="num"><%= fmt.hhmm(a.localTime) %></span></p>
 
 <% if (!dates.length) { %>
   <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar' }) %>
@@ -21,9 +21,6 @@
       <fieldset class="grid grid-cols-3 gap-2 sm:grid-cols-6">
         <legend class="sr-only"><%= t('appointment.chooseTime') %></legend>
         <% slots.forEach((s) => { %>
-          <% if (s.blockedByLine) { %>
-            <span class="slot is-blocked num font-semibold line-through" title="<%= t('appointment.lineBusyHint') %>"><%= s.time %></span>
-            <% return; } %>
           <label class="cursor-pointer">
             <input type="radio" name="slotId" value="<%= s.id %>" class="peer sr-only" required>
             <span class="slot num text-lg font-semibold"><%= s.time %></span>

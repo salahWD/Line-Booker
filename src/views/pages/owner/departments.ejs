@@ -1,0 +1,26 @@
+<%# The company's departments: each has its own free times; each service belongs to one department. %>
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="page-title"><%= t('owner.departments') %></h1>
+    <p class="muted mt-1 max-w-xl"><%= t('owner.departmentsIntro') %></p>
+  </div>
+  <a class="btn btn-primary" href="/owner/departments/new"><%- icon('plus') %><%= t('owner.newDepartment') %></a>
+</div>
+
+<ul class="rows">
+  <% list.forEach((d) => { %>
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
+      <span class="min-w-0 flex-1">
+        <span class="block font-semibold"><%= d.name %><% if (!d.isActive) { %> <span class="badge badge-gray ms-1"><%= t('common.inactive') %></span><% } %></span>
+        <span class="block text-sm text-muted">
+          <%= t('owner.servicesCount', { count: d.serviceCount }) %> ·
+          <% if (d.freeAhead) { %><span class="text-teal"><%= t('owner.freeAhead', { count: d.freeAhead }) %></span><% } else { %><span class="text-warn"><%= t('owner.noFreeTimes') %></span><% } %>
+        </span>
+      </span>
+      <span class="flex flex-wrap gap-1.5">
+        <a class="btn btn-secondary btn-sm" href="/owner/departments/<%= d.id %>/slots"><%- icon('calendar') %><%= t('owner.manageSlots') %></a>
+        <a class="btn btn-ghost btn-sm" href="/owner/departments/<%= d.id %>/edit"><%- icon('edit') %><%= t('common.edit') %></a>
+      </span>
+    </li>
+  <% }) %>
+</ul>

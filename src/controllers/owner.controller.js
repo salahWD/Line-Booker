@@ -1,21 +1,22 @@
-// Business owner: dashboard, the company profile (public page), settings (hours, holidays,
-// booking rules, display), services, lines + free times, staff, reports, reviews, audit.
+// Business owner: dashboard, appointments (attendance, notes, cancel), the company profile (public
+// page), settings (hours, holidays, booking rules), departments + their free times, services,
+// reports, reviews, audit.
 import QRCode from 'qrcode';
 import * as siteService from '../services/site.service.js';
 import * as businessService from '../services/business.service.js';
 import * as catalog from '../services/catalog.service.js';
-import * as staffService from '../services/staff.service.js';
 import * as availability from '../services/availability.service.js';
+import * as appointments from '../services/appointment.service.js';
+import * as notes from '../services/note.service.js';
 import * as reportService from '../services/report.service.js';
 import * as reviewService from '../services/review.service.js';
 import * as settings from '../services/settings.service.js';
 import * as planModel from '../models/plan.model.js';
-import * as lineModel from '../models/line.model.js';
 import { absolute, companyPath } from '../utils/links.js';
 import { parse } from '../middleware/validate.js';
 import { discardImages, mediaUrl } from '../middleware/media.js';
 import * as v from '../validators/staff.validators.js';
-import { COMPANY_CATEGORIES, MAX_PROFILE_PHOTOS, QUEUE_POLICIES, SERVICE_CURRENCY } from '../config/constants.js';
+import { APPOINTMENT_STATUSES, COMPANY_CATEGORIES, MAX_PROFILE_PHOTOS, SERVICE_CURRENCY } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { isoDate } from '../validators/common.js';
 import { toCsv, sendCsv } from '../utils/csv.js';
@@ -28,31 +29,91 @@ const staffLayout = { layout: 'layouts/staff' };
 
 export async function dashboard(req, res) {
   const business = await businessService.findForOwner(req.user);
-  const [today, plan, branch, services] = await Promise.all([
+  const [numbers, plan, branch, services] = await Promise.all([
     reportService.ownerDashboard(req.user),
     planModel.findById(business.planId),
     siteService.siteFor(req.user),
     catalog.listForOwner(req.user),
   ]);
-  const lines = await lineModel.listByBranch(branch.id);
+  const today = todayIn(branch.timezone);
+  const agenda = await appointments.listForStaff(req.user, { date: today });
+  const { departments } = await siteService.listDepartments(req.user);
   // What a new company still has to do before customers see a complete page.
   const todo = [
     !business.logoPath && { href: '/owner/profile#images', label: t('owner.todoLogo') },
     (!branch.city || branch.latitude == null) && { href: '/owner/profile#location', label: t('owner.todoLocation') },
     !business.description && { href: '/owner/profile', label: t('owner.todoDescription') },
     !services.length && { href: '/owner/services/new', label: t('owner.todoServices') },
+    services.length > 0 && departments.every((d) => !d.freeAhead) && { href: '/owner/departments', label: t('owner.todoTimes') },
   ].filter(Boolean);
   res.render('pages/owner/dashboard', {
     ...staffLayout,
     title: t('owner.title'),
-    today: today[0] ?? null,
+    numbers,
+    agenda: agenda.filter((x) => x.appointment.status !== 'expired' && x.appointment.status !== 'cancelled'),
     business,
     plan,
-    lines,
+    branch,
     todo,
     stats: { bookings: business.bookingsCount, rating: business.ratingCount ? Number(business.ratingAvg) : null, reviews: business.ratingCount },
     companyLink: absolute(companyPath(business)),
   });
+}
+
+// ── Appointments ─────────────────────────────────────────────────
+
+export async function appointmentsPage(req, res) {
+  const [branch, { departments }] = await Promise.all([siteService.siteFor(req.user), siteService.listDepartments(req.user)]);
+  const q = String(req.query.q ?? '').trim().slice(0, 60);
+  const date = req.query.date === 'all' || q ? null : (isoDate.safeParse(req.query.date).success ? req.query.date : todayIn(branch.timezone));
+  const status = APPOINTMENT_STATUSES.includes(req.query.status) ? req.query.status : null;
+  const departmentId = Number(req.query.departmentId) || null;
+  const list = await appointments.listForStaff(req.user, { date, departmentId, status, q });
+  res.render('pages/owner/appointments', {
+    ...staffLayout,
+    title: t('owner.appointments'),
+    list,
+    departments,
+    filters: { date: date ?? '', departmentId, status, q },
+    statuses: APPOINTMENT_STATUSES,
+    today: todayIn(branch.timezone),
+  });
+}
+
+export async function appointmentPage(req, res) {
+  const view = await appointments.staffView(req.user, req.params.id);
+  const a = view.appointment;
+  const started = new Date(a.startsAt) <= new Date();
+  res.render('pages/owner/appointment', {
+    ...staffLayout,
+    title: a.reference,
+    view,
+    a,
+    canMarkAttended: started && ['confirmed', 'no_show'].includes(a.status),
+    canMarkNoShow: started && ['confirmed', 'completed'].includes(a.status),
+    canCancel: ['held', 'confirmed'].includes(a.status),
+  });
+}
+
+export async function appointmentAttendance(req, res) {
+  const outcome = req.params.outcome === 'attended' ? 'attended' : req.params.outcome === 'no-show' ? 'no_show' : null;
+  await appointments.markAttendance(req.user, req.params.id, outcome);
+  req.flash('success', outcome === 'attended' ? t('owner.attendanceSaved') : t('owner.noShowSaved'));
+  res.redirect(`/owner/appointments/${req.params.id}`);
+}
+
+export async function appointmentCancel(req, res) {
+  const { reason } = parse(v.cancelReason, req.body);
+  await appointments.cancelByStaff(req.user, req.params.id, reason, clientIp(req));
+  req.flash('success', t('owner.cancelledByCompany'));
+  res.redirect(`/owner/appointments/${req.params.id}`);
+}
+
+export async function appointmentNote(req, res) {
+  const { body, kind } = parse(v.staffNote, req.body);
+  await notes.addStaffNote(req.user, req.params.id, kind, body);
+  req.flash('success', t('notes.added'));
+  res.redirect(`/owner/appointments/${req.params.id}#notes`);
 }
 
 // ── Company profile (the public page) ────────────────────────────
@@ -130,7 +191,7 @@ export async function deletePhoto(req, res) {
   res.redirect('/owner/profile#photos');
 }
 
-// ── Settings: booking rules, hours, holidays, display ────────────
+// ── Settings: booking rules, hours, holidays ─────────────────────
 
 export async function settingsPage(req, res) {
   const data = await siteService.settingsData(req.user);
@@ -163,32 +224,26 @@ export async function removeHoliday(req, res) {
   res.redirect('/owner/settings#holidays');
 }
 
-export async function regenerateDisplay(req, res) {
-  await siteService.regenerateDisplayToken(req.user, clientIp(req));
-  req.flash('success', t('common.saved'));
-  res.redirect('/owner/settings#display');
-}
-
 // ── Services ─────────────────────────────────────────────────────
 
 export async function services(req, res) {
-  const [list, { lines }, fee] = await Promise.all([catalog.listForOwner(req.user), siteService.listLines(req.user), settings.platformFee()]);
+  const [list, { departments }, fee] = await Promise.all([catalog.listForOwner(req.user), siteService.listDepartments(req.user), settings.platformFee()]);
   res.render('pages/owner/services', {
     ...staffLayout,
     title: t('services.title'),
     list: list.map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), totalText: formatMoney(s.price.total, SERVICE_CURRENCY) })),
-    lineCount: lines.length,
+    departmentCount: departments.length,
     platformFee: moneyInText(fee, SERVICE_CURRENCY),
   });
 }
 
 async function serviceForm(req, res, service) {
-  const [{ lines }, fee] = await Promise.all([siteService.listLines(req.user), settings.platformFee()]);
+  const [{ departments }, fee] = await Promise.all([siteService.listDepartments(req.user), settings.platformFee()]);
   res.render('pages/owner/service-form', {
     ...staffLayout,
     title: service ? t('services.edit') : t('services.new'),
     service,
-    lines,
+    departments,
     platformFee: Number(fee),
   });
 }
@@ -219,47 +274,55 @@ export async function deleteService(req, res) {
   res.redirect('/owner/services');
 }
 
-// ── Lines ────────────────────────────────────────────────────────
+// ── Departments ──────────────────────────────────────────────────
 
-export async function lines(req, res) {
-  const { branch, lines: list } = await siteService.listLines(req.user);
-  res.render('pages/owner/lines', { ...staffLayout, title: t('owner.lines'), branch, list });
+export async function departments(req, res) {
+  const { branch, departments: list } = await siteService.listDepartments(req.user);
+  // A single department goes straight to its free times: most companies never need another.
+  if (list.length === 1 && req.query.all !== '1') return res.redirect(`/owner/departments/${list[0].id}/slots`);
+  res.render('pages/owner/departments', { ...staffLayout, title: t('owner.departments'), branch, list });
 }
 
-export async function newLine(req, res) {
-  res.render('pages/owner/line-form', { ...staffLayout, title: t('owner.newLine'), line: null, policies: QUEUE_POLICIES });
+export async function newDepartment(req, res) {
+  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.newDepartment'), department: null });
 }
 
-export async function createLine(req, res) {
-  const data = parse(v.line, req.body);
-  const line = await siteService.createLine(req.user, data, clientIp(req));
-  req.flash('success', t('owner.lineCreated'));
-  res.redirect(`/owner/lines/${line.id}/edit`);
+export async function createDepartment(req, res) {
+  const data = parse(v.department, req.body);
+  const department = await siteService.createDepartment(req.user, data, clientIp(req));
+  req.flash('success', t('owner.departmentCreated'));
+  res.redirect(`/owner/departments/${department.id}/slots`);
 }
 
-export async function editLine(req, res) {
-  const { line, branch } = await siteService.lineForOwner(req.user, req.params.lineId);
-  res.render('pages/owner/line-form', { ...staffLayout, title: t('owner.editLine'), branch, line, policies: QUEUE_POLICIES });
+export async function editDepartment(req, res) {
+  const { department } = await siteService.departmentForOwner(req.user, req.params.departmentId);
+  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.editDepartment'), department });
 }
 
-export async function updateLine(req, res) {
-  const data = parse(v.line, req.body);
-  await siteService.updateLine(req.user, req.params.lineId, data, clientIp(req));
+export async function updateDepartment(req, res) {
+  const data = parse(v.department, req.body);
+  await siteService.updateDepartment(req.user, req.params.departmentId, data, clientIp(req));
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/lines/${req.params.lineId}/edit`);
+  res.redirect('/owner/departments?all=1');
 }
 
-// ── Slots (free appointment times) ───────────────────────────────
+// ── Slots (free appointment times of a department) ───────────────
+
+const slotsHref = (departmentId, date) => `/owner/departments/${departmentId}/slots?date=${date}`;
 
 export async function slots(req, res) {
-  const { line, branch } = await siteService.lineForOwner(req.user, req.params.lineId);
+  const [{ department, branch }, { departments: all }] = await Promise.all([
+    siteService.departmentForOwner(req.user, req.params.departmentId),
+    siteService.listDepartments(req.user),
+  ]);
   const today = todayIn(branch.timezone);
   const date = isoDate.safeParse(req.query.date).success ? req.query.date : today;
-  const day = await availability.daySlots(req.user, line.id, date);
+  const day = await availability.daySlots(req.user, department.id, date);
   res.render('pages/owner/slots', {
     ...staffLayout,
-    title: t('owner.slotsTitle', { line: line.name }),
-    line,
+    title: t('owner.slotsTitle', { department: department.name }),
+    department,
+    departments: all,
     branch,
     date,
     prevDate: addDays(date, -1),
@@ -272,64 +335,34 @@ export async function slots(req, res) {
 
 export async function generateSlots(req, res) {
   const data = parse(v.slotGenerator, req.body);
-  const created = await availability.generateSlots(req.user, req.params.lineId, data, clientIp(req));
+  const created = await availability.generateSlots(req.user, req.params.departmentId, data, clientIp(req));
   req.flash('success', t('owner.generated', { count: created }));
-  res.redirect(`/owner/lines/${req.params.lineId}/slots?date=${data.fromDate}`);
+  res.redirect(slotsHref(req.params.departmentId, data.fromDate));
 }
 
 export async function addSlot(req, res) {
   const data = parse(v.singleSlot, req.body);
-  await availability.addSlot(req.user, req.params.lineId, data);
+  await availability.addSlot(req.user, req.params.departmentId, data);
   req.flash('success', t('common.saved'));
-  res.redirect(`/owner/lines/${req.params.lineId}/slots?date=${data.date}`);
+  res.redirect(slotsHref(req.params.departmentId, data.date));
 }
 
 export async function toggleSlot(req, res) {
   const slot = await availability.setSlotOpen(req.user, req.params.slotId, req.body.open === '1');
-  res.redirect(`/owner/lines/${slot.lineId}/slots?date=${slot.localDate}`);
+  res.redirect(slotsHref(slot.departmentId, slot.localDate));
 }
 
 export async function deleteSlot(req, res) {
   const slot = await availability.deleteSlot(req.user, req.params.slotId);
   req.flash('success', t('owner.slotDeleted'));
-  res.redirect(`/owner/lines/${slot.lineId}/slots?date=${slot.localDate}`);
+  res.redirect(slotsHref(slot.departmentId, slot.localDate));
 }
 
 export async function closeDay(req, res) {
   const { date } = parse(v.holiday.pick({ date: true }), req.body);
-  const count = await availability.closeDay(req.user, req.params.lineId, date, clientIp(req));
+  const count = await availability.closeDay(req.user, req.params.departmentId, date, clientIp(req));
   req.flash('success', t('owner.dayClosed', { count }));
-  res.redirect(`/owner/lines/${req.params.lineId}/slots?date=${date}`);
-}
-
-// ── Staff (operators) ────────────────────────────────────────────
-
-export async function operators(req, res) {
-  const list = await staffService.listOperators(req.user);
-  res.render('pages/owner/operators', { ...staffLayout, title: t('owner.operators'), list });
-}
-
-export async function newOperator(req, res) {
-  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.newOperator'), operator: null });
-}
-
-export async function createOperator(req, res) {
-  const data = parse(v.operatorCreate, req.body);
-  await staffService.createOperator(req.user, data, clientIp(req));
-  req.flash('success', t('owner.operatorCreated'));
-  res.redirect('/owner/operators');
-}
-
-export async function editOperator(req, res) {
-  const operator = await staffService.getOperator(req.user, req.params.id);
-  res.render('pages/owner/operator-form', { ...staffLayout, title: t('owner.editOperator'), operator });
-}
-
-export async function updateOperator(req, res) {
-  const data = parse(v.operatorUpdate, req.body);
-  await staffService.updateOperator(req.user, req.params.id, data, clientIp(req));
-  req.flash('success', t('common.saved'));
-  res.redirect('/owner/operators');
+  res.redirect(slotsHref(req.params.departmentId, date));
 }
 
 // ── Reports ──────────────────────────────────────────────────────
@@ -340,27 +373,14 @@ async function reportData(req) {
 }
 
 export async function reports(req, res) {
-  const [report, { lines: lineList }] = await Promise.all([reportData(req), siteService.listLines(req.user)]);
-  res.render('pages/owner/reports', { ...staffLayout, title: t('reports.title'), report, lines: lineList });
+  const [report, { departments: list }] = await Promise.all([reportData(req), siteService.listDepartments(req.user)]);
+  res.render('pages/owner/reports', { ...staffLayout, title: t('reports.title'), report, departments: list });
 }
 
 export async function exportCsv(req, res) {
   const report = await reportData(req);
   const { from, to } = report.period;
   const type = req.query.type;
-  if (type === 'tickets') {
-    return sendCsv(res, `tickets-${from}-${to}.csv`, toCsv(report.tickets, [
-      { key: 'line_name', label: t('common.line') },
-      { key: 'total', label: t('reports.tickets') },
-      { key: 'walk_ins', label: t('reports.walkIns') },
-      { key: 'from_appointments', label: t('reports.fromAppointments') },
-      { key: 'served', label: t('reports.served') },
-      { key: 'avg_wait', label: `${t('reports.avgWait')} (${t('reports.minutesUnit')})` },
-      { key: 'p90_wait', label: `${t('reports.p90Wait')} (${t('reports.minutesUnit')})` },
-      { key: 'accuracy', label: `${t('reports.accuracy')} %` },
-      { key: 'mae', label: `${t('reports.mae')} (${t('reports.minutesUnit')})` },
-    ]));
-  }
   if (type === 'fees') {
     return sendCsv(res, `income-${from}-${to}.csv`, toCsv(report.fees, [
       { key: 'service_name', label: t('services.service') },
@@ -377,12 +397,11 @@ export async function exportCsv(req, res) {
       { key: 'completed', label: t('reports.attended') },
       { key: 'noShow', label: t('reports.noShows') },
       { key: 'cancelled', label: t('reports.cancellations') },
-      { key: 'tickets', label: t('reports.tickets') },
-      { key: 'avgWait', label: t('reports.avgWait') },
+      { key: 'open', label: t('reports.open') },
     ]));
   }
   return sendCsv(res, `appointments-${from}-${to}.csv`, toCsv(report.appointments, [
-    { key: 'line_name', label: t('common.line') },
+    { key: 'service_name', label: t('services.service') },
     { key: 'total', label: t('reports.appointments') },
     { key: 'completed', label: t('reports.attended') },
     { key: 'no_show', label: t('reports.noShows') },

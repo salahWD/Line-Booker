@@ -3,7 +3,6 @@ import * as otp from '../services/otp.service.js';
 import * as auth from '../services/auth.service.js';
 import * as businessService from '../services/business.service.js';
 import * as planService from '../services/plan.service.js';
-import * as lineService from '../services/line.service.js';
 import { loginSession, logoutSession } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
@@ -11,7 +10,7 @@ import { safeNext, clientIp } from '../utils/http.js';
 import { t } from '../locales/ar.js';
 import { COMPANY_CATEGORIES } from '../config/constants.js';
 
-const STAFF_HOME = { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator' };
+const STAFF_HOME = { platform_admin: '/admin', business_owner: '/owner' };
 
 export function showLogin(req, res) {
   if (req.user?.role === 'customer') return res.redirect(safeNext(req.query.next, '/me'));
@@ -52,8 +51,6 @@ export async function verifyCode(req, res) {
   await otp.verifyCode(phone, code);
   const user = await auth.customerFromVerifiedPhone(phone);
   await loginSession(req, user.id);
-  // Numbers taken on this device as a guest now belong to the account.
-  await lineService.claimGuestTickets(user, req.deviceHash);
   const target = safeNext(next, '/me');
   res.redirect(user.name ? target : `/welcome?next=${encodeURIComponent(target)}`);
 }

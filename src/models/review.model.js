@@ -1,6 +1,6 @@
 // Reviews: one per completed appointment, with an optional owner reply.
 import { and, eq, desc, inArray, sql } from 'drizzle-orm';
-import { reviews, users, branches, lines, appointments } from './schema/index.js';
+import { reviews, users, branches, departments, appointments } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 
 export async function create(data, tx) {
@@ -23,7 +23,8 @@ const listColumns = {
   review: reviews,
   customerName: users.name,
   branchName: branches.name,
-  lineName: lines.name,
+  departmentName: departments.name,
+  serviceName: appointments.serviceName,
   reference: appointments.reference,
 };
 
@@ -33,7 +34,7 @@ export async function listForBranch(branchId, limit, tx) {
     .from(reviews)
     .innerJoin(users, eq(users.id, reviews.customerId))
     .innerJoin(branches, eq(branches.id, reviews.branchId))
-    .innerJoin(lines, eq(lines.id, reviews.lineId))
+    .innerJoin(departments, eq(departments.id, reviews.departmentId))
     .innerJoin(appointments, eq(appointments.id, reviews.appointmentId))
     .where(eq(reviews.branchId, branchId))
     .orderBy(desc(reviews.createdAt))
@@ -48,7 +49,7 @@ export async function listForBusiness(businessId, { branchId } = {}, tx) {
     .from(reviews)
     .innerJoin(users, eq(users.id, reviews.customerId))
     .innerJoin(branches, eq(branches.id, reviews.branchId))
-    .innerJoin(lines, eq(lines.id, reviews.lineId))
+    .innerJoin(departments, eq(departments.id, reviews.departmentId))
     .innerJoin(appointments, eq(appointments.id, reviews.appointmentId))
     .where(and(...conditions))
     .orderBy(desc(reviews.createdAt))

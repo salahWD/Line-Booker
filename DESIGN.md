@@ -1,9 +1,9 @@
 # Design: one visual world for the whole app
 
 Every screen shares the landing page's world: a deep green-black ground, brass for action, teal for
-"live", a Kufi display face for titles. The companies' page (`/business`) plays it loud (a Persuade
-page); the search page (`/`), the company profiles, the customer screens and the staff dashboards play
-it quietly (screens people operate).
+success, a Kufi display face for titles. The page for clinics and centres (`/business`) plays it loud
+(a Persuade page); the search page (`/`), the company profiles, the booking steps, the customer screens
+and the staff dashboards play it quietly (screens people operate).
 
 Files:
 - Tokens and app components: `src/public/css/input.css` (`@theme static` holds every value once).
@@ -12,13 +12,16 @@ Files:
   `src/public/js/landing.js`.
 - Search, profiles, maps: `src/public/css/pages.css` (`x-` search page, `p-` company profile, `o-` owner
   profile editor, `map-` maps), `src/views/pages/public/home.ejs`, `profile.ejs`, `src/public/js/maps.js`.
+- Booking steps: `src/views/pages/customer/book-service.ejs` (1), `book-slot.ejs` (2), `pay.ejs` (3),
+  with `partials/book-steps.ejs` (the stepper) and `partials/book-company.ejs` (the company chip).
 - Icons: `src/utils/icons.js`, available in every view as `icon(name, cls)` and `stars(rating)`.
 
 ## Idea
-The page proves the product's one mechanism instead of claiming it: **booked times come first and the
-line flows around them.** The landing hero shows a live ticket counting down; the pinned "moment"
-section plays a day agenda where walk-ins fill the gaps between bookings. The customer's real ticket
-page (`/t/:token`) is the same object at life size, so the promise and the product look alike.
+The page proves the product instead of claiming it: **a visit is booked and paid before the patient
+arrives.** The landing hero is a phone playing the real booking steps (a time is picked, the pay step
+slides in, the visit is confirmed); the pinned "moment" walks one department's day from free times
+to held, confirmed, reminded and attended. The customer's real step 2 and step 3 are the same objects at
+life size, so the promise and the product look alike.
 
 ## Tokens (`input.css`, `@theme static`)
 | Role | Token | Value |
@@ -28,53 +31,57 @@ page (`/t/:token`) is the same object at life size, so the promise and the produ
 | Lines | `line`, `line-strong` | ink at 10% / 20% |
 | Text | `ink`, `ink-2`, `muted`, `faint` | `#f1efe6`, `#d6d8cf`, `#a5b0aa` (7:1), `#808c86` (4.6:1, placeholders) |
 | Brass (primary action, selection) | `gold`, `gold-hi`, `gold-ink` | `#d2b16f`, hover `#e2c78d`, text on brass `#17120a` |
-| Live, success | `teal` = `ok` | `#62c6b6` |
-| Attention (called, held, awaiting) | `warn` | `#e7b24a` |
+| Success (confirmed, attended) | `teal` = `ok` | `#62c6b6` |
+| Attention (held, unpaid) | `warn` | `#e7b24a` |
 | Danger (no-show, rejected) | `danger` | `#ec8b7c` |
-| Info (waiting, awaiting check) | `info` | `#93b7dc` |
+| Info (awaiting verification) | `info` | `#93b7dc` |
 | Bone (landing plans band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#f1eee5`, `#13201c`, `#53605a` |
 
 Use the tokens as Tailwind utilities (`bg-surface`, `text-muted`, `border-line`, `bg-gold/10`). Never
 reach for Tailwind's stock palette (`slate`, `emerald`…) in views.
 
-Dark everywhere: customers read the tracker on phones in waiting rooms and on the street, and staff
-keep the console open at a desk all day; the light text keeps 7:1 or more. No violet, no gradient
-text, no glass blur, no emoji or Unicode glyphs as icons.
+Dark everywhere: patients book on their phones at home, in the street or in a waiting room, and owners
+keep the dashboard open at a reception desk all day; the light text keeps 7:1 or more. No violet, no
+gradient text, no glass blur, no emoji or Unicode glyphs as icons.
 
 ## Type
 - Display: **Reem Kufi Variable** (self-hosted, `@fontsource-variable/reem-kufi`), weight 500–600,
   `word-spacing: 0.14em` (its word space is narrow after ر/د/و). Never letter-spacing on Arabic.
-  Used for page titles (`.page-title`), `.display` headings, ticket numbers and big times/amounts.
+  Used for page titles (`.page-title`), `.display` headings, appointment times and big amounts. A
+  company's one-letter logo stays in Plex: Kufi's isolated letters read ambiguously that small.
 - Text: IBM Plex Sans Arabic 400/600 for everything read or operated: labels, buttons, tables, data.
 - Digits stay Western (`latn`). `.num` isolates codes, times and amounts left-to-right; never put it on
-  a mixed Arabic + number string ("12–15 دقيقة") or on Arabic words.
+  a mixed Arabic + number string ("20 دقيقة") or on Arabic words. Don't end a sentence with a number and
+  a full stop where it can wrap: the stop jumps to the start of the line.
 
 ## Layout: minimal, user-first
 Every screen answers "what does this person want to do here?" and puts that first; the rest waits.
-- **One primary action per screen, in reach.** Search: the box, then the results. Company profile: "خذ
-  رقماً" and "احجز موعداً" under the header (one tap to a number when the company has one line). Ticket: the number and when it's your turn. Booking: day, time, confirm (the confirm bar
-  sticks to the bottom on phones). Operator: "call next" with who is next.
-- **Numbers over sentences.** Show the count, the time, the amount; drop paragraphs that explain the UI.
-  A short hint only where a choice could go wrong (the booking fee, blocked times).
-- **Fold the rest.** Hours, reviews, queue rules, notes, history and policies sit in `.disclosure`
-  rows (open in place, no modals).
-- **Lists are rows, not card grids** (`.rows` + `.row-link`): search results, services, upcoming
-  appointments, lines. Photos are the one grid.
+- **One primary action per screen, in reach.** Search: the box, then the results. Company profile:
+  "احجز موعداً" under the header. Booking: one step per screen (service → day and time → pay), the
+  stepper on top, the total and "continue" in a bar that sticks to the bottom on phones. Appointment:
+  the time, then pay or cancel. Owner: today's agenda first.
+- **Numbers over sentences.** Show the time, the amount, the count; drop paragraphs that explain the UI.
+  A short hint only where a choice could go wrong (the booking fee, the hold countdown).
+- **Fold the rest.** Hours, reviews, notes, history and policies sit in `.disclosure` rows (open in
+  place, no modals).
+- **Lists are rows, not card grids** (`.rows` + `.row-link`): search results, services (grouped by
+  department), upcoming appointments, departments. Photos are the one grid.
 - **Show state only when it matters.** A badge when something needs attention (unpaid, awaiting,
-  closed), not for the normal case.
+  rejected), not for the normal case.
 
 ## Components (`input.css`)
 - `.card` (surface, hairline, soft offset shadow); a linked card lifts 2px and takes a brass edge.
-- `.glow-card` / `.ticket`: a card with the brass light at the top. `.ticket` adds the torn-stub divider
-  (`.ticket__tear`) and the display number (`.ticket__num`). Used for the customer ticket, appointment
-  times, sign-in forms and the operator's "call next" panel.
-- `.masthead__title`: a public page title (Kufi, fluid size), with `.meta-row` under it.
+- `.glow-card` / `.ticket`: a card with the brass light at the top; `.ticket__num` is the big display
+  time. Used for the next appointment, the appointment page and sign-in forms.
+- `.stepper` (booking steps): `li.is-done` (a check, links back), `.is-current` (brass dot with a glow),
+  `.is-next`; labels of other steps hide under 380px.
+- `.meta-row` under a public title.
 - Search page: `.x-search` (the pill search box), `.x-cat` category chips (a scrolling strip on
-  phones), `.x-sort` tabs, `.x-result` rows (avatar, name, category · city · km, rating/bookings/waiting,
+  phones), `.x-sort` tabs, `.x-result` rows (avatar, name, category · city · km, rating/bookings,
   "from $X" on the end side), and the sticky `.map-frame` beside the list (a toggle on phones).
 - Company profile: `.p-cover` + `.p-avatar` (logo or the name's first letter), `.p-stats` (bookings,
-  rating, waiting now), `.p-contacts` pills, `.p-tab` tabs (Alpine `profileTabs`, links without script),
-  `.p-photo` grid.
+  rating, next free time), `.p-contacts` pills, `.p-tab` tabs (Alpine `profileTabs`, links without
+  script), `.p-photo` grid.
 - Maps: `.map-frame` (rounded, hairline, ground-2 behind the tiles). OpenStreetMap tiles are turned to
   night with one filter on the tile pane (`invert hue-rotate(180deg)` then muted), so streets read as
   faint ink on green-black. Pins are CSS brass drops (`.map-pin`), teal when their row is pointed at;
@@ -85,31 +92,36 @@ Every screen answers "what does this person want to do here?" and puts that firs
 - `.btn` + `-primary` (brass) / `-secondary` (hairline) / `-danger` / `-warning` / `-ghost`, sizes
   `-sm` `-lg` `-icon`: one pill shape, hover up 1px, press to .985.
 - `.input` (inset on ground-2, brass focus), `.prefix-field`, `.file-input`, `.checkbox`, `.label`, `.hint`.
-- `.badge-*`, `.alert-*` (tint + matching edge; the icon carries the colour), `.chip`, `.slot`, `.step`.
-- `.table` (number cells align with the headers), `.stat`, `.nav-link`, `.back-link`, `.link`, `.live-dot`.
+- `.badge-*`, `.alert-*` (tint + matching edge; the icon carries the colour), `.chip` (days), `.slot`
+  (a time drawn as a radio tile), `.step`.
+- `.table` (number cells align with the headers), `.stat`, `.nav-link`, `.back-link`, `.link`.
 - Staff shell: `.staff-shell` = sidebar (`.staff-side`, ground-2) on wide screens, a top bar with a
   scrolling strip (`.staff-top`, `.staff-strip`) below 1024px.
 - Empty states: `include('empty', { message, iconName, action })`.
 
 ## Motion
-1. **Landing:** the hero entrance (word rise, fade-up, device settle) and one pinned, scroll-scrubbed
-   moment (`#priority`). Loops cycle every 3.2 s and stop off-screen or in a hidden tab.
+1. **Landing:** the hero entrance (word rise, fade-up, device settle), the hero phone's loop (pick →
+   pay → confirmed, 3.2 s a step) and one pinned, scroll-scrubbed moment (`#flow`, four stages). The
+   moment's free times arrive as the agenda scrolls in. Loops stop off-screen or in a hidden tab.
 2. **Search and company pages:** one entrance only, the title settling in (`.rise-in`, 520 ms). The map
    fits its pins once; no fly-to animations.
 3. **Everything else:** no load choreography. State changes only: 150 ms transitions on hover, focus and
-   press; the "your turn" overlay and the display board's call flash.
+   press; the hold countdown ticking.
 Easing: `--ease-soft` `cubic-bezier(.2,.8,.2,1)` for UI, `--ease-enter` `cubic-bezier(.22,1,.36,1)` for
 entrances; no bounce. Pages cross-fade on navigation (`@view-transition`, 220 ms). Reduced motion turns
-all of it off: no entrances, no loops, the landing moment shows its finished state, no cross-fade.
+all of it off: no entrances, no loops, the hero phone stays on the picked time, the landing moment shows
+its last stage, no cross-fade.
 
 ## Rules that come from the stack
-- CSP forbids inline `style=""`: positions in the landing agenda are classes (`.at-*`, `.l-w*`), and
-  script sets styles through the CSSOM only.
+- CSP forbids inline `style=""`: the landing agenda's stages are a `data-stage` attribute and `s0`–`s3`
+  classes (one pill per run of equal states, so an unchanged row never flickers), and script sets
+  styles through the CSSOM only.
 - `leaflet.css` is unlayered and beats anything inside `@layer components`: Leaflet overrides sit at the
   end of `pages.css`, outside the layer, on `.map-frame.leaflet-container …`.
 - Grids that hold text use `minmax(0, 1fr)` columns (`grid-cols-1` on phones): an RTL overflow is
   clipped on the left, not scrolled.
-- Content is complete without script: scripts only add motion, live updates and the phone action bar.
+- Content is complete without script: scripts only add motion, the countdown, the map and the phone
+  action bar.
 - Alpine `x-bind:class` adds to the static classes, so a bound class (status badges) starts from the
   bare `badge` class.
 

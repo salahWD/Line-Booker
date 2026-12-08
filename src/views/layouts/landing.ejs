@@ -8,8 +8,8 @@
 <body class="l-body flex min-h-dvh flex-col">
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink"><%= t('nav.skipToContent') %></a>
   <%
-    const dashboardPath = currentUser ? { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator', customer: '/me' }[currentUser.role] : null;
-    const dashboardLabel = currentUser ? { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), branch_operator: t('nav.operator'), customer: t('nav.myArea') }[currentUser.role] : null;
+    const dashboardPath = currentUser ? { platform_admin: '/admin', business_owner: '/owner', customer: '/me' }[currentUser.role] : null;
+    const dashboardLabel = currentUser ? { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), customer: t('nav.myArea') }[currentUser.role] : null;
   %>
   <header class="l-header">
     <div class="l-wrap l-header__bar">
@@ -20,7 +20,7 @@
       <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
         <% if (currentPath === '/business') { %>
           <a class="l-nav__link" href="/"><%= t('landing.navExplore') %></a>
-          <a class="l-nav__link" href="#priority"><%= t('landing.navHow') %></a>
+          <a class="l-nav__link" href="#flow"><%= t('landing.navHow') %></a>
           <a class="l-nav__link" href="#plans"><%= t('landing.navPlans') %></a>
         <% } else if (!currentUser || currentUser.role === 'customer') { %>
           <a class="l-nav__link is-always" href="/business"><%= t('nav.forBusinesses') %></a>

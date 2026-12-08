@@ -1,7 +1,7 @@
 <%# Customer / public header: the landing page's bar. Staff see a link to their dashboard. %>
 <%
   const staffHome = currentUser && currentUser.role !== 'customer'
-    ? { platform_admin: ['/admin', t('nav.admin')], business_owner: ['/owner', t('nav.owner')], branch_operator: ['/operator', t('nav.operator')] }[currentUser.role]
+    ? { platform_admin: ['/admin', t('nav.admin')], business_owner: ['/owner', t('nav.owner')] }[currentUser.role]
     : null;
 %>
 <header class="l-header">

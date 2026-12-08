@@ -6,7 +6,7 @@ import { exec, one, insertOne, updateOne, rows, numbers } from './db-helpers.js'
 
 /**
  * SQL condition: the business is live — not suspended, with an approved plan that has not
- * expired. Public pages, bookings and "take a number" all require it.
+ * expired. Public pages and bookings require it.
  */
 export const liveCondition = () =>
   and(
@@ -90,9 +90,8 @@ const likePattern = (text) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
  * Live companies matching the search, best first. One query for the list and the map
- * (at most `limit` rows). Each row carries its site's city, map pin, stats, cheapest service
- * and how many people are waiting right now.
- *   q          words in the name, description, city, address, a service or a line name
+ * (at most `limit` rows). Each row carries its site's city, map pin, stats and cheapest service.
+ *   q          words in the name, description, city, address, a service or a department name
  *   categories category keys the words also match (e.g. "مستشفى" → hospital)
  *   category   one category key (filter)
  *   sort       popular (bookings) | rating | near (needs `near`)
@@ -108,7 +107,7 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       sql`b.city like ${p}`,
       sql`b.address like ${p}`,
       sql`exists (select 1 from services sv where sv.business_id = bu.id and sv.is_active and sv.name like ${p})`,
-      sql`exists (select 1 from \`lines\` ln where ln.business_id = bu.id and ln.is_active and ln.name like ${p})`,
+      sql`exists (select 1 from departments d where d.business_id = bu.id and d.is_active and d.name like ${p})`,
     ];
     if (categories.length) matches.push(sql`bu.category in (${sql.join(categories.map((c) => sql`${c}`), sql`, `)})`);
     where.push(sql`(${sql.join(matches, sql` or `)})`);
@@ -129,9 +128,8 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       select bu.id, bu.name, bu.slug, bu.description, bu.category, bu.logo_path,
              bu.bookings_count, bu.rating_avg, bu.rating_count,
              b.id as branch_id, b.city, b.address, b.latitude, b.longitude, b.timezone,
-             (select min(sv.price) from services sv join \`lines\` l on l.id = sv.line_id
-               where sv.business_id = bu.id and sv.is_active and l.is_active) as min_price,
-             (select count(*) from queue_tickets qt where qt.business_id = bu.id and qt.status = 'waiting') as waiting,
+             (select min(sv.price) from services sv join departments d on d.id = sv.department_id
+               where sv.business_id = bu.id and sv.is_active and d.is_active) as min_price,
              ${distance} as distance_km
       from businesses bu
       join branches b on b.id = (select min(b2.id) from branches b2 where b2.business_id = bu.id and b2.is_active)
@@ -140,7 +138,7 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       limit ${limit}`,
     tx,
   );
-  return numbers(result, ['bookings_count', 'rating_avg', 'rating_count', 'latitude', 'longitude', 'min_price', 'waiting', 'distance_km']);
+  return numbers(result, ['bookings_count', 'rating_avg', 'rating_count', 'latitude', 'longitude', 'min_price', 'distance_km']);
 }
 
 /** Companies per category among the live ones (category chips show only categories that exist). */
@@ -156,8 +154,8 @@ export async function liveCategoryCounts(tx) {
 // ── Ranking numbers ─────────────────────────────────────────────
 
 /**
- * Recomputes bookings (appointments that were confirmed + numbers that were served) and the
- * rating of one company, or of all of them. Run by the job runner and after each new review.
+ * Recomputes bookings (appointments that were confirmed) and the rating of one company, or of
+ * all of them. Run by the job runner and after each new review.
  */
 export async function refreshStats(businessId = null, tx) {
   const only = businessId ? sql`where bu.id = ${businessId}` : sql``;
@@ -165,8 +163,7 @@ export async function refreshStats(businessId = null, tx) {
     sql`
       update businesses bu set
         bookings_count =
-          (select count(*) from appointments a where a.business_id = bu.id and a.status in ('confirmed', 'checked_in', 'completed', 'no_show'))
-          + (select count(*) from queue_tickets q where q.business_id = bu.id and q.status in ('called', 'completed')),
+          (select count(*) from appointments a where a.business_id = bu.id and a.status in ('confirmed', 'completed', 'no_show')),
         rating_avg = (select round(avg(r.rating), 2) from reviews r where r.business_id = bu.id),
         rating_count = (select count(*) from reviews r where r.business_id = bu.id)
       ${only}`,

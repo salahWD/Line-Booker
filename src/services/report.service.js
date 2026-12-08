@@ -1,10 +1,9 @@
-// Reports for owners (per line / service) and the platform admin (settlement).
+// Reports for owners (per service) and the platform admin (overview, settlement).
 import * as reportModel from '../models/report.model.js';
 import * as misc from '../models/misc.model.js';
 import * as userModel from '../models/user.model.js';
 import * as businessModel from '../models/business.model.js';
 import * as paymentModel from '../models/payment.model.js';
-import * as ticketModel from '../models/ticket.model.js';
 import * as access from './access.service.js';
 import { dateRange, addDays } from '../utils/dates.js';
 import { badRequest } from '../utils/errors.js';
@@ -22,44 +21,36 @@ export function normalizePeriod({ from, to }) {
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
 
-/** Full owner report: per line / service tables, totals and daily chart series. */
+/** Full owner report: per service tables, totals and daily chart series. */
 export async function ownerReport(user, query) {
   access.assertOwnerOf(user, user.businessId);
   const period = normalizePeriod(query);
-  const f = { ...period, businessId: user.businessId, lineId: query.lineId || null };
+  const f = { ...period, businessId: user.businessId, departmentId: query.departmentId || null };
 
-  const [appointments, fees, tickets, apptDaily, ticketDaily] = await Promise.all([
+  const [appointments, fees, apptDaily] = await Promise.all([
     reportModel.appointmentSummary(f),
     reportModel.feeSummary(f),
-    reportModel.ticketSummary(f),
     reportModel.appointmentsDaily(f),
-    reportModel.ticketsDaily(f),
   ]);
 
   const sum = (list, key) => list.reduce((s, r) => s + (r[key] ?? 0), 0);
   const attendedBase = sum(appointments, 'completed') + sum(appointments, 'no_show');
-  const estimated = sum(tickets, 'estimated');
 
   // Fill missing days with zeros so charts have a continuous axis.
-  const days = dateRange(period.from, period.to);
-  const apptByDay = Object.fromEntries(apptDaily.map((r) => [r.day, r]));
-  const ticketByDay = Object.fromEntries(ticketDaily.map((r) => [r.day, r]));
-  const daily = days.map((day) => ({
+  const byDay = Object.fromEntries(apptDaily.map((r) => [r.day, r]));
+  const daily = dateRange(period.from, period.to).map((day) => ({
     day,
-    completed: apptByDay[day]?.completed ?? 0,
-    noShow: apptByDay[day]?.no_show ?? 0,
-    cancelled: apptByDay[day]?.cancelled ?? 0,
-    open: apptByDay[day]?.open ?? 0,
-    tickets: ticketByDay[day]?.tickets ?? 0,
-    avgWait: ticketByDay[day]?.avg_wait ?? null,
+    completed: byDay[day]?.completed ?? 0,
+    noShow: byDay[day]?.no_show ?? 0,
+    cancelled: byDay[day]?.cancelled ?? 0,
+    open: byDay[day]?.open ?? 0,
   }));
 
   return {
     period,
-    filters: { lineId: f.lineId },
+    filters: { departmentId: f.departmentId },
     appointments: appointments.map((r) => ({ ...r, attendanceRate: pct(r.completed, r.completed + r.no_show) })),
     fees,
-    tickets: tickets.map((r) => ({ ...r, accuracy: pct(r.within_range, r.estimated) })),
     totals: {
       appointments: sum(appointments, 'total'),
       completed: sum(appointments, 'completed'),
@@ -67,11 +58,7 @@ export async function ownerReport(user, query) {
       cancelled: sum(appointments, 'cancelled'),
       expired: sum(appointments, 'expired'),
       attendanceRate: pct(sum(appointments, 'completed'), attendedBase),
-      tickets: sum(tickets, 'total'),
-      walkIns: sum(tickets, 'walk_ins'),
-      fromAppointments: sum(tickets, 'from_appointments'),
-      served: sum(tickets, 'served'),
-      accuracy: pct(sum(tickets, 'within_range'), estimated),
+      income: sum(fees, 'confirmed'),
     },
     daily,
   };
@@ -88,13 +75,13 @@ export async function ownerDashboard(user) {
 }
 
 export async function adminOverview() {
-  const [businesses, roles, pendingPayments, ticketsToday] = await Promise.all([
+  const [businesses, roles, pendingPayments, bookingsToday] = await Promise.all([
     businessModel.count(),
     userModel.countByRole(),
     paymentModel.countPending(),
-    ticketModel.countToday(),
+    reportModel.bookingsToday(),
   ]);
-  return { businesses, customers: roles.customer ?? 0, pendingPayments, ticketsToday };
+  return { businesses, customers: roles.customer ?? 0, pendingPayments, bookingsToday };
 }
 
 export const auditLog = (filters) => misc.listAudit(filters);

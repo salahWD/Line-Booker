@@ -13,7 +13,7 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').match
 function baseMap(el, options = {}) {
   const map = L.map(el, { zoomControl: true, attributionControl: true, ...options });
   // The site sends no Referer (helmet), but OpenStreetMap blocks tile requests without one: the
-  // tiles alone send the site's origin (never the page path, which may hold a ticket token).
+  // tiles alone send the site's origin (never the page path).
   L.tileLayer(el.dataset.tiles, { attribution: el.dataset.attribution, maxZoom: 19, referrerPolicy: 'strict-origin' }).addTo(map);
   map.attributionControl.setPrefix(false);
   return map;
@@ -61,11 +61,6 @@ function popupFor(pin) {
     const rating = node('span', 'map-pop__rating');
     rating.append(starIcon(), node('span', 'num', Number(pin.rating).toFixed(1)));
     facts.append(rating);
-  }
-  if (pin.waiting) {
-    const waiting = node('span', 'map-pop__live');
-    waiting.append(node('span', 'num', String(pin.waiting)), document.createTextNode(` ${t('waitingUnit')}`));
-    facts.append(waiting);
   }
   if (facts.childNodes.length) box.append(facts);
   return box;

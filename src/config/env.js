@@ -5,6 +5,9 @@ import { z } from 'zod';
 
 // Real environment variables always win. ENV_FILE (an absolute path) lets a host keep the
 // secrets in a private file outside the app folder, which survives redeploys (used on Hostinger).
+// Hostinger also adds every key of .env.example as an empty variable: an empty one counts as not set,
+// or it would win over the file.
+for (const key of Object.keys(process.env)) if (process.env[key] === '') delete process.env[key];
 if (process.env.ENV_FILE) dotenv.config({ path: process.env.ENV_FILE, quiet: true });
 dotenv.config({ quiet: true });
 
@@ -31,7 +34,7 @@ const schema = z.object({
   RUN_JOBS: bool.default(true),
   // Secret for GET /internal/tick?key=… so a hosting cron job can run the background jobs.
   CRON_SECRET: z.string().default(''),
-  // The one reminder customers get: this many minutes before their turn (line) or their booked time.
+  // The one reminder customers get: this many minutes before their booked time.
   REMINDER_MINUTES_BEFORE: z.coerce.number().int().min(1).max(240).default(15),
 
   // Map tiles for the search map and company locations ({s} {z} {x} {y} placeholders, Leaflet style).
@@ -48,6 +51,8 @@ const schema = z.object({
   OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
 
   SMS_PROVIDER: z.enum(['mock', 'twilio']).default('mock'),
+  // How bookings are paid (src/integrations/payment). manual = Whish transfer + admin approval.
+  PAYMENT_PROVIDER: z.enum(['manual']).default('manual'),
   TWILIO_ACCOUNT_SID: z.string().optional().default(''),
   TWILIO_AUTH_TOKEN: z.string().optional().default(''),
   TWILIO_FROM: z.string().optional().default(''),

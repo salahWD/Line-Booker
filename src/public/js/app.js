@@ -2,17 +2,9 @@
 // and a few page-wide behaviours.
 import Alpine from '/vendor/alpine/module.esm.js';
 import { t } from './lib/i18n.js';
-import ticketTracker from './components/ticketTracker.js';
-import operatorConsole from './components/operatorConsole.js';
-import displayBoard from './components/displayBoard.js';
-import branchLive from './components/branchLive.js';
 import reportCharts from './components/reportCharts.js';
-import { countdown, copyText, hoursEditor, devInbox, profileTabs, servicePrice } from './components/small.js';
+import { countdown, copyText, hoursEditor, devInbox, profileTabs, servicePrice, pushOptIn } from './components/small.js';
 
-Alpine.data('ticketTracker', ticketTracker);
-Alpine.data('operatorConsole', operatorConsole);
-Alpine.data('displayBoard', displayBoard);
-Alpine.data('branchLive', branchLive);
 Alpine.data('reportCharts', reportCharts);
 Alpine.data('countdown', countdown);
 Alpine.data('copyText', copyText);
@@ -20,6 +12,7 @@ Alpine.data('hoursEditor', hoursEditor);
 Alpine.data('devInbox', devInbox);
 Alpine.data('profileTabs', profileTabs);
 Alpine.data('servicePrice', servicePrice);
+Alpine.data('pushOptIn', pushOptIn);
 
 // Forms with data-confirm="question" ask before submitting (cancel, delete…).
 document.addEventListener('submit', (event) => {

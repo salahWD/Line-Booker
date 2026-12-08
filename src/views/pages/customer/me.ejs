@@ -1,73 +1,67 @@
-<%# The customer's things, soonest first: live numbers, then upcoming appointments; the past folded away. %>
+<%# The customer's bookings: upcoming first (the next one large), the past folded away. %>
 <%
-  const nothing = !activeTickets.length && !upcoming.length;
-  const pastCount = past.length + pastTickets.length;
+  const needsPay = (a) => a.status === 'held' && a.paymentStatus === 'unpaid';
+  const next = upcoming[0];
+  const rest = upcoming.slice(1);
 %>
-<h1 class="page-title mb-6"><%= t('nav.myArea') %></h1>
+<div class="mx-auto max-w-2xl">
+  <h1 class="page-title mb-6"><%= t('me.title') %></h1>
 
-<% if (nothing) { %>
-  <%- include('../../partials/empty', { message: t('me.empty'), iconName: 'ticket', action: { href: '/', label: t('me.browse') } }) %>
-<% } %>
+  <% if (!upcoming.length && !past.length) { %>
+    <%- include('../../partials/empty', { message: t('me.empty'), iconName: 'calendar', action: { href: '/', label: t('me.browse') } }) %>
+  <% } %>
 
-<% if (activeTickets.length) { %>
-  <section class="mb-8" aria-label="<%= t('me.activeTickets') %>">
-    <ul class="grid gap-3 sm:grid-cols-2">
-      <% activeTickets.forEach((tk) => { %>
-        <li>
-          <a href="/t/<%= tk.trackingToken %>" class="ticket flex items-center justify-between gap-3 transition-transform duration-150 hover:-translate-y-0.5">
-            <span>
-              <span class="num font-display block text-4xl font-semibold leading-tight text-gold"><%= tk.displayCode %></span>
-              <span class="muted"><%= tk.lineName %> · <%= tk.branchName %></span>
-            </span>
-            <%- include('../../partials/badge', { kind: 'ticket', value: tk.status }) %>
-          </a>
-        </li>
-      <% }) %>
-    </ul>
-  </section>
-<% } %>
+  <% if (next) { const a = next.appointment; %>
+    <section class="mb-8" aria-labelledby="next-title">
+      <h2 id="next-title" class="section-title mb-3"><%= t('me.nextUp') %></h2>
+      <a href="/me/appointments/<%= a.reference %>" class="ticket block transition-transform duration-150 hover:-translate-y-0.5">
+        <span class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span class="min-w-0 truncate text-muted"><%= next.businessName %> · <%= a.serviceName || next.departmentName %></span>
+          <% if (needsPay(a) || a.paymentStatus === 'awaiting_verification') { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } else { %><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %><% } %>
+        </span>
+        <span class="ticket__num num mt-4 block"><%= fmt.hhmm(a.localTime) %></span>
+        <span class="mt-1 block font-display text-xl"><%= fmt.date(a.localDate, next.timezone) %></span>
+      </a>
+      <% if (needsPay(a)) { %>
+        <a href="/me/appointments/<%= a.reference %>/pay" class="btn btn-primary mt-3 w-full"><%- icon('wallet') %><%= t('me.payNow') %></a>
+      <% } %>
+    </section>
+  <% } %>
 
-<% if (upcoming.length) { %>
-  <section class="mb-8" aria-labelledby="upcoming-title">
-    <h2 id="upcoming-title" class="section-title mb-3"><%= t('appointment.upcoming') %></h2>
-    <ul class="rows">
-      <% upcoming.forEach((row) => { const a = row.appointment; const pay = ['unpaid', 'awaiting_verification', 'rejected'].includes(a.paymentStatus); %>
-        <li>
-          <a href="/me/appointments/<%= a.reference %>" class="row-link">
-            <span class="num w-16 shrink-0 font-display text-2xl font-semibold text-gold"><%= fmt.hhmm(a.localTime) %></span>
-            <span class="min-w-0 flex-1">
-              <span class="block font-semibold"><%= fmt.date(a.localDate, row.timezone) %></span>
-              <span class="muted block truncate"><%= row.lineName %> · <%= row.branchName %></span>
-            </span>
-            <% if (pay) { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } else if (a.status !== 'confirmed') { %><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %><% } %>
-            <%- icon('chevron-fwd') %>
-          </a>
-        </li>
-      <% }) %>
-    </ul>
-  </section>
-<% } %>
+  <% if (rest.length) { %>
+    <section class="mb-8" aria-labelledby="upcoming-title">
+      <h2 id="upcoming-title" class="section-title mb-3"><%= t('appointment.upcoming') %></h2>
+      <ul class="rows">
+        <% rest.forEach((row) => { const a = row.appointment; %>
+          <li>
+            <a href="/me/appointments/<%= a.reference %>" class="row-link">
+              <span class="num w-16 shrink-0 font-display text-2xl font-semibold text-gold"><%= fmt.hhmm(a.localTime) %></span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-semibold"><%= fmt.date(a.localDate, row.timezone) %></span>
+                <span class="muted block truncate"><%= a.serviceName || row.departmentName %> · <%= row.businessName %></span>
+              </span>
+              <% if (needsPay(a) || a.paymentStatus === 'awaiting_verification') { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
+              <%- icon('chevron-fwd') %>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    </section>
+  <% } %>
 
-<% if (pastCount) { %>
-  <details class="disclosure border-y border-line">
-    <summary><span><%= t('appointment.past') %> <span class="num font-normal text-muted">(<%= pastCount %>)</span></span><%- icon('chevron-fwd', 'chev') %></summary>
-    <ul class="disclosure__body divide-y divide-line text-sm">
-      <% past.forEach((row) => { const a = row.appointment; %>
-        <li>
-          <a href="/me/appointments/<%= a.reference %>" class="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:text-gold-hi">
-            <span><%= row.lineName %> · <%= row.branchName %></span>
-            <span class="flex items-center gap-3"><span class="num text-muted"><%= a.localDate %></span><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></span>
-          </a>
-        </li>
-      <% }) %>
-      <% pastTickets.forEach((tk) => { %>
-        <li>
-          <a href="/t/<%= tk.trackingToken %>" class="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:text-gold-hi">
-            <span><span class="num font-semibold"><%= tk.displayCode %></span> · <%= tk.lineName %></span>
-            <span class="flex items-center gap-3"><span class="num text-muted"><%= tk.serviceDate %></span><%- include('../../partials/badge', { kind: 'ticket', value: tk.status }) %></span>
-          </a>
-        </li>
-      <% }) %>
-    </ul>
-  </details>
-<% } %>
+  <% if (past.length) { %>
+    <details class="disclosure border-y border-line">
+      <summary><span><%= t('appointment.past') %> <span class="num font-normal text-muted">(<%= past.length %>)</span></span><%- icon('chevron-fwd', 'chev') %></summary>
+      <ul class="disclosure__body divide-y divide-line text-sm">
+        <% past.forEach((row) => { const a = row.appointment; %>
+          <li>
+            <a href="/me/appointments/<%= a.reference %>" class="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:text-gold-hi">
+              <span><%= a.serviceName || row.departmentName %> · <%= row.businessName %></span>
+              <span class="flex items-center gap-3"><span class="num text-muted"><%= a.localDate %></span><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></span>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    </details>
+  <% } %>
+</div>

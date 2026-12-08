@@ -1,45 +1,61 @@
-// "My area": tickets, appointments, payment submission, notes, reviews, reschedule.
-import * as ticketModel from '../models/ticket.model.js';
-import * as lineModel from '../models/line.model.js';
+// "My area": appointments, the pay step, payment submission, notes, reviews, reschedule.
+import * as departmentModel from '../models/department.model.js';
 import * as appointments from '../services/appointment.service.js';
 import * as payments from '../services/payment.service.js';
-import * as lineService from '../services/line.service.js';
 import * as notes from '../services/note.service.js';
 import * as reviews from '../services/review.service.js';
 import * as availability from '../services/availability.service.js';
+import { bookingSteps } from './booking.controller.js';
 import { parse } from '../middleware/validate.js';
 import { discardUpload } from '../middleware/upload.js';
 import * as v from '../validators/customer.validators.js';
 import { env } from '../config/env.js';
-import { todayIn } from '../utils/dates.js';
+import { mediaUrl } from '../middleware/media.js';
+import { firebaseWebConfig } from '../integrations/push/index.js';
 import { t } from '../locales/ar.js';
 
 export async function dashboard(req, res) {
-  const [tickets, list] = await Promise.all([ticketModel.listForCustomer(req.user.id, 20), appointments.listForCustomer(req.user)]);
+  const list = await appointments.listForCustomer(req.user);
   res.render('pages/customer/me', {
     title: t('me.title'),
-    activeTickets: tickets.filter((x) => ['waiting', 'called'].includes(x.status)),
-    pastTickets: tickets.filter((x) => !['waiting', 'called'].includes(x.status)).slice(0, 10),
     upcoming: list.upcoming,
-    past: list.past.slice(0, 15),
+    past: list.past.slice(0, 20),
   });
 }
+
+/** Waiting for the customer's transfer: the booking's next step is the pay page. */
+const awaitingTransfer = (a) => a.status === 'held' && a.paymentStatus === 'unpaid';
 
 export async function appointmentPage(req, res) {
   const view = await appointments.customerView(req.user, req.params.ref);
   const a = view.appointment;
-  const needsPayment = a.status === 'held';
   res.render('pages/customer/appointment', {
     title: `${t('appointment.detailsTitle')} ${a.reference}`,
     view,
     a,
-    panel: needsPayment ? await payments.paymentPanel(view) : null,
+    payHref: awaitingTransfer(a) ? `/me/appointments/${a.reference}/pay` : null,
     canCancel: ['held', 'confirmed'].includes(a.status),
     canReschedule: view.allowReschedule && ['held', 'confirmed'].includes(a.status),
-    canCheckIn: a.status === 'confirmed' && a.localDate === todayIn(view.timezone), // only on the day itself
     canReview: a.status === 'completed' && !view.review,
-    maxUploadMb: env.MAX_UPLOAD_MB,
     reminderMinutes: env.REMINDER_MINUTES_BEFORE,
+    // Reminder push on this phone (Firebase web config is null in mock mode).
+    push: { config: firebaseWebConfig(), vapidKey: env.FIREBASE_WEB_VAPID_KEY, sdkVersion: env.FIREBASE_WEB_SDK_VERSION },
+  });
+}
+
+/** Step 3 of booking: the amount, the hold countdown and how to pay. */
+export async function payPage(req, res) {
+  const view = await appointments.customerView(req.user, req.params.ref);
+  const a = view.appointment;
+  if (!awaitingTransfer(a)) return res.redirect(`/me/appointments/${a.reference}`);
+  res.render('pages/customer/pay', {
+    title: t('book.payTitle'),
+    view,
+    a,
+    logo: mediaUrl(view.businessLogo),
+    checkout: await payments.checkout(view),
+    steps: bookingSteps(3),
+    maxUploadMb: env.MAX_UPLOAD_MB,
   });
 }
 
@@ -49,20 +65,13 @@ export async function cancel(req, res) {
   res.redirect(`/me/appointments/${req.params.ref}`);
 }
 
-export async function checkIn(req, res) {
-  const view = await appointments.customerView(req.user, req.params.ref);
-  const ticket = await lineService.checkIn(req.user, view.appointment.id);
-  req.flash('success', t('appointment.checkedIn'));
-  res.redirect(`/t/${ticket.trackingToken}`);
-}
-
 export async function rescheduleForm(req, res) {
   const view = await appointments.customerView(req.user, req.params.ref);
-  const found = await lineModel.findWithBranch(view.appointment.lineId);
+  const found = await departmentModel.findWithBranch(view.appointment.departmentId);
   const { date } = parse(v.dateQuery, req.query);
-  const dates = await availability.bookableDates(found.line, found.branch);
+  const dates = await availability.bookableDates(found.department, found.branch);
   const selectedDate = dates.find((d) => d.date === date)?.date ?? dates[0]?.date ?? null;
-  const slots = selectedDate ? await availability.bookableSlots(found.line, found.branch, selectedDate) : [];
+  const slots = selectedDate ? await availability.bookableSlots(found.department, found.branch, selectedDate) : [];
   res.render('pages/customer/reschedule', {
     title: t('appointment.rescheduleTitle'),
     view,
@@ -103,7 +112,7 @@ export async function proof(req, res) {
 export async function addNote(req, res) {
   const { body } = parse(v.note, req.body);
   const view = await appointments.customerView(req.user, req.params.ref);
-  await notes.addCustomerNote(req.user, { appointmentId: view.appointment.id }, body);
+  await notes.addCustomerNote(req.user, view.appointment.id, body);
   req.flash('success', t('notes.added'));
   res.redirect(`/me/appointments/${req.params.ref}#notes`);
 }

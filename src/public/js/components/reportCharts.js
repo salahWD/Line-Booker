@@ -1,15 +1,13 @@
 // Owner report charts (Chart.js is loaded only on the reports page).
 import { dataJson } from '../lib/i18n.js';
 
-// The app's dark palette (input.css tokens): teal = done, coral = no-show, amber = still open,
-// brass = tickets, quiet grey-green = cancelled.
+// The app's dark palette (input.css tokens): teal = attended, coral = no-show, amber = still
+// upcoming, quiet grey-green = cancelled.
 const COLORS = {
   completed: '#62c6b6',
   noShow: '#ec8b7c',
   cancelled: '#4b5a54',
   open: '#e7b24a',
-  tickets: '#d2b16f',
-  avgWait: '#f1efe6',
 };
 
 export default () => ({
@@ -54,23 +52,6 @@ export default () => ({
           })),
         },
         options: { ...base, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } },
-      }),
-      new Chart(this.$refs.tickets, {
-        type: 'bar',
-        data: {
-          labels: days,
-          datasets: [
-            { type: 'bar', label: labels.tickets, data: daily.map((d) => d.tickets), backgroundColor: COLORS.tickets, yAxisID: 'y' },
-            { type: 'line', label: labels.avgWait, data: daily.map((d) => d.avgWait), borderColor: COLORS.avgWait, backgroundColor: COLORS.avgWait, tension: 0.3, spanGaps: true, yAxisID: 'y1' },
-          ],
-        },
-        options: {
-          ...base,
-          scales: {
-            y: { beginAtZero: true, ticks: { precision: 0 } },
-            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } },
-          },
-        },
       }),
     ];
   },

@@ -1,0 +1,23 @@
+<%
+  const d = department || {};
+  const action = department ? `/owner/departments/${department.id}` : '/owner/departments';
+%>
+<a class="back-link" href="/owner/departments?all=1"><%- icon('back') %><%= t('owner.departments') %></a>
+<h1 class="page-title mb-6 mt-2"><%= department ? `${t('owner.editDepartment')} — ${department.name}` : t('owner.newDepartment') %></h1>
+
+<form method="post" action="<%= action %>" class="max-w-2xl space-y-6" novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <section class="card space-y-4">
+    <%- include('../../partials/field', { name: 'name', label: t('owner.departmentName'), required: true, value: d.name, hint: t('owner.departmentNameHint'), attrs: 'maxlength="120"' }) %>
+    <%- include('../../partials/field', { name: 'description', label: t('owner.departmentDescription'), value: d.description, attrs: 'maxlength="300"' }) %>
+    <div class="max-w-40">
+      <%- include('../../partials/field', { name: 'sortOrder', label: t('owner.sortOrder'), type: 'number', required: true, value: d.sortOrder ?? 0, attrs: 'min="0" max="100" dir="ltr"' }) %>
+    </div>
+    <%- include('../../partials/checkbox', { name: 'isActive', label: t('common.active'), hint: t('owner.departmentActiveHint'), checked: department ? d.isActive : true }) %>
+  </section>
+
+  <div class="flex gap-2">
+    <button type="submit" class="btn btn-primary"><%= department ? t('common.saveChanges') : t('common.create') %></button>
+    <% if (department) { %><a class="btn btn-secondary" href="/owner/departments/<%= department.id %>/slots"><%= t('owner.manageSlots') %></a><% } %>
+  </div>
+</form>

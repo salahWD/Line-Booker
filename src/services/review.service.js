@@ -18,7 +18,7 @@ export async function create(customer, reference, { rating, comment }) {
       appointmentId: appointment.id,
       businessId: appointment.businessId,
       branchId: appointment.branchId,
-      lineId: appointment.lineId,
+      departmentId: appointment.departmentId,
       customerId: customer.id,
       rating,
       comment: comment || null,

@@ -1,15 +1,14 @@
-// Manual Whish Money payments.
+// Paying for a booking (the last step of booking a date).
 //
-// • Every booking (service price + the platform fee) is paid to the PLATFORM's Whish account
-//   (platform_settings); the admin later settles each company's share (settlement report).
-// • We only show the link (as a button and QR code) exactly as the admin saved it — no
-//   parameters are added and the amount is never assumed to be pre-filled.
-// • "I transferred the money" records a submission → payment status awaiting_verification.
+// • Every booking (service price + the platform fee) is paid to the PLATFORM; the admin later
+//   settles each company's share (settlement report).
+// • How the customer pays comes from the payment provider (src/integrations/payment). Until a
+//   gateway (Whish Pay) is connected it is "manual": the customer sends a Whish transfer, then
+//   "I transferred the money" records a submission → payment status awaiting_verification.
 //   Opening the link or submitting proof NEVER marks anything as paid.
-// • Only the platform admin confirms or rejects, after checking the Whish account.
+// • Only the platform admin approves or rejects, after checking the Whish account.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import QRCode from 'qrcode';
 import { transaction } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as paymentModel from '../models/payment.model.js';
@@ -19,29 +18,26 @@ import * as settingsService from './settings.service.js';
 import * as notifications from './notification.service.js';
 import * as audit from './audit.service.js';
 import { assertPlatformAdmin } from './access.service.js';
+import { getPaymentProvider } from '../integrations/payment/index.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
 import { formatDate, hhmm } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
 
-/** Everything the payment panel shows (amount, type, reference, link + QR). */
-export async function paymentPanel(detail) {
+/** Everything the pay step shows: the amount and its parts, the reference, how to pay. */
+export async function checkout(detail) {
   const settings = await settingsService.getSettings();
-  const url = settings.whishPaymentUrl || null;
-  const qrSvg = url ? await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) : null;
+  const method = await getPaymentProvider().checkout({ detail, settings });
   const a = detail.appointment;
   return {
-    url,
-    qrSvg,
+    method,
     amount: formatMoney(a.amountDue, a.currency),
     // "service price + booking fee" under the total (bookings made before services had no fee).
     breakdown: Number(a.platformFee) > 0
       ? { service: a.serviceName, servicePrice: moneyInText(a.servicePrice, a.currency), fee: moneyInText(a.platformFee, a.currency) }
       : null,
     reference: a.reference,
-    branchName: detail.branchName,
     businessName: detail.businessName,
-    extraInstructions: settings.paymentInstructions,
     holdExpiresAt: a.holdExpiresAt,
   };
 }

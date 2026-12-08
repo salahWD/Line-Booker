@@ -1,29 +1,28 @@
-// Paid date-and-time appointments.
+// Booking a date with a company.
 //
-//   customer picks a free slot
+//   1. customer picks a service, then a free time of its department
 //        │ hold(): one place on the slot is reserved atomically (no overbooking)
 //        ▼
 //   held  + payment unpaid ── hold time runs out ──▶ expired (place released)
-//        │ customer: "I transferred the money"  (payment.service)
+//        │ 2. customer pays: "I transferred the money"  (payment.service)
 //        ▼
 //   held  + payment awaiting_verification   (slot stays reserved, no time limit)
-//        │ platform admin confirms ──▶ confirmed + payment confirmed
+//        │ platform admin approves ──▶ confirmed + payment confirmed
 //        │ platform admin rejects  ──▶ cancelled + payment rejected (place released)
 //        ▼
-//   confirmed ──check-in on the day──▶ checked_in (gets a ticket in the line)
-//             ──ticket completed────▶ completed  → customer may leave one review
-//             ──never came──────────▶ no_show
+//   confirmed ──the company marks it after the start time──▶ completed (attended) | no_show
+//             ──day close (next day), not marked───────────▶ completed
 //   held/confirmed ──cancel (before the cutoff for customers)──▶ cancelled (place released)
+//   completed → the customer may leave one review.
 //
-// The customer books a service: price = the service's price + the platform fee. A total of 0
-// skips payment and the appointment is confirmed immediately.
+// Price = the service's price + the platform fee. A total of 0 skips payment and the appointment
+// is confirmed immediately.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as appointmentModel from '../models/appointment.model.js';
 import * as slotModel from '../models/slot.model.js';
-import * as lineModel from '../models/line.model.js';
+import * as departmentModel from '../models/department.model.js';
 import * as serviceModel from '../models/service.model.js';
-import * as ticketModel from '../models/ticket.model.js';
 import * as noteModel from '../models/note.model.js';
 import * as paymentModel from '../models/payment.model.js';
 import * as reviewModel from '../models/review.model.js';
@@ -32,8 +31,6 @@ import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import * as settings from './settings.service.js';
 import * as notifications from './notification.service.js';
-import { assertSlotFreeFromLine } from './availability.service.js';
-import * as realtime from './realtime.service.js';
 import { appointmentReference } from '../utils/codes.js';
 import { SERVICE_CURRENCY } from '../config/constants.js';
 import { formatMoney, isFree } from '../utils/money.js';
@@ -41,7 +38,7 @@ import { formatDate, hhmm, todayIn } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { t } from '../locales/ar.js';
 
-const payLink = (reference) => notifications.absoluteUrl(`/me/appointments/${reference}`);
+const appointmentLink = (reference) => notifications.absoluteUrl(`/me/appointments/${reference}`);
 
 /** Text variables shared by appointment SMS messages. */
 function smsVars(appointment, branch) {
@@ -51,22 +48,21 @@ function smsVars(appointment, branch) {
     date: formatDate(appointment.localDate, branch.timezone),
     time: hhmm(appointment.localTime),
     amount: formatMoney(appointment.amountDue, appointment.currency),
-    link: payLink(appointment.reference),
+    link: notifications.absoluteUrl(`/me/appointments/${appointment.reference}/pay`),
   };
 }
 
-
-async function loadBookableLine(lineId) {
-  const found = await lineModel.findWithBranch(Number(lineId));
-  if (!found || !found.line.isActive || !found.branch.isActive || !found.businessLive) throw notFound();
+async function loadBookableDepartment(departmentId) {
+  const found = await departmentModel.findWithBranch(Number(departmentId));
+  if (!found || !found.department.isActive || !found.branch.isActive || !found.businessLive) throw notFound();
   return found;
 }
 
-/** A service customers may book now: active, in an active line of a live company. */
+/** A service customers may book now: active, in an active department of a live company. */
 export async function loadBookableService(serviceId) {
   const service = await serviceModel.findById(Number(serviceId));
   if (!service || !service.isActive) throw notFound();
-  const found = await loadBookableLine(service.lineId);
+  const found = await loadBookableDepartment(service.departmentId);
   return { ...found, service };
 }
 
@@ -77,17 +73,16 @@ export async function loadBookableService(serviceId) {
  * (Admin → Settings). Only a total of 0 skips payment and confirms at once.
  */
 export async function hold(customer, serviceId, { slotId, note }) {
-  const { line, branch, service } = await loadBookableService(serviceId);
+  const { department, branch, service } = await loadBookableService(serviceId);
   const price = settings.priceOf(service.price, await settings.platformFee());
   const free = isFree(price.total);
   const holdMinutes = free ? 0 : await settings.holdMinutesFor(branch);
 
   return transaction(async (tx) => {
     const slot = await slotModel.findById(Number(slotId), tx);
-    if (!slot || slot.lineId !== line.id) throw notFound();
+    if (!slot || slot.departmentId !== department.id) throw notFound();
     const earliest = Date.now() + branch.minNoticeMinutes * 60_000;
     if (new Date(slot.startsAt).getTime() < earliest) throw badRequest(t('appointment.slotTooSoon'));
-    await assertSlotFreeFromLine(tx, line, branch, slot);
 
     // The capacity guard: succeeds only while reserved_count < capacity.
     const reserved = await slotModel.reserve(slot.id, tx);
@@ -100,9 +95,9 @@ export async function hold(customer, serviceId, { slotId, note }) {
         {
           reference: appointmentReference(),
           slotId: slot.id,
-          businessId: line.businessId,
-          branchId: line.branchId,
-          lineId: line.id,
+          businessId: department.businessId,
+          branchId: department.branchId,
+          departmentId: department.id,
           customerId: customer.id,
           startsAt: slot.startsAt,
           localDate: slot.localDate,
@@ -133,7 +128,7 @@ export async function hold(customer, serviceId, { slotId, note }) {
       to: customer.phone,
       kind: free ? 'appointment_confirmed' : 'hold_created',
       body: free
-        ? notifications.message('appointmentConfirmed', vars)
+        ? notifications.message('appointmentConfirmed', { ...vars, link: appointmentLink(appointment.reference) })
         : notifications.message('holdCreated', { ...vars, minutes: holdMinutes }),
       userId: customer.id,
       appointmentId: appointment.id,
@@ -144,7 +139,7 @@ export async function hold(customer, serviceId, { slotId, note }) {
   });
 }
 
-/** Releases an unpaid hold whose time is up (job + every-minute sweep). */
+/** Releases an unpaid hold whose time is up (job sweep). */
 export async function expireHold(appointmentId) {
   return transaction(async (tx) => {
     const appointment = await appointmentModel.findByIdForUpdate(appointmentId, tx);
@@ -174,17 +169,6 @@ export async function expireDueHolds() {
 }
 
 // ─── Cancel / reschedule ────────────────────────────────────────────────────
-
-/**
- * If the appointment has an active ticket, takes that line's lock and returns the ticket.
- * Locks are always taken line-first (like every queue action) so transactions never deadlock.
- */
-async function lockTicketLine(appointmentId, tx) {
-  const ticket = await ticketModel.findActiveForAppointment(appointmentId, tx);
-  if (!ticket) return null;
-  await lineModel.lock(ticket.lineId, tx);
-  return ticketModel.findActiveForAppointment(appointmentId, tx); // re-read under the lock
-}
 
 function assertBeforeCutoff(detail) {
   const cutoff = new Date(detail.appointment.startsAt).getTime() - detail.cancellationCutoffHours * 3600_000;
@@ -217,27 +201,20 @@ export async function cancelByCustomer(customer, reference) {
   });
 }
 
+/** The company (or the platform admin) cancels; the customer is told by SMS. */
 export async function cancelByStaff(user, appointmentId, reason, ip) {
   const appointment = await appointmentModel.findById(Number(appointmentId));
   await access.assertRecordAccess(user, appointment);
 
   return transaction(async (tx) => {
-    // Lock the line first (same order as queue actions → no deadlocks).
-    const ticket = await lockTicketLine(appointment.id, tx);
     const cancelled = await appointmentModel.transition(
       appointment.id,
-      { from: ['held', 'confirmed', 'checked_in'] },
+      { from: ['held', 'confirmed'] },
       { status: 'cancelled', cancelledAt: new Date(), cancelledById: user.id, cancelReason: reason || null, holdExpiresAt: null },
       tx,
     );
-    if (!cancelled) throw conflict(t('operator.alreadyHandled'));
+    if (!cancelled) throw conflict(t('owner.alreadyHandled'));
     await slotModel.release(appointment.slotId, tx);
-
-    // A checked-in customer also leaves the line.
-    if (ticket) {
-      await ticketModel.transition(ticket.id, ['waiting', 'called'], { status: 'cancelled', closedAt: new Date() }, tx);
-      await realtime.notifyLineChange(tx, { lineId: ticket.lineId, branchId: ticket.branchId, type: 'cancelled' });
-    }
 
     await appointmentModel.addEvent(appointment.id, 'cancelled', user.id, { reason }, tx);
     await audit.log(tx, { actor: user, action: 'appointment.cancel', entityType: 'appointment', entityId: appointment.id, businessId: appointment.businessId, after: { reason }, ip });
@@ -253,24 +230,21 @@ export async function cancelByStaff(user, appointmentId, reason, ip) {
   });
 }
 
+/** Moves the booking to another free time of the same department, keeping the payment. */
 export async function reschedule(customer, reference, newSlotId) {
   const detail = await customerDetailOrThrow(customer, reference);
   const { appointment } = detail;
   if (!detail.allowReschedule) throw badRequest(t('appointment.rescheduleNotAllowed'));
   if (!['held', 'confirmed'].includes(appointment.status)) throw badRequest(t('appointment.rescheduleNotAllowed'));
   assertBeforeCutoff(detail);
-  const { line, branch } = await loadBookableLine(appointment.lineId);
-  const target = await slotModel.findById(Number(newSlotId));
-  if (!target || target.lineId !== appointment.lineId) throw notFound();
+  const { branch } = await loadBookableDepartment(appointment.departmentId);
 
   return transaction(async (tx) => {
-    // Line lock (if the new slot is today) comes before the appointment lock.
-    await assertSlotFreeFromLine(tx, line, branch, target);
     const locked = await appointmentModel.findByIdForUpdate(appointment.id, tx);
     if (!['held', 'confirmed'].includes(locked.status)) throw conflict(t('common.errorGeneric'));
 
     const slot = await slotModel.findById(Number(newSlotId), tx);
-    if (!slot || slot.lineId !== locked.lineId || slot.id === locked.slotId) throw notFound();
+    if (!slot || slot.departmentId !== locked.departmentId || slot.id === locked.slotId) throw notFound();
     if (new Date(slot.startsAt).getTime() < Date.now() + branch.minNoticeMinutes * 60_000) throw badRequest(t('appointment.slotTooSoon'));
 
     const reserved = await slotModel.reserve(slot.id, tx);
@@ -299,20 +273,26 @@ export async function reschedule(customer, reference, newSlotId) {
   });
 }
 
-export async function markNoShow(user, appointmentId) {
+// ─── Attendance (the company, after the start time) ─────────────────────────
+
+const ATTENDANCE = {
+  // The customer came. Also corrects a no-show marked by mistake.
+  attended: { from: ['confirmed', 'no_show'], data: () => ({ status: 'completed', completedAt: new Date(), noShowAt: null }), event: 'completed' },
+  // The customer did not come. Also corrects an "attended" (or the day close) set by mistake.
+  no_show: { from: ['confirmed', 'completed'], data: () => ({ status: 'no_show', noShowAt: new Date(), completedAt: null }), event: 'no_show' },
+};
+
+export async function markAttendance(user, appointmentId, outcome) {
+  const rule = ATTENDANCE[outcome];
+  if (!rule) throw notFound();
   const appointment = await appointmentModel.findById(Number(appointmentId));
   await access.assertRecordAccess(user, appointment);
-  if (new Date(appointment.startsAt) > new Date()) throw badRequest('لا يمكن تسجيل عدم الحضور قبل وقت الموعد.');
+  if (new Date(appointment.startsAt) > new Date()) throw badRequest(t('owner.attendanceTooEarly'));
 
   return transaction(async (tx) => {
-    const ticket = await lockTicketLine(appointment.id, tx);
-    const updated = await appointmentModel.transition(appointment.id, { from: ['confirmed', 'checked_in'] }, { status: 'no_show', noShowAt: new Date() }, tx);
-    if (!updated) throw conflict(t('operator.alreadyHandled'));
-    if (ticket) {
-      await ticketModel.transition(ticket.id, ['waiting', 'called'], { status: 'skipped', closedAt: new Date() }, tx);
-      await realtime.notifyLineChange(tx, { lineId: ticket.lineId, branchId: ticket.branchId, type: 'skipped' });
-    }
-    await appointmentModel.addEvent(appointment.id, 'no_show', user.id, null, tx);
+    const updated = await appointmentModel.transition(appointment.id, { from: rule.from }, rule.data(), tx);
+    if (!updated) throw conflict(t('owner.alreadyHandled'));
+    await appointmentModel.addEvent(appointment.id, rule.event, user.id, null, tx);
     return updated;
   });
 }
@@ -329,9 +309,9 @@ export async function sendReminder(appointmentId) {
       userId: appointment.customerId,
       phone: detail.customerPhone,
       kind: 'reminder',
-      title: detail.branchName,
+      title: detail.businessName,
       body: notifications.message('reminder', { ref: appointment.reference, branch: detail.branchName, time: hhmm(appointment.localTime) }),
-      link: payLink(appointment.reference),
+      link: appointmentLink(appointment.reference),
       appointmentId: appointment.id,
     });
   });
@@ -344,14 +324,14 @@ export async function sendDueReminders() {
   return due.length;
 }
 
-/** Day close: appointments of past days that never completed become no-shows. */
+/** Day close: confirmed appointments of past days that nobody marked count as attended. */
 export async function closePastDays(branch) {
-  return transaction((tx) => appointmentModel.markPastAsNoShow(branch.id, todayIn(branch.timezone), tx));
+  return transaction((tx) => appointmentModel.completePastDays(branch.id, todayIn(branch.timezone), tx));
 }
 
 // ─── Read models ────────────────────────────────────────────────────────────
 
-const ACTIVE = ['held', 'confirmed', 'checked_in'];
+const ACTIVE = ['held', 'confirmed'];
 
 export async function listForCustomer(customer) {
   const all = await appointmentModel.listForCustomer(customer.id);
@@ -367,14 +347,13 @@ export async function listForCustomer(customer) {
 export async function customerView(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
   const id = detail.appointment.id;
-  const [events, notes, submissions, review, ticket] = await Promise.all([
+  const [events, notes, submissions, review] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'shared'] }),
     paymentModel.listForAppointment(id),
     reviewModel.findByAppointment(id),
-    ticketModel.findActiveForAppointment(id),
   ]);
-  return { ...detail, events, notes, submissions, review, ticket };
+  return { ...detail, events, notes, submissions, review };
 }
 
 export async function listForStaff(user, filters) {
@@ -382,17 +361,16 @@ export async function listForStaff(user, filters) {
   return appointmentModel.listForStaff({ ...filters, branchIds });
 }
 
-/** Staff view — includes internal notes. Payment decisions are read-only here. */
+/** Company view — includes internal notes. Payment decisions are read-only here. */
 export async function staffView(user, appointmentId) {
   const detail = await appointmentModel.findDetailById(Number(appointmentId));
   if (!detail) throw notFound();
   await access.assertRecordAccess(user, detail.appointment);
   const id = detail.appointment.id;
-  const [events, notes, submissions, ticket] = await Promise.all([
+  const [events, notes, submissions] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'internal', 'shared'] }),
     paymentModel.listForAppointment(id),
-    ticketModel.findActiveForAppointment(id),
   ]);
-  return { ...detail, events, notes, submissions, ticket };
+  return { ...detail, events, notes, submissions };
 }

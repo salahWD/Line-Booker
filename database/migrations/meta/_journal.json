@@ -36,6 +36,20 @@
       "when": 1796500312160,
       "tag": "0004_single_site_drops",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796589875018,
+      "tag": "0005_departments",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796589931624,
+      "tag": "0006_booking_only",
+      "breakpoints": true
     }
   ]
 }

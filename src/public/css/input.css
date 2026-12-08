@@ -48,7 +48,7 @@
   --color-gold-hi: #e2c78d;
   --color-gold-ink: #17120a;
 
-  /* States. Teal also means "live" (a line, a confirmed payment). */
+  /* States. Teal also means success (a confirmed booking or payment). */
   --color-teal: #62c6b6;
   --color-ok: #62c6b6;
   --color-warn: #e7b24a;
@@ -512,7 +512,64 @@
     color: var(--color-gold);
   }
 
-  /* Time slots (booking, reschedule): a radio drawn as a tile. Booked-out times are dashed. */
+  /* Booking steps (service → date and time → pay): where the customer is, and a way back. */
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8125rem;
+  }
+  .stepper > li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .stepper > li + li { flex: 1; }
+  .stepper > li + li::before {
+    content: "";
+    height: 1px;
+    min-width: 0.75rem;
+    flex: 1;
+    background: var(--color-line-strong);
+  }
+  .stepper > li.is-done + li::before,
+  .stepper > li.is-current + li.is-done::before { background: rgb(210 177 111 / 0.5); }
+  .stepper__item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    color: var(--color-faint);
+  }
+  .stepper__dot {
+    display: inline-grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--color-line-strong);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper__dot .l-icon { width: 0.95rem; height: 0.95rem; }
+  .is-done .stepper__item { color: var(--color-muted); }
+  .is-done .stepper__dot { border-color: rgb(210 177 111 / 0.5); color: var(--color-gold); }
+  a.stepper__item { transition: color 150ms var(--ease-soft); }
+  a.stepper__item:hover { color: var(--color-gold-hi); }
+  .is-current .stepper__item { font-weight: 600; color: var(--color-ink); }
+  .is-current .stepper__dot {
+    border-color: var(--color-gold);
+    background: var(--color-gold);
+    color: var(--color-gold-ink);
+    box-shadow: 0 0 0 4px rgb(210 177 111 / 0.14);
+  }
+  @media (max-width: 379px) {
+    .stepper > li:not(.is-current) .stepper__label { display: none; }
+  }
+
+  /* Time slots (booking, reschedule): a radio drawn as a tile. */
   .slot {
     display: flex;
     min-height: 3.25rem;
@@ -534,13 +591,6 @@
   .peer:focus-visible + .slot {
     outline: 2px solid var(--color-gold);
     outline-offset: 2px;
-  }
-  .slot.is-blocked,
-  .slot.is-blocked:hover {
-    border-style: dashed;
-    border-color: var(--color-line);
-    background: transparent;
-    color: var(--color-faint);
   }
 
   /* Tables: quiet rules, tabular numerals, a faint row hover. */
@@ -668,22 +718,6 @@
     .staff-top { display: none; }
   }
 
-  /* Title of the public company and branch pages. */
-  .masthead__title {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: clamp(2rem, 1.4rem + 2.6vw, 3.1rem);
-    line-height: 1.25;
-    word-spacing: 0.14em;
-    text-wrap: balance;
-  }
-  .masthead__lead {
-    margin-top: 0.75rem;
-    max-width: 40rem;
-    font-size: 1.0625rem;
-    line-height: 1.85;
-    color: var(--color-muted);
-  }
   .meta-row {
     display: flex;
     flex-wrap: wrap;
@@ -694,10 +728,8 @@
   .meta-row > * { display: inline-flex; align-items: center; gap: 0.45rem; }
   .meta-row .l-icon { width: 1.05rem; height: 1.05rem; color: var(--color-gold); }
 
-  /* One entrance per public page: the masthead settles in; nothing else animates on load. */
+  /* One entrance per public page: the title settles in; nothing else animates on load. */
   .rise-in { animation: l-fade-up 520ms var(--ease-enter) both; }
-  .rise-in-2 { animation-delay: 70ms; }
-  .rise-in-3 { animation-delay: 140ms; }
 
   /* Facts in a row, split by hairlines (not boxes inside boxes). */
   .facts {
@@ -711,7 +743,7 @@
   .facts dt { font-size: 0.75rem; color: var(--color-muted); }
   .facts dd { margin-top: 0.15rem; font-weight: 600; }
 
-  /* The customer's ticket: the landing hero's device, life size, with a torn-stub divider. */
+  /* The appointment card (and sign-in forms): a card with the brass light at the top. */
   .ticket,
   .glow-card {
     position: relative;
@@ -742,27 +774,6 @@
     line-height: 1.05;
     color: var(--color-gold);
   }
-  .ticket__tear {
-    position: relative;
-    margin: 1.4rem -1.25rem;
-    border-top: 1px dashed var(--color-line-strong);
-  }
-  @media (min-width: 640px) {
-    .ticket__tear { margin-inline: -1.75rem; }
-  }
-  .ticket__tear::before,
-  .ticket__tear::after {
-    content: "";
-    position: absolute;
-    top: -0.7rem;
-    width: 1.4rem;
-    height: 1.4rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-line-strong);
-    background: var(--color-ground);
-  }
-  .ticket__tear::before { inset-inline-start: -0.7rem; }
-  .ticket__tear::after { inset-inline-end: -0.7rem; }
 
   .prefix-field {
     display: flex;

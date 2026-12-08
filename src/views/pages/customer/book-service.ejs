@@ -1,24 +1,35 @@
-<%# Book: step 1, pick the service. Each row shows what it costs in total (price + booking fee). %>
-<a class="back-link" href="/<%= business.slug %>"><%- icon('back') %><%= business.name %></a>
-<h1 class="page-title mb-2 mt-3"><%= t('services.choose') %></h1>
-<% if (platformFee) { %><p class="hint mb-6"><%= t('services.feeIncluded', { fee: platformFee }) %></p><% } %>
+<%# Booking, step 1: choose the service. Each row shows the total the customer pays (price + booking fee). %>
+<div class="mx-auto max-w-2xl">
+  <%- include('../../partials/book-company', { business, logo }) %>
+  <%- include('../../partials/book-steps', { steps }) %>
 
-<ul class="rows">
-  <% services.forEach((s) => { %>
-    <li>
-      <a href="/book/<%= business.slug %>/<%= s.id %>" class="row-link">
-        <span class="min-w-0 flex-1">
-          <span class="block font-semibold"><%= s.name %></span>
-          <span class="block text-sm text-muted">
-            <%= s.lineName %><% if (s.durationMinutes) { %> · <%= t('services.duration', { minutes: s.durationMinutes }) %><% } %>
-          </span>
-          <% if (s.description) { %><span class="mt-1 block text-sm text-ink-2"><%= s.description %></span><% } %>
-        </span>
-        <span class="flex shrink-0 items-center gap-3">
-          <span class="num font-display text-xl font-semibold text-gold"><%= s.total %></span>
-          <%- icon('chevron-fwd', 'size-5 text-faint') %>
-        </span>
-      </a>
-    </li>
-  <% }) %>
-</ul>
+  <h1 class="page-title"><%= t('book.chooseServiceTitle') %></h1>
+  <p class="mb-6 mt-1.5 text-sm leading-6 text-muted">
+    <%= t('book.chooseServiceLead') %><% if (platformFee) { %> <%= t('services.feeIncluded', { fee: platformFee }) %><% } %>
+  </p>
+
+  <div class="space-y-7">
+    <% groups.forEach((g) => { %>
+      <section <%- showDepartments ? `aria-labelledby="dep-${g.departmentId}"` : '' %>>
+        <% if (showDepartments) { %>
+          <h2 id="dep-<%= g.departmentId %>" class="mb-2.5 flex items-center gap-2 text-sm font-semibold text-muted"><%- icon('layers', 'size-4 text-gold') %><%= g.name %></h2>
+        <% } %>
+        <ul class="rows">
+          <% g.services.forEach((s) => { %>
+            <li>
+              <a href="/book/<%= business.slug %>/<%= s.id %>" class="row-link">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-semibold"><%= s.name %></span>
+                  <% if (s.durationMinutes) { %><span class="mt-0.5 flex items-center gap-1.5 text-sm text-muted"><%- icon('clock', 'size-3.5') %><%= t('services.duration', { minutes: s.durationMinutes }) %></span><% } %>
+                  <% if (s.description) { %><span class="mt-1.5 block text-sm leading-6 text-ink-2"><%= s.description %></span><% } %>
+                </span>
+                <span class="num shrink-0 font-display text-xl font-semibold text-gold"><%= s.total %></span>
+                <%- icon('chevron-fwd') %>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+      </section>
+    <% }) %>
+  </div>
+</div>

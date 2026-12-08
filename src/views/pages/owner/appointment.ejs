@@ -1,0 +1,77 @@
+<%# Owner: one booking. Attendance after its start time, cancel, notes (internal or shared), history. Payment is read-only. %>
+<% const tz = view.timezone; const started = new Date(a.startsAt) <= new Date(); %>
+<a class="back-link" href="/owner/appointments?date=<%= a.localDate %>"><%- icon('back') %><%= t('owner.appointments') %></a>
+<div class="mb-6 mt-2 flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <h1 class="page-title"><%= view.customerName || '—' %></h1>
+    <p class="muted num"><%= view.customerPhone %></p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
+    <%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %>
+  </div>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-3">
+  <div class="space-y-6 lg:col-span-2">
+    <section class="card">
+      <dl class="grid gap-4 sm:grid-cols-2">
+        <div><dt class="muted"><%= t('appointment.service') %></dt><dd class="font-semibold"><%= a.serviceName || view.departmentName %><% if (a.serviceName) { %> <span class="text-sm font-normal text-muted">· <%= view.departmentName %></span><% } %></dd></div>
+        <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-semibold"><%= fmt.date(a.localDate, tz) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></dd></div>
+        <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-semibold"><%= a.reference %></dd></div>
+        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('payment.breakdown', { price: fmt.moneyInText(a.servicePrice, a.currency), fee: fmt.moneyInText(a.platformFee, a.currency) }) %></span><% } %></dd></div>
+      </dl>
+      <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-surface-2 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
+      <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <%= a.cancelReason %></p><% } %>
+      <p class="hint mt-4"><%- icon('lock') %> <%= t('owner.paymentReadonly') %></p>
+    </section>
+
+    <%- include('../../partials/notes', { notes: view.notes, action: `/owner/appointments/${a.id}/notes`, staff: true, tz }) %>
+  </div>
+
+  <aside class="space-y-6">
+    <% if (canMarkAttended || canMarkNoShow || canCancel || (a.status === 'confirmed' && !started)) { %>
+      <section class="card space-y-3">
+        <% if (canMarkAttended || canMarkNoShow) { %>
+          <div class="grid grid-cols-2 gap-2">
+            <% if (canMarkAttended) { %>
+              <form method="post" action="/owner/appointments/<%= a.id %>/mark/attended" class="<%= canMarkNoShow ? '' : 'col-span-2' %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-primary w-full" type="submit"><%- icon('check') %><%= t('owner.markAttended') %></button>
+              </form>
+            <% } %>
+            <% if (canMarkNoShow) { %>
+              <form method="post" action="/owner/appointments/<%= a.id %>/mark/no-show" class="<%= canMarkAttended ? '' : 'col-span-2' %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-secondary w-full" type="submit"><%- icon('x') %><%= t('owner.markNoShow') %></button>
+              </form>
+            <% } %>
+          </div>
+          <p class="hint"><%= t('owner.attendanceHint') %></p>
+        <% } else if (a.status === 'confirmed') { %>
+          <p class="hint"><%= t('owner.attendanceTooEarly') %></p>
+        <% } %>
+        <% if (canCancel) { %>
+          <form method="post" action="/owner/appointments/<%= a.id %>/cancel" class="space-y-2 <%= canMarkAttended || canMarkNoShow || a.status === 'confirmed' ? 'border-t border-line pt-3' : '' %>" data-confirm="<%= t('owner.cancelConfirm') %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="label" for="reason"><%= t('owner.cancelReason') %></label>
+            <input id="reason" name="reason" class="input" maxlength="300">
+            <button class="btn btn-danger w-full" type="submit"><%= t('owner.cancelAppointment') %></button>
+          </form>
+        <% } %>
+      </section>
+    <% } %>
+
+    <section class="card">
+      <h2 class="section-title mb-3"><%= t('appointment.history') %></h2>
+      <ol class="space-y-2 text-sm">
+        <% view.events.forEach(({ event, actorName }) => { %>
+          <li class="border-b border-line pb-2">
+            <p class="font-semibold"><%= t(`appointment.events.${event.type}`) %></p>
+            <p class="muted"><span class="num"><%= fmt.dateTime(event.createdAt, tz) %></span><%= actorName ? ` · ${actorName}` : '' %></p>
+          </li>
+        <% }) %>
+      </ol>
+    </section>
+  </aside>
+</div>

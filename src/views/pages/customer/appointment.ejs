@@ -9,7 +9,7 @@
 
   <section class="ticket">
     <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span class="text-muted"><a class="hover:text-gold-hi" href="/<%= view.businessSlug %>"><%= view.businessName %></a> · <%= a.serviceName || view.lineName %></span>
+      <span class="text-muted"><a class="hover:text-gold-hi" href="/<%= view.businessSlug %>"><%= view.businessName %></a> · <%= a.serviceName || view.departmentName %></span>
       <span class="flex flex-wrap gap-1.5">
         <%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %>
         <% if (showPayBadge) { %><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %><% } %>
@@ -21,10 +21,15 @@
   </section>
 
   <%# The one message that matters now. %>
-  <% if (a.status === 'held' && a.paymentStatus === 'unpaid' && a.holdExpiresAt) { %>
-    <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
-      <%- icon('hourglass') %>
-      <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
+  <% if (payHref) { %>
+    <div class="space-y-3">
+      <% if (a.holdExpiresAt) { %>
+        <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
+          <%- icon('hourglass') %>
+          <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
+        </div>
+      <% } %>
+      <a href="<%= payHref %>" class="btn btn-primary btn-lg w-full"><%- icon('wallet') %><%= t('me.payNow') %></a>
     </div>
   <% } else if (a.paymentStatus === 'awaiting_verification') { %>
     <p class="alert alert-info"><%- icon('search') %><span><%= t('payment.awaitingNote') %></span></p>
@@ -33,25 +38,15 @@
   <% } else if (a.status === 'expired') { %>
     <p class="alert alert-error"><%- icon('hourglass') %><span><%= t('appointment.holdExpired') %></span></p>
   <% } else if (a.status === 'confirmed' && new Date(a.startsAt) > new Date()) { %>
-    <p class="flex items-center gap-2 text-sm text-muted"><%- icon('bell', 'text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
-  <% } %>
-
-  <% if (panel && a.paymentStatus === 'unpaid') { %>
-    <%- include('../../partials/pay-panel', { panel }) %>
-  <% } %>
-
-  <%# On the day: the ticket in the line, or the check-in button. %>
-  <% if (view.ticket) { %>
-    <a href="/t/<%= view.ticket.trackingToken %>" class="row-link rounded-[var(--radius-card)] border border-gold/40 bg-surface">
-      <span class="flex-1"><span class="muted block"><%= t('ticket.yourNumber') %></span><span class="num font-display text-3xl font-semibold text-gold"><%= view.ticket.displayCode %></span></span>
-      <%- include('../../partials/badge', { kind: 'ticket', value: view.ticket.status }) %>
-      <%- icon('chevron-fwd') %>
-    </a>
-  <% } else if (canCheckIn) { %>
-    <form method="post" action="/me/appointments/<%= a.reference %>/check-in">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button type="submit" class="btn btn-primary btn-lg w-full"><%- icon('pin') %><%= t('appointment.checkIn') %></button>
-    </form>
+    <%# Reminder before the appointment: push on this phone, SMS otherwise. %>
+    <div class="space-y-2" x-data="pushOptIn" data-push-config="<%= push.config ? JSON.stringify(push.config) : '' %>" data-vapid-key="<%= push.vapidKey %>" data-firebase-sdk="<%= push.sdkVersion %>">
+      <p class="flex items-center gap-2 text-sm text-muted"><%- icon('bell', 'text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
+      <template x-if="supported">
+        <button type="button" class="btn btn-secondary btn-sm" @click="enable" x-show="!enabled" x-bind:disabled="busy"><%- icon('smartphone') %><%= t('appointment.enablePush') %></button>
+      </template>
+      <p class="hint" x-show="message" x-text="message"></p>
+      <p class="hint" x-show="isIos && !enabled"><%= t('appointment.iosHint') %></p>
+    </div>
   <% } %>
 
   <% if (canReschedule || canCancel) { %>

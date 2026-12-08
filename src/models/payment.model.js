@@ -1,6 +1,6 @@
 // Payment submissions ("I transferred the money") reviewed by the platform admin.
 import { and, eq, desc, asc, inArray, sql } from 'drizzle-orm';
-import { paymentSubmissions, appointments, users, branches, businesses, lines } from './schema/index.js';
+import { paymentSubmissions, appointments, users, branches, businesses, departments } from './schema/index.js';
 import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
 
 export async function create(data, tx) {
@@ -38,14 +38,16 @@ export async function listForAdmin({ statuses, limit = 100 }, tx) {
       branchName: branches.name,
       timezone: branches.timezone,
       businessName: businesses.name,
-      lineName: lines.name,
+      departmentName: departments.name,
+      localDate: appointments.localDate,
+      localTime: appointments.localTime,
     })
     .from(paymentSubmissions)
     .innerJoin(appointments, eq(appointments.id, paymentSubmissions.appointmentId))
     .innerJoin(users, eq(users.id, paymentSubmissions.customerId))
     .innerJoin(branches, eq(branches.id, appointments.branchId))
     .innerJoin(businesses, eq(businesses.id, appointments.businessId))
-    .innerJoin(lines, eq(lines.id, appointments.lineId))
+    .innerJoin(departments, eq(departments.id, appointments.departmentId))
     .where(inArray(paymentSubmissions.status, statuses))
     .orderBy(statuses.includes('pending') ? asc(paymentSubmissions.createdAt) : desc(paymentSubmissions.createdAt))
     .limit(limit);

@@ -12,7 +12,7 @@
           <span class="num text-lg font-bold tracking-wider"><%= p.reference %></span>
           <%- include('../../partials/badge', { kind: 'appointment', value: p.appointmentStatus }) %>
         </div>
-        <p class="font-semibold"><%= p.businessName %> · <%= p.serviceName || p.lineName %></p>
+        <p class="font-semibold"><%= p.businessName %> · <%= p.serviceName || p.departmentName %></p>
         <p class="muted"><%= p.customerName %> · <span class="num"><%= p.customerPhone %></span></p>
         <dl class="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           <div class="rounded-lg bg-warn/10 p-2"><dt class="text-xs text-warn"><%= t('payment.amountLabel') %></dt><dd class="num text-lg font-bold"><%= fmt.money(p.amountDue, p.currency) %></dd></div>

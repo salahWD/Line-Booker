@@ -1,0 +1,60 @@
+<%#
+  Booking, step 3: pay. The time is held until the countdown ends. With the manual provider (the
+  placeholder until a Whish payment gateway is connected) the customer sends the amount through the
+  platform's Whish link and enters the transfer number; the platform admin then confirms the booking.
+%>
+<%
+  const tz = view.timezone;
+  const method = checkout.method;
+  const panel = {
+    url: method.url,
+    qrSvg: method.qrSvg,
+    amount: checkout.amount,
+    breakdown: checkout.breakdown,
+    reference: checkout.reference,
+    extraInstructions: method.instructions,
+    action: `/me/appointments/${a.reference}/payment`,
+  };
+%>
+<div class="mx-auto max-w-2xl">
+  <%- include('../../partials/book-company', { business: { slug: view.businessSlug, name: view.businessName }, logo }) %>
+  <%- include('../../partials/book-steps', { steps }) %>
+
+  <h1 class="page-title"><%= t('book.payTitle') %></h1>
+  <p class="mb-5 mt-1.5 text-sm leading-6 text-muted"><%= t('book.payLead') %></p>
+
+  <% if (a.holdExpiresAt) { %>
+    <div class="alert alert-warning mb-5" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
+      <%- icon('hourglass') %>
+      <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
+    </div>
+  <% } %>
+
+  <section class="mb-5 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-4" aria-labelledby="summary-title">
+    <h2 id="summary-title" class="sr-only"><%= t('book.summary') %></h2>
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
+      <div class="col-span-2 sm:col-span-2">
+        <dt class="text-muted"><%= t('common.service') %></dt>
+        <dd class="mt-0.5 font-semibold"><%= a.serviceName || view.departmentName %></dd>
+      </div>
+      <div>
+        <dt class="text-muted"><%= t('book.dayLabel') %></dt>
+        <dd class="mt-0.5 font-semibold"><%= fmt.date(a.localDate, tz) %></dd>
+      </div>
+      <div>
+        <dt class="text-muted"><%= t('book.timeLabel') %></dt>
+        <dd class="num mt-0.5 font-semibold"><%= fmt.hhmm(a.localTime) %></dd>
+      </div>
+    </dl>
+  </section>
+
+  <% if (method.kind === 'manual') { %>
+    <%- include('../../partials/pay-panel', { panel }) %>
+  <% } %>
+
+  <p class="mt-4 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('shield', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('book.afterPay') %></span></p>
+  <p class="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-faint">
+    <span><%= t('book.payLater') %></span>
+    <a href="/me/appointments/<%= a.reference %>" class="link"><%= t('book.viewBooking') %></a>
+  </p>
+</div>

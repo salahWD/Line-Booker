@@ -8,8 +8,8 @@ import { randomToken } from '../utils/codes.js';
 
 /**
  * Service worker served at the site root (it must control "/" to receive pushes).
- * It shows the notification when the page is closed and opens the tracker on click.
- * With real FCM it loads the Firebase compat SDK; in mock mode it only handles clicks.
+ * With real FCM it loads the Firebase compat SDK, which shows reminders while the site is closed;
+ * in mock mode it is empty.
  */
 export function serviceWorker(req, res) {
   const config = firebaseWebConfig();
@@ -23,34 +23,21 @@ firebase.initializeApp(${JSON.stringify(config)});
 firebase.messaging();`
     : '// Push provider is in development mock mode — no Firebase SDK loaded.';
 
-  // Firebase opens its own notifications' links (fcmOptions.link). This handler only covers
-  // notifications the tracker page shows itself while it is in a background tab.
+  // Firebase shows the notifications and opens their links (fcmOptions.link) on click.
   res.type('application/javascript').set('Cache-Control', 'no-cache').send(`${firebasePart}
-self.addEventListener('notificationclick', (event) => {
-  const data = event.notification.data || {};
-  if (!data.local) return;
-  event.notification.close();
-  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const client of list) if (client.url.includes(data.link) && 'focus' in client) return client.focus();
-    return clients.openWindow(data.link || '/me');
-  }));
-});
 `);
 }
 
-/** Whose browser this is: the logged-in customer's, and/or the guest device that took a number. */
-const pushOwner = (req) => ({ userId: req.user?.role === 'customer' ? req.user.id : null, deviceHash: req.deviceHash });
-
-/** Stores the browser's FCM token (customers and guests; guests are reached by push only). */
+/** Stores the browser's FCM token for the logged-in customer (reminders, confirmations). */
 export async function register(req, res) {
   const { token } = parse(v.pushToken, req.body);
-  await notifications.registerPushToken(pushOwner(req), token, req.get('user-agent'));
+  await notifications.registerPushToken(req.user.id, token, req.get('user-agent'));
   res.json({ ok: true });
 }
 
 /** Mock mode: register a fake token so the push → SMS fallback logic can be exercised locally. */
 export async function registerMock(req, res) {
   if (env.pushProvider !== 'mock') return res.status(404).json({ error: { message: 'not available' } });
-  await notifications.registerPushToken(pushOwner(req), `mock-device-${randomToken(12)}`, req.get('user-agent'));
+  await notifications.registerPushToken(req.user.id, `mock-device-${randomToken(12)}`, req.get('user-agent'));
   res.json({ ok: true, mock: true });
 }

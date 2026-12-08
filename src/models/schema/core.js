@@ -1,11 +1,10 @@
 // Core tables: businesses (companies, with their public profile), users, branches (+ hours/holidays),
-// operator access,
 // platform settings, sessions, OTP codes, the audit log and the background-job bookkeeping.
 // Column names are camelCase here and snake_case in MySQL (drizzle `casing: 'snake_case'`).
 import { sql } from 'drizzle-orm';
 import {
   mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
-  index, uniqueIndex, unique, check, primaryKey,
+  index, uniqueIndex, unique, check,
 } from 'drizzle-orm/mysql-core';
 import { roleEnum, currencyEnum, planRequestStatusEnum } from './enums.js';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
@@ -31,7 +30,7 @@ export const plans = mysqlTable(
   ],
 );
 
-// A company. It is live (public profile, bookings, tickets) while it is active AND has an approved
+// A company. It is live (public profile, bookings) while it is active AND has an approved
 // plan that has not expired. Each company has exactly one place of business (its `branches` row,
 // created with it), so customers only ever see "the company".
 export const businesses = mysqlTable(
@@ -86,7 +85,7 @@ export const users = mysqlTable(
     phone: varchar({ length: 20 }).unique(),
     email: varchar({ length: 160 }).unique(),
     passwordHash: varchar({ length: 100 }),
-    // Owners and operators belong to exactly one business; admins and customers to none.
+    // Owners belong to exactly one business; admins and customers to none.
     businessId: int().references(() => businesses.id),
     isActive: boolean().notNull().default(true),
     phoneVerifiedAt: ts(),
@@ -97,7 +96,7 @@ export const users = mysqlTable(
   (t) => [
     check(
       'users_business_matches_role',
-      sql`(${t.role} in ('business_owner', 'branch_operator')) = (${t.businessId} is not null)`,
+      sql`(${t.role} = 'business_owner') = (${t.businessId} is not null)`,
     ),
     index('users_business_idx').on(t.businessId),
   ],
@@ -171,7 +170,6 @@ export const branches = mysqlTable(
     cancellationCutoffHours: int().notNull().default(24),
     allowReschedule: boolean().notNull().default(true),
     cancellationPolicyText: text(),
-    displayToken: varchar({ length: 64 }).notNull().unique(),
     isActive: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -210,16 +208,6 @@ export const branchHolidays = mysqlTable(
     reason: varchar({ length: 200 }),
   },
   (t) => [unique('branch_holidays_branch_date_uq').on(t.branchId, t.date)],
-);
-
-// Which branches an operator may manage.
-export const operatorBranches = mysqlTable(
-  'operator_branches',
-  {
-    userId: int().notNull().references(() => users.id, { onDelete: 'cascade' }),
-    branchId: int().notNull().references(() => branches.id, { onDelete: 'cascade' }),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
 // Login sessions (see config/sessionStore.js).
@@ -272,11 +260,4 @@ export const jobRuns = mysqlTable('job_runs', {
   lastStartedAt: ts(),
   lastFinishedAt: ts(),
   lastError: text(),
-});
-
-// One row per line. Queue actions lock this row (SELECT … FOR UPDATE) for the whole transaction,
-// so two operators pressing "call next" together are handled one after the other.
-// It is a separate table so the lock never blocks foreign-key checks on `lines`.
-export const lineLocks = mysqlTable('line_locks', {
-  lineId: int().primaryKey(),
 });

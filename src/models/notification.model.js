@@ -66,34 +66,23 @@ export async function listRecent({ limit = 200, channel } = {}, tx) {
     .limit(limit);
 }
 
-export async function listForTicket(ticketId, tx) {
-  return exec(tx).select().from(notifications).where(eq(notifications.ticketId, ticketId)).orderBy(desc(notifications.createdAt));
-}
-
 // ── Push tokens ────────────────────────────────────────────────
 
-/** Saves a browser's FCM token for a customer and/or a guest device (the browser's latest owner wins). */
-export async function upsertPushToken({ userId, deviceHash, token, userAgent }, tx) {
-  const owner = { userId: userId ?? null, deviceHash: deviceHash ?? null };
+/** Saves a browser's FCM token for a customer (the browser's latest account wins). */
+export async function upsertPushToken({ userId, token, userAgent }, tx) {
   await exec(tx)
     .insert(pushTokens)
-    .values({ ...owner, token, userAgent })
-    .onDuplicateKeyUpdate({ set: { ...owner, userAgent, lastSeenAt: new Date(), revokedAt: null } });
+    .values({ userId, token, userAgent })
+    .onDuplicateKeyUpdate({ set: { userId, userAgent, lastSeenAt: new Date(), revokedAt: null } });
 }
 
-/** Active tokens of a customer's devices, or of one guest device. */
-export async function activePushTokens({ userId, deviceHash }, tx) {
-  const owner = userId ? eq(pushTokens.userId, userId) : deviceHash ? eq(pushTokens.deviceHash, deviceHash) : null;
-  if (!owner) return [];
+/** Active tokens of a customer's devices. */
+export async function activePushTokens(userId, tx) {
+  if (!userId) return [];
   return exec(tx)
     .select()
     .from(pushTokens)
-    .where(and(owner, isNull(pushTokens.revokedAt)));
-}
-
-/** A guest logged in: the push tokens of their device now belong to the account too. */
-export async function claimDevicePushTokens(deviceHash, userId, tx) {
-  await exec(tx).update(pushTokens).set({ userId }).where(eq(pushTokens.deviceHash, deviceHash));
+    .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.revokedAt)));
 }
 
 export async function revokePushToken(token, tx) {

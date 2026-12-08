@@ -1,6 +1,7 @@
 // Small reusable components.
 import { t, dataJson } from '../lib/i18n.js';
 import { countdownText } from '../lib/format.js';
+import { enablePush, pushSupported, registerServiceWorker } from '../lib/push.js';
 
 /**
  * Countdown. Either data-seconds="60" (counts down from N) or data-until="ISO date".
@@ -78,9 +79,9 @@ export const devInbox = () => ({
  * script; this switches tabs in place and keeps the address in step.
  */
 export const profileTabs = () => ({
-  tab: 'lines',
+  tab: 'services',
   init() {
-    this.tab = this.$el.dataset.initial || 'lines';
+    this.tab = this.$el.dataset.initial || 'services';
   },
   select(name) {
     this.tab = name;
@@ -89,7 +90,7 @@ export const profileTabs = () => ({
     url.hash = '';
     window.history.replaceState(null, '', url);
   },
-  /** From the header's "take a number" when there are several lines: show them. */
+  /** From the header's "book" button: show the services. */
   openTab(name) {
     this.select(name);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -121,5 +122,37 @@ export const servicePrice = () => ({
   },
   total() {
     return `$${(this.price + this.fee).toFixed(2)}`;
+  },
+});
+
+/**
+ * "Remind me on this phone": turns on push notifications, so the reminder before an appointment
+ * (and the booking's confirmation) arrives as a notification. Without it they come by SMS.
+ */
+export const pushOptIn = () => ({
+  supported: false,
+  enabled: false,
+  busy: false,
+  message: '',
+  isIos: false,
+  init() {
+    const el = this.$el;
+    this.push = { config: dataJson(el, 'pushConfig'), vapidKey: el.dataset.vapidKey, sdkVersion: el.dataset.firebaseSdk };
+    this.supported = pushSupported();
+    this.enabled = this.supported && Notification.permission === 'granted';
+    if (this.enabled) registerServiceWorker();
+    this.isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.navigator.standalone;
+  },
+  async enable() {
+    this.busy = true;
+    try {
+      const result = await enablePush(this.push);
+      this.enabled = result === 'enabled';
+      this.message = t(result === 'enabled' ? 'pushEnabled' : result === 'denied' ? 'pushDenied' : 'pushUnsupported');
+    } catch (err) {
+      this.message = err.message || t('pushUnsupported');
+    } finally {
+      this.busy = false;
+    }
   },
 });

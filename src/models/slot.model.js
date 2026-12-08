@@ -7,29 +7,29 @@ export async function findById(id, tx) {
   return one(await exec(tx).select().from(appointmentSlots).where(eq(appointmentSlots.id, id)));
 }
 
-/** Bulk insert; slots that already exist (same line + start) are skipped. Returns the inserted count. */
+/** Bulk insert; slots that already exist (same department + start) are skipped. Returns the inserted count. */
 export async function insertMany(slots, tx) {
   if (!slots.length) return 0;
-  // INSERT IGNORE skips duplicates of `slots_line_start_uq`; affectedRows counts the new rows.
+  // INSERT IGNORE skips duplicates of `slots_department_start_uq`; affectedRows counts the new rows.
   const result = await exec(tx).insert(appointmentSlots).ignore().values(slots);
   return affected(result);
 }
 
-export async function listDay(lineId, localDate, tx) {
+export async function listDay(departmentId, localDate, tx) {
   return exec(tx)
     .select()
     .from(appointmentSlots)
-    .where(and(eq(appointmentSlots.lineId, lineId), eq(appointmentSlots.localDate, localDate)))
+    .where(and(eq(appointmentSlots.departmentId, departmentId), eq(appointmentSlots.localDate, localDate)))
     .orderBy(asc(appointmentSlots.startsAt));
 }
 
 /** Days that still have at least one bookable slot, with how many places are left. */
-export async function bookableDates(lineId, earliest, lastDate, tx) {
+export async function bookableDates(departmentId, earliest, lastDate, tx) {
   const result = await rows(
     sql`
       select local_date as date, sum(capacity - reserved_count) as remaining
       from appointment_slots
-      where line_id = ${lineId} and is_open and reserved_count < capacity
+      where department_id = ${departmentId} and is_open and reserved_count < capacity
         and starts_at >= ${earliest} and local_date <= ${lastDate}
       group by local_date
       order by local_date
@@ -39,13 +39,13 @@ export async function bookableDates(lineId, earliest, lastDate, tx) {
   return numbers(result, ['remaining']);
 }
 
-export async function bookableSlots(lineId, localDate, earliest, tx) {
+export async function bookableSlots(departmentId, localDate, earliest, tx) {
   return exec(tx)
     .select()
     .from(appointmentSlots)
     .where(
       and(
-        eq(appointmentSlots.lineId, lineId),
+        eq(appointmentSlots.departmentId, departmentId),
         eq(appointmentSlots.localDate, localDate),
         eq(appointmentSlots.isOpen, true),
         sql`${appointmentSlots.reservedCount} < ${appointmentSlots.capacity}`,
@@ -84,11 +84,11 @@ export async function setOpen(slotId, isOpen, tx) {
   return updateOne(appointmentSlots, slotId, { isOpen }, tx);
 }
 
-export async function closeDay(lineId, localDate, tx) {
+export async function closeDay(departmentId, localDate, tx) {
   const result = await exec(tx)
     .update(appointmentSlots)
     .set({ isOpen: false })
-    .where(and(eq(appointmentSlots.lineId, lineId), eq(appointmentSlots.localDate, localDate), eq(appointmentSlots.isOpen, true)));
+    .where(and(eq(appointmentSlots.departmentId, departmentId), eq(appointmentSlots.localDate, localDate), eq(appointmentSlots.isOpen, true)));
   return affected(result);
 }
 
@@ -111,7 +111,7 @@ export async function bookingsBySlot(slotIds, tx) {
   const result = await exec(tx)
     .select({ slotId: appointments.slotId, count: sql`count(*)`.mapWith(Number) })
     .from(appointments)
-    .where(and(inArray(appointments.slotId, slotIds), inArray(appointments.status, ['held', 'confirmed', 'checked_in'])))
+    .where(and(inArray(appointments.slotId, slotIds), inArray(appointments.status, ['held', 'confirmed'])))
     .groupBy(appointments.slotId);
   return Object.fromEntries(result.map((r) => [r.slotId, r.count]));
 }

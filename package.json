@@ -2,7 +2,7 @@
   "name": "dawri-booking",
   "version": "1.0.0",
   "private": true,
-  "description": "Arabic-first take-a-number lines and paid appointments (Express + EJS + MySQL/MariaDB)",
+  "description": "Arabic-first appointment booking for clinics and health centres: service, date and time, Whish payment (Express + EJS + MySQL/MariaDB)",
   "type": "module",
   "engines": {
     "node": ">=20"

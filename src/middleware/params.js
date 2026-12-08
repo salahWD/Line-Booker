@@ -1,8 +1,8 @@
-// Numeric route parameters (:id, :lineId, …) must be positive integers.
+// Numeric route parameters (:id, :departmentId, …) must be positive integers.
 // Anything else is answered with 404 before reaching controllers or the database.
 import { notFound } from '../utils/errors.js';
 
-const ID_PARAMS = ['id', 'lineId', 'branchId', 'ticketId', 'slotId', 'holidayId', 'planId', 'serviceId', 'photoId'];
+const ID_PARAMS = ['id', 'departmentId', 'slotId', 'holidayId', 'planId', 'serviceId', 'photoId'];
 
 export function numericIdParams(router) {
   for (const name of ID_PARAMS) {

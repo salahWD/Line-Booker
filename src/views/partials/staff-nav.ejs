@@ -1,5 +1,5 @@
 <%
-  // Links per role: [href, label, icon]. Operators and owners share the line console and the appointments pages.
+  // Links per role: [href, label, icon].
   const roleLinks = {
     platform_admin: [
       ['/admin', t('admin.overview'), 'grid'],
@@ -14,28 +14,22 @@
     ],
     business_owner: [
       ['/owner', t('owner.overview'), 'grid'],
-      ['/operator', t('operator.title'), 'ticket'],
-      ['/operator/appointments', t('owner.appointments'), 'calendar'],
-      ['/owner/profile', t('owner.profile'), 'building'],
+      ['/owner/appointments', t('owner.appointments'), 'calendar'],
+      ['/owner/departments', t('owner.navTimes'), 'clock'],
       ['/owner/services', t('owner.services'), 'tag'],
-      ['/owner/lines', t('owner.lines'), 'list'],
-      ['/owner/settings', t('owner.settings'), 'sliders'],
-      ['/owner/plan', t('owner.plan'), 'layers'],
-      ['/owner/operators', t('owner.operators'), 'users'],
+      ['/owner/profile', t('owner.profile'), 'building'],
       ['/owner/reports', t('owner.reports'), 'chart'],
       ['/owner/reviews', t('owner.reviews'), 'star'],
+      ['/owner/settings', t('owner.settings'), 'sliders'],
+      ['/owner/plan', t('owner.plan'), 'layers'],
       ['/owner/audit', t('owner.audit'), 'file'],
-    ],
-    branch_operator: [
-      ['/operator', t('operator.title'), 'ticket'],
-      ['/operator/appointments', t('operator.appointmentsTitle'), 'calendar'],
     ],
   }[currentUser.role] || [];
   // Before the plan is approved an owner only has the plan page.
   const ownerLocked = currentUser.role === 'business_owner' && !(currentUser.business && currentUser.business.planId && (!currentUser.business.planExpiresAt || new Date(currentUser.business.planExpiresAt) > new Date()) && currentUser.business.isActive);
   const navLinks = ownerLocked ? [['/owner/plan', t('owner.plan'), 'layers']] : roleLinks;
   const isActive = (href) => href === currentPath || (href.length > 7 && currentPath.startsWith(href));
-  const area = { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), branch_operator: t('nav.operator') }[currentUser.role];
+  const area = { platform_admin: t('nav.admin'), business_owner: t('nav.owner') }[currentUser.role];
   const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></a>`;
 %>
 <%# Wide screens: a sidebar on the start side (right in RTL). %>

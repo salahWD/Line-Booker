@@ -27,7 +27,7 @@ export async function insertOne(table, data, tx) {
 
 /**
  * UPDATE … WHERE id = ? [AND extra conditions] and return the updated row,
- * or null when nothing matched (e.g. another operator changed the status first).
+ * or null when nothing matched (e.g. someone else changed the status first).
  */
 export async function updateOne(table, id, data, tx, ...conditions) {
   const result = await exec(tx)

@@ -20,7 +20,7 @@
               <% if (!s.isActive) { %><span class="badge badge-gray"><%= t('services.hiddenBadge') %></span><% } %>
             </span>
             <span class="block text-sm text-muted">
-              <% const parts = []; if (lineCount > 1) parts.push(s.lineName); if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); %>
+              <% const parts = []; if (departmentCount > 1) parts.push(s.departmentName); if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); %>
               <%= parts.join(' · ') %><%= parts.length ? ' · ' : '' %><%= t('services.bookings') %>: <span class="num"><%= s.bookings %></span>
             </span>
           </span>

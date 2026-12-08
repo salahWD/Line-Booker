@@ -4,11 +4,11 @@
   <%- include('../../partials/empty', { message: t('profile.noReviews'), iconName: 'star' }) %>
 <% } %>
 <ul class="space-y-4">
-  <% list.forEach(({ review, customerName, lineName, reference }) => { %>
+  <% list.forEach(({ review, customerName, serviceName, departmentName, reference }) => { %>
     <li class="card space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%- stars(review.rating) %></p>
-        <p class="muted"><%= customerName %> · <%= lineName %> · <span class="num"><%= reference %></span></p>
+        <p class="muted"><%= customerName %> · <%= serviceName || departmentName %> · <span class="num"><%= reference %></span></p>
       </div>
       <% if (review.comment) { %><p><%= review.comment %></p><% } %>
       <form method="post" action="/owner/reviews/<%= review.id %>/reply" class="space-y-2">

@@ -21,8 +21,3 @@ export function appointmentReference() {
 export function otpCode() {
   return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 }
-
-/** "A" + 12 → "A-012" */
-export function ticketDisplayCode(prefix, number) {
-  return `${prefix}-${String(number).padStart(3, '0')}`;
-}

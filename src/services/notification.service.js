@@ -39,12 +39,12 @@ function scheduleSend(tx, id) {
 /**
  * Queues an SMS.
  * @param {object} tx   current transaction
- * @param {object} msg  { to, body, kind, secretBody?, userId?, appointmentId?, ticketId? }
+ * @param {object} msg  { to, body, kind, secretBody?, userId?, appointmentId? }
  */
-export async function queueSms(tx, { to, body, kind, secretBody, userId, appointmentId, ticketId }) {
+export async function queueSms(tx, { to, body, kind, secretBody, userId, appointmentId }) {
   if (!to) return null;
   const row = await notificationModel.create(
-    { channel: 'sms', kind, toPhone: to, body, secretBody, userId, appointmentId, ticketId },
+    { channel: 'sms', kind, toPhone: to, body, secretBody, userId, appointmentId },
     tx,
   );
   scheduleSend(tx, row.id);
@@ -54,23 +54,21 @@ export async function queueSms(tx, { to, body, kind, secretBody, userId, appoint
 /**
  * Notifies a customer on their phone: push if they enabled it on a device, otherwise SMS.
  * If push fails on every device, the SMS is sent instead.
- * A guest (deviceHash, no account) gets push on that device only: no verified phone, no SMS.
  * Returns the queued row, or null when there is no way to reach them.
  */
-export async function notifyCustomer(tx, { userId, deviceHash, phone, kind, title, body, link, appointmentId, ticketId }) {
-  if (userId) deviceHash = null; // an account's own devices are found by user id
-  const tokens = await notificationModel.activePushTokens({ userId, deviceHash }, tx);
+export async function notifyCustomer(tx, { userId, phone, kind, title, body, link, appointmentId }) {
+  const tokens = await notificationModel.activePushTokens(userId, tx);
   if (!phone && userId) phone = (await userModel.findById(userId, tx))?.phone;
 
   if (tokens.length) {
     const row = await notificationModel.create(
-      { channel: 'push', kind, userId, deviceHash, title, body, link, fallbackPhone: phone, appointmentId, ticketId },
+      { channel: 'push', kind, userId, title, body, link, fallbackPhone: phone, appointmentId },
       tx,
     );
     scheduleSend(tx, row.id);
     return row;
   }
-  return queueSms(tx, { to: phone, body, kind, userId, appointmentId, ticketId });
+  return queueSms(tx, { to: phone, body, kind, userId, appointmentId });
 }
 
 /**
@@ -98,9 +96,9 @@ export async function sendNotification(id) {
       return;
     }
 
-    // Push: send to every active device of the customer (or the guest's one device).
+    // Push: send to every active device of the customer.
     const provider = getPushProvider();
-    const tokens = await notificationModel.activePushTokens({ userId: row.userId, deviceHash: row.deviceHash });
+    const tokens = await notificationModel.activePushTokens(row.userId);
     let delivered = 0;
     const errors = [];
     for (const tokenRow of tokens) {
@@ -109,7 +107,7 @@ export async function sendNotification(id) {
         title: row.title ?? env.APP_NAME,
         body: row.body,
         link: row.link,
-        tag: row.ticketId ? `ticket-${row.ticketId}` : `n-${row.id}`,
+        tag: row.appointmentId ? `appointment-${row.appointmentId}` : `n-${row.id}`,
       });
       if (result.ok) delivered += 1;
       else {
@@ -158,7 +156,6 @@ async function sendSmsFallback(pushRow) {
     toPhone: pushRow.fallbackPhone,
     body: text,
     appointmentId: pushRow.appointmentId,
-    ticketId: pushRow.ticketId,
   });
   sendSoon(row.id);
 }
@@ -185,17 +182,7 @@ export async function recordDeliveryStatus(providerMessageId, status, error) {
   });
 }
 
-/** Saves this browser's push token for the logged-in customer and/or the guest device. */
-export async function registerPushToken({ userId, deviceHash }, token, userAgent) {
-  await notificationModel.upsertPushToken({ userId, deviceHash, token, userAgent: userAgent?.slice(0, 300) });
-}
-
-/** A guest logged in: their device's push tokens now reach the account as well. */
-export async function claimDevicePushTokens(deviceHash, userId) {
-  await notificationModel.claimDevicePushTokens(deviceHash, userId);
-}
-
-/** Can a guest device receive push? (Alerts for guests are only claimed when they can be delivered.) */
-export async function deviceHasPush(deviceHash, tx) {
-  return (await notificationModel.activePushTokens({ deviceHash }, tx)).length > 0;
+/** Saves this browser's push token for the logged-in customer. */
+export async function registerPushToken(userId, token, userAgent) {
+  await notificationModel.upsertPushToken({ userId, token, userAgent: userAgent?.slice(0, 300) });
 }

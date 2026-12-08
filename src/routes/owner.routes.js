@@ -21,6 +21,13 @@ ownerRoutes.get('/plan/requests/:id/proof', p.proof);
 ownerRoutes.use(requireLivePlan);
 ownerRoutes.get('/', c.dashboard);
 
+// Appointments: the day's list, attendance (after the start time), notes, cancel
+ownerRoutes.get('/appointments', c.appointmentsPage);
+ownerRoutes.get('/appointments/:id', c.appointmentPage);
+ownerRoutes.post('/appointments/:id/mark/:outcome', c.appointmentAttendance); // attended | no-show
+ownerRoutes.post('/appointments/:id/cancel', c.appointmentCancel);
+ownerRoutes.post('/appointments/:id/notes', c.appointmentNote);
+
 // The company profile = its public page site.com/<company> (details, location, logo, photos)
 ownerRoutes.get('/profile', c.profilePage);
 ownerRoutes.post('/profile', c.saveProfile);
@@ -32,13 +39,12 @@ ownerRoutes.post('/profile/photos', uploadLimiter, imageUpload('photos', 6), c.u
 ownerRoutes.post('/profile/photos/:photoId/delete', c.deletePhoto);
 ownerRoutes.get('/company', (req, res) => res.redirect(301, '/owner/profile')); // old link
 
-// Opening hours, holidays, booking rules, waiting-room display
+// Opening hours, holidays, booking rules
 ownerRoutes.get('/settings', c.settingsPage);
 ownerRoutes.post('/settings', c.saveSettings);
 ownerRoutes.post('/settings/hours', c.saveHours);
 ownerRoutes.post('/settings/holidays', c.addHoliday);
 ownerRoutes.post('/settings/holidays/:holidayId/delete', c.removeHoliday);
-ownerRoutes.post('/settings/display-token', c.regenerateDisplay);
 
 // Services (what customers book, with a price)
 ownerRoutes.get('/services', c.services);
@@ -48,25 +54,18 @@ ownerRoutes.get('/services/:serviceId', c.editService);
 ownerRoutes.post('/services/:serviceId', c.updateService);
 ownerRoutes.post('/services/:serviceId/delete', c.deleteService);
 
-// Lines (take a number) and their free appointment times
-ownerRoutes.get('/lines', c.lines);
-ownerRoutes.get('/lines/new', c.newLine);
-ownerRoutes.post('/lines', c.createLine);
-ownerRoutes.get('/lines/:lineId/edit', c.editLine);
-ownerRoutes.post('/lines/:lineId', c.updateLine);
-ownerRoutes.get('/lines/:lineId/slots', c.slots);
-ownerRoutes.post('/lines/:lineId/slots/generate', c.generateSlots);
-ownerRoutes.post('/lines/:lineId/slots', c.addSlot);
-ownerRoutes.post('/lines/:lineId/slots/close-day', c.closeDay);
+// Departments and their free appointment times
+ownerRoutes.get('/departments', c.departments);
+ownerRoutes.get('/departments/new', c.newDepartment);
+ownerRoutes.post('/departments', c.createDepartment);
+ownerRoutes.get('/departments/:departmentId/edit', c.editDepartment);
+ownerRoutes.post('/departments/:departmentId', c.updateDepartment);
+ownerRoutes.get('/departments/:departmentId/slots', c.slots);
+ownerRoutes.post('/departments/:departmentId/slots/generate', c.generateSlots);
+ownerRoutes.post('/departments/:departmentId/slots', c.addSlot);
+ownerRoutes.post('/departments/:departmentId/slots/close-day', c.closeDay);
 ownerRoutes.post('/slots/:slotId/toggle', c.toggleSlot);
 ownerRoutes.post('/slots/:slotId/delete', c.deleteSlot);
-
-// Staff
-ownerRoutes.get('/operators', c.operators);
-ownerRoutes.get('/operators/new', c.newOperator);
-ownerRoutes.post('/operators', c.createOperator);
-ownerRoutes.get('/operators/:id', c.editOperator);
-ownerRoutes.post('/operators/:id', c.updateOperator);
 
 // Reports, reviews, audit
 ownerRoutes.get('/reports', c.reports);

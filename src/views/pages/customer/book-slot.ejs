@@ -1,64 +1,103 @@
-<%# Book a service: pick a day, pick a time, confirm. The confirm bar stays in reach on phones. %>
-<a class="back-link" href="<%= hasManyServices ? `/book/${business.slug}` : `/${business.slug}` %>"><%- icon('back') %><%= hasManyServices ? t('services.choose') : business.name %></a>
-<h1 class="page-title mt-2"><%= service.name %></h1>
-<p class="mb-6 mt-1 text-sm text-muted"><%= business.name %> · <%= line.name %><% if (service.durationMinutes) { %> · <%= t('services.duration', { minutes: service.durationMinutes }) %><% } %></p>
+<%#
+  Booking, step 2: choose the day, then a free time (grouped morning / afternoon / evening), then
+  continue to step 3 (pay). The bar with the total and the button stays in reach on phones.
+  A visitor who is not logged in is sent to the phone login and brought back here with the same
+  day and time selected (requireCustomerToBook), so the button submits for everyone.
+%>
+<%
+  const parts = [
+    { key: 'morning', slots: slots.filter((s) => Number(s.time.slice(0, 2)) < 12) },
+    { key: 'afternoon', slots: slots.filter((s) => { const h = Number(s.time.slice(0, 2)); return h >= 12 && h < 17; }) },
+    { key: 'evening', slots: slots.filter((s) => Number(s.time.slice(0, 2)) >= 17) },
+  ].filter((p) => p.slots.length);
+  const preselect = chosenSlot ?? (slots.length === 1 ? slots[0].id : null);
+  const isStaff = currentUser && currentUser.role !== 'customer';
+%>
+<div class="mx-auto max-w-2xl">
+  <%- include('../../partials/book-company', { business, logo }) %>
+  <%- include('../../partials/book-steps', { steps }) %>
 
-<% if (!dates.length) { %>
-  <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar' }) %>
-<% } else { %>
-  <div class="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-2" role="list" aria-label="<%= t('appointment.chooseDate') %>">
-    <% dates.forEach((d) => { const active = d.date === selectedDate; %>
-      <a role="listitem" href="?date=<%= d.date %>" class="chip <%= active ? 'chip-active' : '' %>" <%= active ? 'aria-current=date' : '' %>>
-        <span class="text-xs <%= active ? 'text-gold-ink/75' : 'text-muted' %>"><%= d.weekday %></span>
-        <span class="text-base font-semibold whitespace-nowrap"><%= d.day %></span>
-      </a>
-    <% }) %>
-  </div>
+  <header class="mb-7 flex items-start justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="page-title"><%= service.name %></h1>
+      <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+        <span class="inline-flex items-center gap-1.5"><%- icon('layers', 'size-3.5') %><%= department.name %></span>
+        <% if (service.durationMinutes) { %><span class="inline-flex items-center gap-1.5"><%- icon('clock', 'size-3.5') %><%= t('services.duration', { minutes: service.durationMinutes }) %></span><% } %>
+      </p>
+    </div>
+    <% if (hasManyServices) { %><a href="/book/<%= business.slug %>" class="link shrink-0 text-sm"><%= t('book.changeService') %></a><% } %>
+  </header>
 
-  <form method="post" action="/book/<%= business.slug %>/<%= service.id %>">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <% if (!slots.length) { %>
-      <p class="muted"><%= t('appointment.noSlots') %></p>
-    <% } else { %>
-      <% const open = slots.filter((s) => !s.blockedByLine); %>
-      <fieldset class="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
-        <legend class="sr-only"><%= t('appointment.chooseTime') %></legend>
-        <% slots.forEach((s) => { %>
-          <% if (s.blockedByLine) { %>
-            <span class="slot is-blocked" aria-disabled="true"><span class="num font-semibold line-through"><%= s.time %></span></span>
-            <% return; } %>
-          <label class="cursor-pointer">
-            <input type="radio" name="slotId" value="<%= s.id %>" class="peer sr-only" required <%= open.length === 1 ? 'checked' : '' %>>
-            <span class="slot"><span class="num text-lg font-semibold"><%= s.time %></span></span>
-          </label>
+  <% if (!dates.length) { %>
+    <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar', action: hasManyServices ? { href: `/book/${business.slug}`, label: t('book.changeService') } : null }) %>
+  <% } else { %>
+    <section aria-labelledby="day-title" class="mb-7">
+      <h2 id="day-title" class="label"><%= t('book.dayLabel') %></h2>
+      <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0" role="list">
+        <% dates.forEach((d) => { const active = d.date === selectedDate; %>
+          <a role="listitem" href="?date=<%= d.date %>" class="chip <%= active ? 'chip-active' : '' %>" <%- active ? 'aria-current="date"' : '' %>>
+            <span class="text-xs <%= active ? 'text-gold-ink/75' : 'text-muted' %>"><%= d.weekday %></span>
+            <span class="text-base font-semibold whitespace-nowrap"><%= d.day %></span>
+          </a>
         <% }) %>
-      </fieldset>
-      <% if (open.length < slots.length) { %><p class="hint mt-3"><%= t('appointment.lineBusyShort') %></p><% } %>
-      <% if (errors.slotId) { %><p class="field-error"><%= errors.slotId %></p><% } %>
-    <% } %>
+      </div>
+    </section>
 
-    <% if (slots.some((s) => !s.blockedByLine)) { %>
-      <details class="disclosure mt-6 border-y border-line">
-        <summary><span class="flex items-center gap-2"><%- icon('message', 'text-gold') %><%= t('appointment.addNote') %></span><%- icon('chevron-fwd', 'chev') %></summary>
-        <div class="disclosure__body">
-          <textarea id="f-note" name="note" rows="3" class="input" maxlength="500" aria-label="<%= t('appointment.noteLabel') %>" placeholder="<%= t('appointment.notePlaceholder') %>"><%= old.note || '' %></textarea>
-        </div>
-      </details>
+    <form method="post" action="/book/<%= business.slug %>/<%= service.id %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="date" value="<%= selectedDate %>">
 
-      <div class="sticky bottom-0 -mx-4 mt-6 border-t border-line bg-ground px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
-        <div class="flex items-center justify-between gap-4">
-          <p class="text-sm leading-6">
-            <span class="num font-display text-xl font-semibold text-gold"><%= free ? t('branch.free') : total %></span>
-            <% if (breakdown) { %><span class="block text-muted"><%= breakdown %></span><% } %>
-            <span class="block text-muted"><%= free ? t('appointment.freeShort') : t('appointment.holdShort', { minutes: holdMinutes }) %></span>
-          </p>
-          <% if (currentUser && currentUser.role === 'customer') { %>
-            <button type="submit" class="btn btn-primary btn-lg"><%= t('appointment.confirmBooking') %></button>
-          <% } else { %>
-            <a href="/login?next=<%= encodeURIComponent(`/book/${business.slug}/${service.id}?date=${selectedDate}`) %>" class="btn btn-primary btn-lg"><%= t('nav.login') %></a>
+      <% if (!slots.length) { %>
+        <p class="muted"><%= t('appointment.noSlots') %></p>
+      <% } else { %>
+        <fieldset>
+          <legend class="label flex w-full items-baseline justify-between gap-3">
+            <span><%= t('book.timeLabel') %></span>
+            <span class="text-xs font-normal text-faint"><%= t('book.freeCount', { count: slots.length }) %></span>
+          </legend>
+          <div class="space-y-4">
+            <% parts.forEach((p) => { %>
+              <div>
+                <% if (parts.length > 1) { %><p class="mb-2 text-xs text-faint"><%= t(`book.${p.key}`) %></p><% } %>
+                <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                  <% p.slots.forEach((s) => { %>
+                    <label class="cursor-pointer">
+                      <input type="radio" name="slotId" value="<%= s.id %>" class="peer sr-only" required <%= preselect === s.id ? 'checked' : '' %>>
+                      <span class="slot"><span class="num text-lg font-semibold"><%= s.time %></span></span>
+                    </label>
+                  <% }) %>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+          <% if (errors.slotId) { %><p class="field-error"><%= errors.slotId %></p><% } %>
+        </fieldset>
+
+        <details class="disclosure mt-6 border-y border-line" <%= old.note ? 'open' : '' %>>
+          <summary><span class="flex items-center gap-2"><%- icon('message', 'text-gold') %><%= t('appointment.addNote') %> <span class="font-normal text-faint">(<%= t('common.optional') %>)</span></span><%- icon('chevron-fwd', 'chev') %></summary>
+          <div class="disclosure__body">
+            <textarea id="f-note" name="note" rows="3" class="input" maxlength="500" aria-label="<%= t('appointment.noteLabel') %>" placeholder="<%= t('appointment.notePlaceholder') %>"><%= old.note || '' %></textarea>
+          </div>
+        </details>
+
+        <div class="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-ground/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:rounded-[var(--radius-card)] sm:border sm:bg-surface sm:p-5">
+          <div class="flex items-center justify-between gap-4">
+            <div class="min-w-0 text-sm leading-6">
+              <p class="num font-display text-2xl font-semibold text-gold"><%= free ? t('branch.free') : total %></p>
+              <% if (breakdown) { %><p class="hidden text-muted sm:block"><%= breakdown %></p><% } %>
+              <p class="text-muted"><%= free ? t('appointment.freeShort') : t('appointment.holdShort', { minutes: holdMinutes }) %></p>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg shrink-0" <%= isStaff ? 'disabled' : '' %>>
+              <%= free ? t('book.confirmFree') : t('book.continueToPay') %><%- icon('chevron-fwd') %>
+            </button>
+          </div>
+          <% if (isStaff) { %>
+            <p class="hint mt-2"><%= t('book.staffCannotBook') %></p>
+          <% } else if (!currentUser) { %>
+            <p class="hint mt-2 flex items-center gap-1.5"><%- icon('phone', 'size-3.5') %><%= t('book.loginNote') %></p>
           <% } %>
         </div>
-      </div>
-    <% } %>
-  </form>
-<% } %>
+      <% } %>
+    </form>
+  <% } %>
+</div>

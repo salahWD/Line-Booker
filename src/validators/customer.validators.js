@@ -18,11 +18,17 @@ export const staffLogin = z.object({
   next: z.string().optional(),
 });
 
-export const hold = z.object({ slotId: int(1, 2_147_483_647), note: optionalText(500) });
+export const hold = z.object({ slotId: int(1, 2_147_483_647), note: optionalText(500), date: isoDate.optional().catch(undefined) });
 
 export const reschedule = z.object({ slotId: int(1, 2_147_483_647) });
 
 export const dateQuery = z.object({ date: isoDate.optional() });
+
+/** Step 2 of booking: the day shown and (after a login) the time chosen before it. */
+export const slotQuery = z.object({
+  date: isoDate.optional().catch(undefined),
+  slot: z.coerce.number().int().min(1).max(2_147_483_647).optional().catch(undefined),
+});
 
 export const transfer = z.object({
   transactionRef: z.string().trim().min(3, 'أدخل رقم العملية كما يظهر في Whish').max(80),

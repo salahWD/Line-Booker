@@ -1,16 +1,17 @@
 <%# Audit log table (owners see their business; the platform admin sees everything). %>
 <% if (!logs.length) { %>
-  <%- include('empty', { message: t('common.noResults'), icon: 'file' }) %>
+  <%- include('empty', { message: t('common.noResults'), iconName: 'file' }) %>
 <% } else { %>
   <div class="card table-wrap">
     <table class="table">
       <thead><tr><th><%= t('common.date') %></th><th><%= t('common.by') %></th><th><%= t('common.actions') %></th><th><%= t('common.details') %></th></tr></thead>
       <tbody>
-        <% logs.forEach(({ log, actorName }) => { %>
+        <% logs.forEach(({ log, actorName }) => { const label = t(`auditActions.${log.action}`); %>
           <tr>
             <td class="num whitespace-nowrap text-xs"><%= fmt.dateTime(log.createdAt, timezone) %></td>
             <td><%= actorName || '—' %></td>
-            <td><code class="rounded bg-surface-2 px-1 text-xs" dir="ltr"><%= log.action %></code> <span class="text-xs text-muted">#<%= log.entityId %></span></td>
+            <%# Actions recorded before a feature was removed keep their code. %>
+            <td><% if (typeof label === 'string' && label !== `auditActions.${log.action}`) { %><%= label %><% } else { %><code class="rounded bg-surface-2 px-1 text-xs" dir="ltr"><%= log.action %></code><% } %> <span class="num text-xs text-muted">#<%= log.entityId %></span></td>
             <td class="max-w-md text-xs">
               <% if (log.before && Object.keys(log.before).length) { %><div class="break-all text-danger" dir="ltr">− <%= JSON.stringify(log.before) %></div><% } %>
               <% if (log.after && Object.keys(log.after).length) { %><div class="break-all text-ok" dir="ltr">+ <%= JSON.stringify(log.after) %></div><% } %>

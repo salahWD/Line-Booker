@@ -1,16 +1,37 @@
 <%
   const icon = (name, cls) => include('../../partials/l-icon', { name, cls });
   const staffHome = currentUser && currentUser.role !== 'customer'
-    ? { platform_admin: '/admin', business_owner: '/owner', branch_operator: '/operator' }[currentUser.role]
+    ? { platform_admin: '/admin', business_owner: '/owner' }[currentUser.role]
     : null;
-  const headline = t('app.tagline').split(' ');
-  const walkIns = ['10:00', '10:05', '10:10', '10:15', '10:40', '10:45', '10:50', '10:55', '11:15', '11:20'];
-  const ticks = [[0, '10:00'], [15, '10:15'], [30, '10:30'], [45, '10:45'], [60, '11:00'], [75, '11:15'], [90, '11:30'], [105, '11:45']];
+  const headline = t('landing.heroTitle').split(' ');
+  const price = (base) => fmt.money(base + demoFee, 'USD');
+  // Hero phone: the time step (10:30 gets picked), then the pay step, then the confirmation.
+  // Step 2 lists only free times, as the real page does.
+  const demoTimes = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'];
+  const demoPick = '10:30';
+  // The pinned moment: one department's day. Each row's state at stages 0..3 (free → held → confirmed → reminder/attended).
+  const dayRows = [
+    ['09:00', ['free', 'held', 'confirmed', 'attended']],
+    ['09:30', ['free', 'free', 'free', 'free']],
+    ['10:00', ['free', 'held', 'confirmed', 'reminded']],
+    ['10:30', ['free', 'free', 'free', 'free']],
+    ['11:00', ['free', 'held', 'released', 'released']],
+    ['11:30', ['free', 'free', 'free', 'free']],
+  ];
+  // One pill per run of equal states, carrying every stage it covers (s0..s3), so an unchanged row never flickers.
+  const runs = (states) => states.reduce((out, state, stage) => {
+    const last = out[out.length - 1];
+    if (last && last.state === state) last.stages.push(stage);
+    else out.push({ state, stages: [stage] });
+    return out;
+  }, []);
+  const stateLabel = { free: 'slotFree', held: 'slotHeld', confirmed: 'slotConfirmed', released: 'slotReleased', reminded: 'slotReminded', attended: 'slotAttended' };
+  const stateIcon = { held: 'clock', confirmed: 'check', reminded: 'bell', attended: 'check-circle' };
   const bars = [['h-38', 0], ['h-52', 1], ['h-64', 2], ['h-46', 3], ['h-80', 4], ['h-58', 5], ['h-30', 6]];
   const planCols = Math.min(plans.length, 4);
 %>
 
-<%# ── Hero: the claim, the two actions (register / find a business) and the product at work ── %>
+<%# ── Hero: the claim, the two actions and the booking steps on a phone ── %>
 <section class="l-hero" aria-labelledby="hero-title">
   <div class="l-wrap l-hero__grid">
     <div>
@@ -38,43 +59,61 @@
       </ul>
     </div>
 
-    <figure class="l-device l-settle" role="img" aria-label="<%= t('landing.demoAria') %>"
-            data-ticket-demo data-ahead-template="<%= t('landing.demoAhead') %>" data-wait-template="<%= t('landing.demoWaitValue') %>">
-      <div class="l-device__screen">
+    <%# Without script this shows the time step with 10:30 picked; landing.js plays pick → pay → confirmed. %>
+    <figure class="l-device l-settle is-picked" role="img" aria-label="<%= t('landing.demoAria') %>" data-booking-demo>
+      <div class="l-device__screen" aria-hidden="true">
         <div class="l-device__top">
-          <span class="l-live"><span class="l-live__dot"></span><%= t('landing.live') %></span>
-          <span><%= t('landing.demoLine') %></span>
+          <span class="l-co"><span class="l-co__logo"><%= t('landing.demoCompany').charAt(0) %></span><%= t('landing.demoCompany') %></span>
         </div>
-        <div class="l-ticket">
-          <div>
-            <p class="l-ticket__label"><%= t('landing.demoTicket') %></p>
-            <p class="l-ticket__num num">A-014</p>
+
+        <ol class="l-mini-steps">
+          <li class="is-done"><i><b class="num">1</b><%- icon('check') %></i><span><%= t('book.stepService') %></span></li>
+          <li class="is-time"><i><b class="num">2</b><%- icon('check') %></i><span><%= t('book.stepTime') %></span></li>
+          <li class="is-pay"><i><b class="num">3</b><%- icon('check') %></i><span><%= t('book.stepPay') %></span></li>
+        </ol>
+
+        <div class="l-flow">
+          <div class="l-panel l-panel-time">
+            <p class="l-panel__title"><%= t('landing.demoService') %></p>
+            <p class="l-panel__meta"><%= t('landing.demoMeta') %></p>
+            <div class="l-days">
+              <% t('landing.demoDays').forEach(([weekday, day], i) => { %>
+                <span class="l-day-chip<%= i === 1 ? ' is-on' : '' %>"><%= weekday %><b class="num"><%= day %></b></span>
+              <% }) %>
+            </div>
+            <div class="l-times">
+              <% demoTimes.forEach((time) => { %>
+                <span class="l-time num<%= time === demoPick ? ' is-pick' : '' %>"><%= time %></span>
+              <% }) %>
+            </div>
+            <div class="l-total">
+              <span><small><%= t('landing.demoTotal') %></small><b class="num"><%= price(20) %></b></span>
+              <span class="l-total__btn"><%= t('book.continueToPay') %></span>
+            </div>
           </div>
-          <p class="l-ticket__ahead"><span class="l-swap" data-demo-ahead><%= t('landing.demoAhead', { count: 3 }) %></span></p>
-        </div>
-        <div class="l-queue" data-left="3" data-demo-queue>
-          <span class="l-queue__p"></span><span class="l-queue__p"></span><span class="l-queue__p"></span>
-          <span class="l-queue__rail"></span>
-          <span class="l-queue__me"></span>
-        </div>
-        <dl class="l-device__rows">
-          <div class="l-device__row">
-            <dt><%= t('landing.demoWait') %></dt>
-            <dd><span class="l-swap" data-demo-wait><%= t('landing.demoWaitValue', { from: 12, to: 15 }) %></span></dd>
+
+          <div class="l-panel l-panel-pay">
+            <p class="l-panel__meta"><%= t('payment.amountLabel') %></p>
+            <p class="l-pay__amount num"><%= price(20) %></p>
+            <% if (demoFee > 0) { %><p class="l-panel__meta"><%= t('payment.breakdown', { price: fmt.moneyInText(20, 'USD'), fee: fmt.moneyInText(demoFee, 'USD') }) %></p><% } %>
+            <div class="l-whish"><%- icon('wallet') %><span><%= t('landing.demoWhish') %></span><%- icon('external') %></div>
+            <div class="l-field"><small><%= t('landing.demoRef') %></small><span class="num">WH-48213</span></div>
+            <p class="l-wait"><%- icon('clock') %><span><%= t('landing.payAwaiting') %></span></p>
           </div>
-        </dl>
-        <p class="l-device__alert"><%- icon('bell') %><span><%= t('landing.demoAlert') %></span></p>
-        <div class="l-device__turn">
-          <strong><%= t('landing.demoTurn') %></strong>
-          <span><%= t('landing.demoCounter', { n: 2 }) %></span>
+        </div>
+
+        <div class="l-device__done">
+          <%- icon('check-circle') %>
+          <strong><%= t('landing.demoDone') %></strong>
+          <span><%= t('landing.demoDoneWhen') %></span>
         </div>
       </div>
     </figure>
   </div>
 </section>
 
-<%# ── The moment: booked times come first, the line flows around them (pinned chapters) ── %>
-<section class="l-moment" id="priority" aria-labelledby="moment-title" data-moment>
+<%# ── The moment: one department's day, from free times to attendance (pinned chapters) ── %>
+<section class="l-moment" id="flow" aria-labelledby="moment-title" data-moment>
   <div class="l-moment__pin">
     <div class="l-wrap l-moment__inner">
       <div>
@@ -82,7 +121,7 @@
         <p class="l-lead l-moment__text mt-4"><%= t('landing.momentText') %></p>
         <ol class="l-chapters">
           <% t('landing.chapters').forEach(([title, text], i) => { %>
-            <li class="l-chapter<%= i === 0 ? ' is-active' : '' %>" data-chapter>
+            <li class="l-chapter<%= i === 3 ? ' is-active' : '' %>" data-chapter>
               <span class="l-chapter__n num"><%= i + 1 %></span>
               <h3 class="l-h3"><%= title %></h3>
               <p><%= text %></p>
@@ -91,27 +130,27 @@
         </ol>
       </div>
 
-      <div class="l-agenda" role="img" aria-label="<%= t('landing.timelineAria') %>">
-        <div class="l-legend">
-          <span><i class="is-booked"></i><%= t('landing.legendBooked') %></span>
-          <span><i class="is-walk"></i><%= t('landing.legendWalkIn') %></span>
-          <span><i class="is-closed"></i><%= t('landing.legendClosed') %></span>
+      <%# Without script (or with reduced motion) the agenda shows its last stage. %>
+      <div class="l-agenda" role="img" aria-label="<%= t('landing.agendaAria') %>" data-agenda data-stage="3">
+        <div class="l-agenda__head" aria-hidden="true">
+          <b><%= t('landing.agendaDepartment') %></b>
+          <span><%- icon('calendar') %><%= t('landing.agendaDay') %></span>
         </div>
-        <div class="l-day">
-          <div class="l-day__ticks">
-            <% ticks.forEach(([minute, label]) => { %><span class="l-tick at-<%= minute %> num"><%= label %></span><% }) %>
-          </div>
-          <div class="l-day__lane">
-            <div class="l-block l-b1" data-agenda-booked><span><%= t('landing.legendBooked') %></span><small class="num">10:20–10:40</small></div>
-            <div class="l-block l-b2" data-agenda-booked><span><%= t('landing.legendBooked') %></span><small class="num">11:00–11:15</small></div>
-            <% walkIns.forEach((time, i) => { %>
-              <div class="l-walk l-w<%= i %>" data-agenda-walk><span class="num">A-0<%= 12 + i %></span><span class="num opacity-70"><%= time %></span></div>
-            <% }) %>
-          </div>
-          <div class="l-day__side">
-            <div class="l-closed" data-agenda-closed><span><%= t('landing.legendClosed') %><br><span class="num">10 × 5 = 50</span></span></div>
-            <div class="l-slot num" data-agenda-slot><%= t('landing.slotFree') %></div>
-          </div>
+        <ul class="l-slots" aria-hidden="true">
+          <% dayRows.forEach(([time, states]) => { %>
+            <li class="l-srow" data-row>
+              <span class="l-srow__time num"><%= time %></span>
+              <span class="l-srow__states">
+                <% runs(states).forEach(({ state, stages }) => { %>
+                  <span class="l-pill is-<%= state %> <%= stages.map((s) => `s${s}`).join(' ') %>"><% if (stateIcon[state]) { %><%- icon(stateIcon[state]) %><% } %><%= t(`landing.${stateLabel[state]}`) %></span>
+                <% }) %>
+              </span>
+            </li>
+          <% }) %>
+        </ul>
+        <div class="l-agenda__note" aria-hidden="true">
+          <img src="/images/icon.svg" alt="" width="28" height="28">
+          <span><%= t('landing.agendaReminder') %></span>
         </div>
       </div>
     </div>
@@ -145,7 +184,7 @@
   </div>
 </section>
 
-<%# ── Product fragments: what a company gets ── %>
+<%# ── Product fragments: what a clinic gets ── %>
 <section class="l-section" id="features" aria-labelledby="features-title">
   <div class="l-wrap">
     <div class="l-section__head">
@@ -154,13 +193,20 @@
     <div class="l-bento">
       <article class="l-tile l-tile-wide">
         <div class="l-tile__visual" aria-hidden="true">
-          <div class="l-board" data-board data-counter-template="<%= t('landing.boardCounter') %>" data-now-label="<%= t('landing.boardNow') %>">
-            <div class="l-board__row is-now"><b class="num">A-021</b><span class="l-board__now"><%= t('landing.boardNow') %></span><span><%= t('landing.boardCounter', { n: 2 }) %></span></div>
-            <div class="l-board__row"><b class="num">A-020</b><span></span><span><%= t('landing.boardCounter', { n: 1 }) %></span></div>
-            <div class="l-board__row"><b class="num">B-004</b><span></span><span><%= t('landing.boardCounter', { n: 3 }) %></span></div>
+          <div class="l-profile">
+            <div class="l-profile__head">
+              <span class="l-co__logo is-lg"><%= t('landing.demoCompany').charAt(0) %></span>
+              <span class="l-profile__name"><b><%= t('landing.demoCompany') %></b><span><%= t('landing.profileCategory') %></span></span>
+              <span class="l-profile__rate"><%- icon('star') %><span class="num">4.8</span></span>
+            </div>
+            <ul class="l-profile__svc">
+              <% t('landing.profileServices').forEach(([name, meta, base]) => { %>
+                <li><span><%= name %><small><%= meta %></small></span><b class="num"><%= price(base) %></b></li>
+              <% }) %>
+            </ul>
           </div>
         </div>
-        <div class="l-tile__text"><% const [dTitle, dText] = t('landing.features.display'); %><h3 class="l-h3"><%= dTitle %></h3><p><%= dText %></p></div>
+        <div class="l-tile__text"><% const [gTitle, gText] = t('landing.features.page'); %><h3 class="l-h3"><%= gTitle %></h3><p><%= gText %></p></div>
       </article>
 
       <article class="l-tile l-tile-narrow">
@@ -179,7 +225,7 @@
         <div class="l-tile__visual" aria-hidden="true">
           <div class="l-pay" data-pay>
             <div class="l-pay__head"><span><%= t('landing.payRef') %></span><span class="num">AP-7Q4M2X</span></div>
-            <p class="l-pay__amount num"><%= fmt.money(15, 'USD') %></p>
+            <p class="l-pay__amount num"><%= price(20) %></p>
             <p class="l-pay__status">
               <%- icon('clock', 'is-wait') %><%- icon('check', 'is-ok') %>
               <span class="is-wait"><%= t('landing.payAwaiting') %></span><span class="is-ok"><%= t('landing.payConfirmed') %></span>
@@ -191,7 +237,7 @@
 
       <article class="l-tile l-tile-wide">
         <div class="l-tile__visual" aria-hidden="true">
-          <div class="l-report__avg"><span><%= t('landing.reportAvg') %></span><b><%= t('landing.reportAvgValue') %></b></div>
+          <div class="l-report__avg"><span><%= t('landing.reportAvg') %></span><b class="num"><%= t('landing.reportAvgValue') %></b></div>
           <div class="l-bars">
             <% bars.forEach(([height, day]) => { %><span class="l-bar <%= height %><%= day === 4 ? ' is-peak' : '' %>"><i></i><%= t('landing.reportDays')[day] %></span><% }) %>
           </div>
@@ -235,7 +281,7 @@
   </div>
 </section>
 
-<%# ── Closing: claim the company link ── %>
+<%# ── Closing: claim the clinic's link ── %>
 <section class="l-section l-closing" id="start" aria-labelledby="start-title">
   <div class="l-wrap">
     <h2 id="start-title" class="l-h2"><%= t('landing.closingTitle') %></h2>
@@ -244,7 +290,7 @@
       <label for="slug" class="col-span-full text-sm font-semibold"><%= t('landing.slugLabel') %></label>
       <div class="l-slug__field">
         <span class="l-slug__host"><%= siteHost %>/</span>
-        <input id="slug" name="slug" required maxlength="50" pattern="[a-z0-9-]{3,50}" placeholder="my-company"
+        <input id="slug" name="slug" required maxlength="50" pattern="[a-z0-9-]{3,50}" placeholder="my-clinic"
                autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="slug-hint" data-slug-input>
       </div>
       <button type="submit" class="l-btn l-btn-gold"><%= t('landing.slugSubmit') %><%- icon('arrow', 'l-arrow') %></button>

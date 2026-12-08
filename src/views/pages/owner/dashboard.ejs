@@ -1,5 +1,5 @@
-<%# Owner overview: today's numbers, what's left to complete on the public page, the lines, the link and plan. %>
-<% const n = (key) => (today ? today[key] || 0 : 0); %>
+<%# Owner overview: today's numbers, today's agenda, what's left to complete on the public page, the link and plan. %>
+<% const n = (key) => (numbers ? numbers[key] || 0 : 0); const tz = branch.timezone; %>
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1 class="page-title"><%= business.name %></h1>
@@ -9,10 +9,10 @@
 </div>
 
 <dl class="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
-  <div class="stat"><dt class="stat-label"><%= t('owner.waitingNow') %></dt><dd class="stat-value num text-teal"><%= n('waiting_now') %></dd></div>
-  <div class="stat"><dt class="stat-label"><%= t('owner.todayTickets') %></dt><dd class="stat-value num"><%= n('tickets_today') %></dd></div>
-  <div class="stat"><dt class="stat-label"><%= t('owner.todayAppointments') %></dt><dd class="stat-value num"><%= n('appointments_today') %></dd></div>
-  <div class="stat"><dt class="stat-label"><%= t('owner.awaitingPayments') %></dt><dd class="stat-value num <%= n('awaiting_payments') ? 'text-warn' : '' %>"><%= n('awaiting_payments') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.todayAppointments') %></dt><dd class="stat-value num text-teal"><%= n('appointments_today') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.upcomingAppointments') %></dt><dd class="stat-value num"><%= n('upcoming') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.awaitingPayments') %></dt><dd class="stat-value num <%= n('awaiting_payment') ? 'text-warn' : '' %>"><%= n('awaiting_payment') %></dd></div>
+  <div class="stat"><dt class="stat-label"><%= t('owner.bookingsTotal') %></dt><dd class="stat-value num"><%= Number(stats.bookings).toLocaleString('en-US') %></dd></div>
 </dl>
 
 <% if (todo.length) { %>
@@ -26,26 +26,30 @@
   </section>
 <% } %>
 
-<section class="mb-8" aria-labelledby="lines-title">
+<section class="mb-8" aria-labelledby="agenda-title">
   <div class="mb-3 flex items-center justify-between gap-3">
-    <h2 id="lines-title" class="section-title"><%= t('owner.linesTitle') %></h2>
-    <a class="btn btn-ghost btn-sm" href="/owner/lines"><%= t('owner.lines') %></a>
+    <h2 id="agenda-title" class="section-title"><%= t('owner.todayAppointments') %> <span class="font-normal text-muted">· <%= fmt.date(numbers ? numbers.today : null, tz) %></span></h2>
+    <a class="btn btn-ghost btn-sm" href="/owner/appointments"><%= t('owner.agendaAll') %></a>
   </div>
-  <ul class="rows">
-    <% lines.forEach((line) => { %>
-      <li>
-        <a href="/operator/lines/<%= line.id %>" class="row-link">
-          <%- icon('ticket', 'text-gold') %>
-          <span class="min-w-0 flex-1">
-            <span class="block font-semibold"><%= line.name %></span>
-            <span class="block text-sm text-muted"><%= line.isOpen ? (line.isPaused ? t('branch.paused') : t('company.openNow')) : t('branch.closed') %></span>
-          </span>
-          <span class="hidden text-sm text-muted sm:inline"><%= t('operator.console') %></span>
-          <%- icon('chevron-fwd') %>
-        </a>
-      </li>
-    <% }) %>
-  </ul>
+  <% if (!agenda.length) { %>
+    <%- include('../../partials/empty', { message: t('owner.agendaEmpty'), iconName: 'calendar' }) %>
+  <% } else { %>
+    <ul class="rows">
+      <% agenda.forEach((row) => { const a = row.appointment; const past = new Date(a.startsAt) <= new Date(); %>
+        <li>
+          <a href="/owner/appointments/<%= a.id %>" class="row-link">
+            <span class="num w-14 shrink-0 font-display text-xl font-semibold <%= past ? 'text-muted' : 'text-gold' %>"><%= fmt.hhmm(a.localTime) %></span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-semibold"><%= row.customerName || row.customerPhone %></span>
+              <span class="block truncate text-sm text-muted"><%= a.serviceName || row.departmentName %></span>
+            </span>
+            <%- include('../../partials/badge', { kind: a.status === 'held' ? 'payment' : 'appointment', value: a.status === 'held' ? a.paymentStatus : a.status }) %>
+            <%- icon('chevron-fwd') %>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
 </section>
 
 <ul class="rows">
@@ -61,7 +65,6 @@
         <span class="font-semibold"><%= t('owner.avgRating') %></span>
         <span class="muted"> · <% if (stats.rating) { %><span class="num"><%= stats.rating.toFixed(1) %></span> (<span class="num"><%= stats.reviews %></span>)<% } else { %>—<% } %></span>
       </span>
-      <span class="hidden text-sm text-muted sm:inline"><%= t('owner.bookingsTotal') %> <span class="num font-semibold text-ink"><%= Number(stats.bookings).toLocaleString('en-US') %></span></span>
       <%- icon('chevron-fwd') %>
     </a>
   </li>
@@ -70,7 +73,7 @@
       <%- icon('layers', 'text-gold') %>
       <span class="min-w-0 flex-1">
         <span class="font-semibold"><%= plan ? plan.name : '—' %></span>
-        <span class="muted"> · <%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, timezone) }) : t('plans.activeForever') %></span>
+        <span class="muted"> · <%= business.planExpiresAt ? t('plans.activeUntil', { date: fmt.date(business.planExpiresAt, tz) }) : t('plans.activeForever') %></span>
       </span>
       <%- icon('chevron-fwd') %>
     </a>
