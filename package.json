@@ -19,6 +19,7 @@
     "css:build": "tailwindcss -i src/public/css/input.css -o src/public/css/app.css --minify",
     "css:watch": "tailwindcss -i src/public/css/input.css -o src/public/css/app.css --watch",
     "build": "npm run css:build",
+    "postinstall": "npm run css:build",
     "predev": "node scripts/db-local.js start",
     "dev": "concurrently -k -n css,web -c blue,green \"npm:css:watch\" \"node --watch src/server.js\"",
     "start": "node src/server.js",

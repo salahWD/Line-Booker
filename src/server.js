@@ -23,7 +23,9 @@ server.listen(env.PORT, () => {
   if (!env.RUN_JOBS && !env.CRON_SECRET) logger.warn('RUN_JOBS=false and no CRON_SECRET: background jobs will not run.');
 });
 
-try {
+// In a function, not top-level await: Hostinger loads this file with require(), which refuses modules
+// that use top-level await (ERR_REQUIRE_ASYNC_MODULE).
+async function prepare() {
   // On hosts without a deploy hook (e.g. shared hosting) the app can migrate itself on start.
   if (env.RUN_MIGRATIONS) {
     await runMigrations();
@@ -31,11 +33,13 @@ try {
   }
   if (env.RUN_JOBS) await startJobs();
   ready = true;
-} catch (err) {
+}
+
+prepare().catch((err) => {
   // Exit so the host starts a fresh process on the next request (e.g. once the database is back).
   logger.error('Startup failed', err);
   process.exit(1);
-}
+});
 
 async function shutdown(signal) {
   logger.info(`${signal} received, shutting down…`);

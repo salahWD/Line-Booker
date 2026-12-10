@@ -298,15 +298,15 @@ renewing the same plan early extends it from its current end date. Price 0 = act
 Hostinger's web hosting and Cloud plans run [Node.js web apps](https://docs.hostinger.com/node.js/creating-an-app) with a MariaDB database (no VPS needed). Vercel does not fit this app: it needs a disk that keeps uploads, jobs that run every few seconds, and a MySQL database.
 
 **How Hostinger runs the app** (seen on the server):
-- hPanel clones the GitHub branch, runs `npm install` and `npm run build`, and keeps each build in `~/domains/DOMAIN/hbuilds/versions/<id>/nodejs`. `hbuilds/current` points at the live one.
+- hPanel clones the GitHub branch, runs `npm install` (our `postinstall` script builds the CSS), and keeps each build in `~/domains/DOMAIN/hbuilds/versions/<id>/nodejs`. `hbuilds/current` points at the live one.
 - **Pushing to the connected branch redeploys automatically.**
-- LiteSpeed runs the entry file through Passenger. The app must call `listen()` within about 3 seconds: `src/server.js` listens first and answers 503 until migrations and jobs are ready (a first migration takes several seconds).
+- LiteSpeed loads the entry file with `require()`, so `src/server.js` and everything it imports must not use top-level `await`. The app must call `listen()` within about 3 seconds: `src/server.js` listens first and answers 503 until migrations and jobs are ready (a first migration takes several seconds).
 - Console output goes to `hbuilds/current/nodejs/console.log`. `touch hbuilds/current/nodejs/tmp/restart.txt` restarts the app.
 - Each build gets a fresh folder, so anything written inside the app folder is lost on the next deploy. Uploads and settings live outside it.
 
 ### One-time setup
 1. **Database.** hPanel → Databases → Management: create a database and user (host `localhost` for the app).
-2. **Private settings file.** Settings live in `~/dawri/.env` (chmod 600, outside the app folder), with payment proofs in `~/dawri/uploads`. The app loads the file through `ENV_FILE`, so it survives redeploys and can be edited over SSH. It needs:
+2. **Private settings file.** Settings live in `~/dawri/.env` (chmod 600, outside the app folder), with payment proofs in `~/dawri/uploads`. The app reads that file by itself (or the path in `ENV_FILE`), so it survives redeploys and can be edited over SSH. It needs:
    - `NODE_ENV=production`, `APP_URL=https://your-domain`, `TRUST_PROXY=1`;
    - `DATABASE_URL=mysql://USER:PASSWORD@localhost:3306/DATABASE` (URL-encode special characters);
    - `RUN_MIGRATIONS=true`, `RUN_JOBS=true`, `DB_POOL_SIZE=5`;
@@ -314,13 +314,13 @@ Hostinger's web hosting and Cloud plans run [Node.js web apps](https://docs.host
    - `UPLOAD_DIR=/home/USER/dawri/uploads`;
    - `SMS_PROVIDER=twilio` + `TWILIO_*` (customers cannot sign in without real SMS), and optionally `FIREBASE_*`.
 3. **App.** hPanel → Websites → Add Website → **Push your code, we host it** → Connect with GitHub (this repository, branch `main`), or **Upload your files** with a ZIP made by `git archive --format=zip -o dawri.zip main` (no automatic redeploys):
-   - Framework **Express** (or Other), Node **22**, package manager npm;
-   - build command `npm run build`, entry file `src/server.js`;
-   - one environment variable: `ENV_FILE=/home/USER/dawri/.env`. Hostinger also lists every key of `.env.example` with an empty value: leave them empty (the app ignores empty variables) or delete them.
+   - application type **Express** (not Next.js: that one fails with "No output directory found after build"), Node **22**, package manager npm;
+   - entry file `src/server.js` (hPanel suggests `src/app.js`, which never starts the server); build command and output directory empty;
+   - no environment variables are needed (the app reads `~/dawri/.env`). Hostinger lists every key of `.env.example` with an empty value: leave them empty (the app ignores empty variables) or delete them.
 4. **First admin**, over SSH from the live build folder:
    ```
    cd ~/domains/DOMAIN/hbuilds/current/nodejs
-   ENV_FILE=~/dawri/.env /opt/alt/alt-nodejs22/root/usr/bin/node scripts/create-admin.js --email you@example.com --password 'a-long-password'
+   /opt/alt/alt-nodejs22/root/usr/bin/node scripts/create-admin.js --email you@example.com --password 'a-long-password'
    ```
    Then sign in at `/staff/login` and set the real Whish link in Admin → Settings.
 5. **Cron job** (hPanel → Advanced → Cron Jobs; there is no `crontab` over SSH), every minute:
@@ -331,7 +331,7 @@ Hostinger's web hosting and Cloud plans run [Node.js web apps](https://docs.host
 ### Client preview (demo data, no SMS account)
 To show the app before the SMS account is ready, use the same setup with its own database and `NODE_ENV=development` in the settings file. Login codes then appear at `/dev/notifications`, and the demo data can be loaded. After the first start (it creates the tables), from the live build folder:
 ```
-export ENV_FILE=~/dawri/.env; NODE=/opt/alt/alt-nodejs22/root/usr/bin/node
+NODE=/opt/alt/alt-nodejs22/root/usr/bin/node
 $NODE database/seeds/seed.js
 $NODE scripts/create-admin.js --email admin@dawri.test --password 'a-new-long-password'
 ```

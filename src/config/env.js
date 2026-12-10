@@ -1,14 +1,19 @@
 // Loads .env and validates every setting once at startup, so the rest of the code
 // can import `env` and trust its types. A bad or missing value stops the app early.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Real environment variables always win. ENV_FILE (an absolute path) lets a host keep the
-// secrets in a private file outside the app folder, which survives redeploys (used on Hostinger).
+// Real environment variables always win, then the private settings file, then .env in the app folder.
+// The private file lives outside the app folder so it survives redeploys (Hostinger builds each deploy
+// into a fresh folder): ENV_FILE (an absolute path), else ~/dawri/.env when it exists.
 // Hostinger also adds every key of .env.example as an empty variable: an empty one counts as not set,
 // or it would win over the file.
 for (const key of Object.keys(process.env)) if (process.env[key] === '') delete process.env[key];
-if (process.env.ENV_FILE) dotenv.config({ path: process.env.ENV_FILE, quiet: true });
+const privateFile = process.env.ENV_FILE || path.join(os.homedir(), 'dawri', '.env');
+if (fs.existsSync(privateFile)) dotenv.config({ path: privateFile, quiet: true });
 dotenv.config({ quiet: true });
 
 const bool = z

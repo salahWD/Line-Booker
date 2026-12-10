@@ -58,7 +58,7 @@ npm run create-admin -- --email … --password …   # real admin on a live site
   - The account also hosts the user's **other live sites** under `~/domains`. Touch nothing outside `~/dawri` and this app's own domain folder.
   - Hostinger throttles rapid SSH connections (banner timeouts), so batch commands into one session.
   - A Hostinger "website" connected to GitHub just copies the repo into `public_html` (a static site that publicly serves the source). The app needs a **Node.js web app** instead, which builds into `hbuilds/` and runs through Passenger.
-  - The live settings are in `~/dawri/.env` (the app reads them via `ENV_FILE`; the secrets were generated on the server, so don't copy them out). Node binaries: `/opt/alt/alt-nodejs22/root/usr/bin/node`.
+  - The live settings are in `~/dawri/.env` (the app reads that file by itself, or `ENV_FILE`; the secrets were generated on the server, so don't copy them out). Node binaries: `/opt/alt/alt-nodejs22/root/usr/bin/node`.
 - **Local DB:** a portable MariaDB 11.8 in `.local/mariadb` (gitignored), with data in `.local/mariadb-data` and port 3307 (root/root, matching `.env`).
   - [scripts/db-local.js](scripts/db-local.js) starts it detached (`npm run db:start`, also run before `dev` and `db:reset`) and stops it (`npm run db:stop`). The log is `.local/mariadb.log`.
   - It keeps running after the dev server stops. After a reboot, `npm run dev` starts it again.
@@ -130,7 +130,8 @@ Note kinds are `customer`, `internal` and `shared`. Customers may only write `cu
 - **Money inside Arabic sentences:** use `moneyInText()` / `fmt.moneyInText` (bidi isolates), or "$1" renders as "1$". Plain `formatMoney` is for amounts in their own element. A sentence ending in a number + full stop can wrap so the stop jumps to the line start: drop the stop.
 - **CSP (helmet):** scripts load from `'self'` + gstatic only. Vendor libraries are served from `node_modules` under `/vendor/*`. No inline scripts or `style=""`; pass data through `data-*` attributes or JSON script tags.
 - **Line endings:** working-tree files are CRLF (`core.autocrlf=true`). Scripts that rewrite files must normalise to LF on read and write CRLF back; `sed -i` can leave a file LF.
-- **Hostinger env vars:** it adds every `.env.example` key as an **empty** variable. `config/env.js` deletes empty variables before loading `ENV_FILE`, or they would win over the file and stop the app.
+- **Hostinger start:** it loads `src/server.js` with `require()`: no top-level `await` in that file or anything it imports (`ERR_REQUIRE_ASYNC_MODULE`, a 503). The Express type runs no build command, so `postinstall` builds `app.css`.
+- **Hostinger env vars:** it adds every `.env.example` key as an **empty** variable. `config/env.js` deletes empty variables before loading `~/dawri/.env`, or they would win over the file and stop the app.
 - **Windows:** Git Bash mangles Arabic in curl arguments (`?????`), so test Arabic input with Node `fetch` instead. Very long shell commands are refused: write a script file first. Stopping a dev server from a tool can leave orphan `node` / `mariadbd` processes: check the port and stop them by PID (after checking their command line).
 
 ## Status
