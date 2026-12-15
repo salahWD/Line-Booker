@@ -12,8 +12,12 @@
 //        ▼
 //   confirmed ──the company marks it after the start time──▶ completed (attended) | no_show
 //             ──day close (next day), not marked───────────▶ completed
-//   held/confirmed ──cancel (before the cutoff for customers)──▶ cancelled (place released)
-//   completed → the customer may leave one review.
+//   held + unpaid ──customer cancels / moves it──▶ at once (after a confirmation)
+//   confirmed ──customer asks to cancel / move──▶ the company decides (change-request.service)
+//   held/confirmed ──the company cancels──▶ cancelled (place released)
+//   a paid booking that gets cancelled → payment refund_due: the platform admin sends the whole
+//   amount back (payment.service markRefunded) → refunded
+//   completed → the customer may leave one review; the doctor may set a procedure (offer.service).
 //
 // Price = the service's price + the platform fee. A total of 0 skips payment and the appointment
 // is confirmed immediately.
@@ -31,12 +35,15 @@ import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import * as settings from './settings.service.js';
 import * as notifications from './notification.service.js';
+import * as changeRequests from './change-request.service.js';
+import * as changeRequestModel from '../models/change-request.model.js';
+import * as offerModel from '../models/offer.model.js';
 import { appointmentReference } from '../utils/codes.js';
 import { SERVICE_CURRENCY } from '../config/constants.js';
 import { formatMoney, isFree } from '../utils/money.js';
 import { formatDate, hhmm, todayIn } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const appointmentLink = (reference) => notifications.absoluteUrl(`/me/appointments/${reference}`);
 
@@ -52,16 +59,19 @@ function smsVars(appointment, branch) {
   };
 }
 
-async function loadBookableDepartment(departmentId) {
+export async function loadBookableDepartment(departmentId) {
   const found = await departmentModel.findWithBranch(Number(departmentId));
   if (!found || !found.department.isActive || !found.branch.isActive || !found.businessLive) throw notFound();
   return found;
 }
 
-/** A service customers may book now: active, in an active department of a live company. */
+/**
+ * A service customers may book themselves now: an active consultation, in an active department of
+ * a live company. Procedures are booked only through the doctor's offer (offer.service.js).
+ */
 export async function loadBookableService(serviceId) {
   const service = await serviceModel.findById(Number(serviceId));
-  if (!service || !service.isActive) throw notFound();
+  if (!service || !service.isActive || service.kind !== 'consultation') throw notFound();
   const found = await loadBookableDepartment(service.departmentId);
   return { ...found, service };
 }
@@ -75,10 +85,21 @@ export async function loadBookableService(serviceId) {
 export async function hold(customer, serviceId, { slotId, note }) {
   const { department, branch, service } = await loadBookableService(serviceId);
   const price = settings.priceOf(service.price, await settings.platformFee());
+  return holdSlot(customer, { department, branch, serviceId: service.id, serviceName: service.name, price }, { slotId, note });
+}
+
+/**
+ * Reserves one place on a slot of `department` and creates the booking with the given price
+ * snapshot ({ servicePrice, platformFee, total }). Shared by consultations (hold) and procedures
+ * the doctor offered (offer.service book). `guard(tx)` runs first inside the transaction
+ * (the offer locks itself there); `offerId` links a procedure booking to its offer.
+ */
+export async function holdSlot(customer, { department, branch, serviceId, serviceName, price, offerId = null, guard = null }, { slotId, note }) {
   const free = isFree(price.total);
   const holdMinutes = free ? 0 : await settings.holdMinutesFor(branch);
 
   return transaction(async (tx) => {
+    if (guard) await guard(tx);
     const slot = await slotModel.findById(Number(slotId), tx);
     if (!slot || slot.departmentId !== department.id) throw notFound();
     const earliest = Date.now() + branch.minNoticeMinutes * 60_000;
@@ -104,8 +125,9 @@ export async function hold(customer, serviceId, { slotId, note }) {
           localTime: slot.localTime,
           status: free ? 'confirmed' : 'held',
           holdExpiresAt: free ? null : new Date(now.getTime() + holdMinutes * 60_000),
-          serviceId: service.id,
-          serviceName: service.name,
+          serviceId,
+          serviceName,
+          offerId,
           servicePrice: price.servicePrice,
           platformFee: price.platformFee,
           amountDue: price.total,
@@ -150,13 +172,13 @@ export async function expireHold(appointmentId) {
     await slotModel.release(appointment.slotId, tx);
     await appointmentModel.addEvent(appointment.id, 'expired', null, null, tx);
     const customer = await userModel.findById(appointment.customerId, tx);
-    await notifications.queueSms(tx, {
+    await notifications.asRecipient(customer?.language, () => notifications.queueSms(tx, {
       to: customer?.phone,
       kind: 'hold_expired',
       body: notifications.message('holdExpired', { ref: appointment.reference }),
       userId: appointment.customerId,
       appointmentId: appointment.id,
-    });
+    }));
     return true;
   });
 }
@@ -170,10 +192,15 @@ export async function expireDueHolds() {
 
 // ─── Cancel / reschedule ────────────────────────────────────────────────────
 
-function assertBeforeCutoff(detail) {
-  const cutoff = new Date(detail.appointment.startsAt).getTime() - detail.cancellationCutoffHours * 3600_000;
-  if (Date.now() > cutoff) throw badRequest(t('appointment.cancelTooLate', { hours: detail.cancellationCutoffHours }));
-}
+/**
+ * A paid booking that is cancelled owes the customer the whole amount back (client decision,
+ * site fee included): payment status refund_due until the platform admin sends it.
+ */
+export const refundPatch = (appointment) =>
+  appointment.paymentStatus === 'confirmed' && !isFree(appointment.amountDue) ? { paymentStatus: 'refund_due' } : {};
+
+/** Not paid yet: the customer may cancel or move the booking without asking the company. */
+const unpaidHold = (a) => a.status === 'held' && a.paymentStatus === 'unpaid';
 
 async function customerDetailOrThrow(customer, reference) {
   const detail = await appointmentModel.findDetailByReference(String(reference));
@@ -181,16 +208,20 @@ async function customerDetailOrThrow(customer, reference) {
   return detail;
 }
 
+/**
+ * The customer cancels a booking they have not paid yet. A confirmed booking needs the company's
+ * approval (change-request.service request), and one whose payment is being checked waits.
+ */
 export async function cancelByCustomer(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
   const { appointment } = detail;
-  if (!['held', 'confirmed'].includes(appointment.status)) throw badRequest(t('appointment.cancelTooLate', { hours: detail.cancellationCutoffHours }));
-  if (appointment.status === 'confirmed') assertBeforeCutoff(detail);
+  if (appointment.paymentStatus === 'awaiting_verification') throw badRequest(t('requests.waitForPayment'));
+  if (!unpaidHold(appointment)) throw badRequest(t('requests.notPossible'));
 
   return transaction(async (tx) => {
     const cancelled = await appointmentModel.transition(
       appointment.id,
-      { from: ['held', 'confirmed'] },
+      { from: ['held'], paymentFrom: ['unpaid'] },
       { status: 'cancelled', cancelledAt: new Date(), cancelledById: customer.id, holdExpiresAt: null },
       tx,
     );
@@ -207,41 +238,48 @@ export async function cancelByStaff(user, appointmentId, reason, ip) {
   await access.assertRecordAccess(user, appointment);
 
   return transaction(async (tx) => {
+    const locked = await appointmentModel.findByIdForUpdate(appointment.id, tx);
     const cancelled = await appointmentModel.transition(
       appointment.id,
       { from: ['held', 'confirmed'] },
-      { status: 'cancelled', cancelledAt: new Date(), cancelledById: user.id, cancelReason: reason || null, holdExpiresAt: null },
+      { status: 'cancelled', cancelledAt: new Date(), cancelledById: user.id, cancelReason: reason || null, holdExpiresAt: null, ...refundPatch(locked) },
       tx,
     );
     if (!cancelled) throw conflict(t('owner.alreadyHandled'));
     await slotModel.release(appointment.slotId, tx);
+    await changeRequests.closeForAppointment(appointment.id, tx);
 
     await appointmentModel.addEvent(appointment.id, 'cancelled', user.id, { reason }, tx);
     await audit.log(tx, { actor: user, action: 'appointment.cancel', entityType: 'appointment', entityId: appointment.id, businessId: appointment.businessId, after: { reason }, ip });
     const detail = await appointmentModel.findDetailById(appointment.id, tx);
-    await notifications.queueSms(tx, {
+    await notifications.asRecipient(detail.customerLanguage, () => notifications.queueSms(tx, {
       to: detail.customerPhone,
       kind: 'appointment_cancelled',
-      body: notifications.message('appointmentCancelled', { ref: appointment.reference, branch: detail.branchName }),
+      body: notifications.message(cancelled.paymentStatus === 'refund_due' ? 'appointmentCancelledRefund' : 'appointmentCancelled', {
+        ref: appointment.reference, branch: detail.businessName, amount: formatMoney(appointment.amountDue, appointment.currency),
+      }),
       userId: appointment.customerId,
       appointmentId: appointment.id,
-    });
+    }));
     return cancelled;
   });
 }
 
-/** Moves the booking to another free time of the same department, keeping the payment. */
+/**
+ * Moves a booking the customer has not paid yet to another free time of the same department.
+ * (A confirmed booking is moved only with the company's approval: change-request.service.)
+ */
 export async function reschedule(customer, reference, newSlotId) {
   const detail = await customerDetailOrThrow(customer, reference);
   const { appointment } = detail;
   if (!detail.allowReschedule) throw badRequest(t('appointment.rescheduleNotAllowed'));
-  if (!['held', 'confirmed'].includes(appointment.status)) throw badRequest(t('appointment.rescheduleNotAllowed'));
-  assertBeforeCutoff(detail);
+  if (appointment.paymentStatus === 'awaiting_verification') throw badRequest(t('requests.waitForPayment'));
+  if (!unpaidHold(appointment)) throw badRequest(t('requests.notPossible'));
   const { branch } = await loadBookableDepartment(appointment.departmentId);
 
   return transaction(async (tx) => {
     const locked = await appointmentModel.findByIdForUpdate(appointment.id, tx);
-    if (!['held', 'confirmed'].includes(locked.status)) throw conflict(t('common.errorGeneric'));
+    if (!unpaidHold(locked)) throw conflict(t('common.errorGeneric'));
 
     const slot = await slotModel.findById(Number(newSlotId), tx);
     if (!slot || slot.departmentId !== locked.departmentId || slot.id === locked.slotId) throw notFound();
@@ -305,7 +343,7 @@ export async function sendReminder(appointmentId) {
 
   await transaction(async (tx) => {
     if (!(await appointmentModel.claimReminder(appointment.id, tx))) return;
-    await notifications.notifyCustomer(tx, {
+    await notifications.asRecipient(detail.customerLanguage, () => notifications.notifyCustomer(tx, {
       userId: appointment.customerId,
       phone: detail.customerPhone,
       kind: 'reminder',
@@ -313,7 +351,7 @@ export async function sendReminder(appointmentId) {
       body: notifications.message('reminder', { ref: appointment.reference, branch: detail.branchName, time: hhmm(appointment.localTime) }),
       link: appointmentLink(appointment.reference),
       appointmentId: appointment.id,
-    });
+    }));
   });
 }
 
@@ -347,13 +385,15 @@ export async function listForCustomer(customer) {
 export async function customerView(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
   const id = detail.appointment.id;
-  const [events, notes, submissions, review] = await Promise.all([
+  const [events, notes, submissions, review, requests, offers] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'shared'] }),
     paymentModel.listForAppointment(id),
     reviewModel.findByAppointment(id),
+    changeRequestModel.listForAppointment(id),
+    offerModel.listForConsultation(id), // procedures the doctor set after this visit
   ]);
-  return { ...detail, events, notes, submissions, review };
+  return { ...detail, events, notes, submissions, review, requests, offers: offers.filter((o) => o.status !== 'withdrawn') };
 }
 
 export async function listForStaff(user, filters) {
@@ -367,10 +407,11 @@ export async function staffView(user, appointmentId) {
   if (!detail) throw notFound();
   await access.assertRecordAccess(user, detail.appointment);
   const id = detail.appointment.id;
-  const [events, notes, submissions] = await Promise.all([
+  const [events, notes, submissions, requests] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'internal', 'shared'] }),
     paymentModel.listForAppointment(id),
+    changeRequestModel.listForAppointment(id),
   ]);
-  return { ...detail, events, notes, submissions };
+  return { ...detail, events, notes, submissions, requests };
 }

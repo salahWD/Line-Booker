@@ -8,7 +8,7 @@
 //      tries again. Push that cannot be delivered falls back to SMS.
 //   4. The sweep also picks up rows whose sender died mid-send (e.g. the app restarted).
 import { env } from '../config/env.js';
-import { t } from '../locales/ar.js';
+import { t, runWithLang } from '../locales/index.js';
 import * as notificationModel from '../models/notification.model.js';
 import * as userModel from '../models/user.model.js';
 import { getSmsProvider } from '../integrations/sms/index.js';
@@ -24,6 +24,13 @@ export const absoluteUrl = (path) => `${env.APP_URL}${path}`;
 
 /** Message text from the locale file with the app name filled in. */
 export const message = (key, vars) => t(`sms.${key}`, { app: env.APP_NAME, ...vars });
+
+/**
+ * Builds and queues a message in the recipient's language (their account setting), whoever
+ * triggers it: the company, the platform admin or a background job.
+ *   await notifications.asRecipient(customer.language, () => notifications.notifyCustomer(tx, {…}))
+ */
+export const asRecipient = (lang, fn) => runWithLang(lang, fn);
 
 /** Sends in the background; a failure is logged and retried later by the job sweep. */
 function sendSoon(id) {

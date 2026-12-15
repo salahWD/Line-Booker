@@ -7,6 +7,8 @@ import * as businessService from '../services/business.service.js';
 import * as catalog from '../services/catalog.service.js';
 import * as availability from '../services/availability.service.js';
 import * as appointments from '../services/appointment.service.js';
+import * as offers from '../services/offer.service.js';
+import * as changeRequests from '../services/change-request.service.js';
 import * as notes from '../services/note.service.js';
 import * as reportService from '../services/report.service.js';
 import * as reviewService from '../services/review.service.js';
@@ -23,17 +25,18 @@ import { toCsv, sendCsv } from '../utils/csv.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
 import { todayIn, addDays } from '../utils/dates.js';
 import { clientIp } from '../utils/http.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const staffLayout = { layout: 'layouts/staff' };
 
 export async function dashboard(req, res) {
   const business = await businessService.findForOwner(req.user);
-  const [numbers, plan, branch, services] = await Promise.all([
+  const [numbers, plan, branch, services, pendingRequests] = await Promise.all([
     reportService.ownerDashboard(req.user),
     planModel.findById(business.planId),
     siteService.siteFor(req.user),
     catalog.listForOwner(req.user),
+    changeRequests.countPendingForCompany(req.user),
   ]);
   const today = todayIn(branch.timezone);
   const agenda = await appointments.listForStaff(req.user, { date: today });
@@ -43,7 +46,7 @@ export async function dashboard(req, res) {
     !business.logoPath && { href: '/owner/profile#images', label: t('owner.todoLogo') },
     (!branch.city || branch.latitude == null) && { href: '/owner/profile#location', label: t('owner.todoLocation') },
     !business.description && { href: '/owner/profile', label: t('owner.todoDescription') },
-    !services.length && { href: '/owner/services/new', label: t('owner.todoServices') },
+    !services.some((s) => s.kind === 'consultation') && { href: '/owner/services/new', label: t('owner.todoServices') },
     services.length > 0 && departments.every((d) => !d.freeAhead) && { href: '/owner/departments', label: t('owner.todoTimes') },
   ].filter(Boolean);
   res.render('pages/owner/dashboard', {
@@ -55,6 +58,7 @@ export async function dashboard(req, res) {
     plan,
     branch,
     todo,
+    pendingRequests,
     stats: { bookings: business.bookingsCount, rating: business.ratingCount ? Number(business.ratingAvg) : null, reviews: business.ratingCount },
     companyLink: absolute(companyPath(business)),
   });
@@ -84,6 +88,13 @@ export async function appointmentPage(req, res) {
   const view = await appointments.staffView(req.user, req.params.id);
   const a = view.appointment;
   const started = new Date(a.startsAt) <= new Date();
+  const [offerList, procedures, { departments }, fee, sourceOffer] = await Promise.all([
+    offers.forConsultation(req.user, a),
+    catalog.proceduresForOwner(req.user),
+    siteService.listDepartments(req.user),
+    settings.platformFee(),
+    offers.offerOfAppointment(a),
+  ]);
   res.render('pages/owner/appointment', {
     ...staffLayout,
     title: a.reference,
@@ -92,7 +103,51 @@ export async function appointmentPage(req, res) {
     canMarkAttended: started && ['confirmed', 'no_show'].includes(a.status),
     canMarkNoShow: started && ['confirmed', 'completed'].includes(a.status),
     canCancel: ['held', 'confirmed'].includes(a.status),
+    pendingRequest: view.requests.find((r) => r.request.status === 'pending') ?? null,
+    // The procedure after the visit: set it once the patient came.
+    offerList,
+    canPropose: a.status === 'completed' && !offerList.some((o) => ['proposed', 'accepted'].includes(o.offer.status)),
+    procedures,
+    departments: departments.filter((d) => d.isActive),
+    platformFee: Number(fee),
+    sourceOffer,
   });
+}
+
+export async function proposeOffer(req, res) {
+  const data = parse(v.offer, req.body);
+  await offers.propose(req.user, req.params.id, data, clientIp(req));
+  req.flash('success', t('offers.proposed'));
+  res.redirect(`/owner/appointments/${req.params.id}#procedure`);
+}
+
+export async function withdrawOffer(req, res) {
+  const offer = await offers.withdraw(req.user, req.params.offerId, clientIp(req));
+  req.flash('success', t('offers.withdrawn'));
+  res.redirect(`/owner/appointments/${offer.consultationId}#procedure`);
+}
+
+// ── Cancel / move requests ───────────────────────────────────────
+
+export async function requestsPage(req, res) {
+  const list = await changeRequests.pendingForCompany(req.user);
+  res.render('pages/owner/requests', { ...staffLayout, title: t('requests.title'), list });
+}
+
+/** Back to where the owner decided (the list, or the booking's page). */
+const afterDecision = (req) => (/^\/owner\/appointments\/\d{1,10}$/.test(String(req.body.back ?? '')) ? req.body.back : '/owner/requests');
+
+export async function approveRequest(req, res) {
+  await changeRequests.approve(req.user, req.params.requestId, clientIp(req));
+  req.flash('success', t('requests.approved'));
+  res.redirect(afterDecision(req));
+}
+
+export async function rejectRequest(req, res) {
+  const { note } = parse(v.requestReject, req.body);
+  await changeRequests.reject(req.user, req.params.requestId, note, clientIp(req));
+  req.flash('success', t('requests.rejected'));
+  res.redirect(afterDecision(req));
 }
 
 export async function appointmentAttendance(req, res) {
@@ -231,7 +286,14 @@ export async function services(req, res) {
   res.render('pages/owner/services', {
     ...staffLayout,
     title: t('services.title'),
-    list: list.map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), totalText: formatMoney(s.price.total, SERVICE_CURRENCY) })),
+    ...Object.fromEntries(
+      ['consultation', 'procedure'].map((kind) => [
+        kind === 'consultation' ? 'consultations' : 'procedures',
+        list
+          .filter((s) => s.kind === kind)
+          .map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), totalText: formatMoney(s.price.total, SERVICE_CURRENCY) })),
+      ]),
+    ),
     departmentCount: departments.length,
     platformFee: moneyInText(fee, SERVICE_CURRENCY),
   });
@@ -243,6 +305,7 @@ async function serviceForm(req, res, service) {
     ...staffLayout,
     title: service ? t('services.edit') : t('services.new'),
     service,
+    kind: service?.kind ?? (req.query.kind === 'procedure' ? 'procedure' : 'consultation'),
     departments,
     platformFee: Number(fee),
   });

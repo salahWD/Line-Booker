@@ -1,0 +1,2 @@
+<%# العربية / English: switches the whole site (saved in a cookie and on the account) and stays on this page. %>
+<a class="lang-switch <%= locals.extraClass || '' %>" href="/lang/<%= otherLang %>?next=<%= encodeURIComponent(currentUrl) %>" hreflang="<%= otherLang %>" lang="<%= otherLang %>" aria-label="<%= t('nav.switchLanguageLabel') %>"><%- icon('globe', 'size-4') %><span><%= t('nav.switchLanguage') %></span></a>

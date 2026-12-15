@@ -1,7 +1,7 @@
 # Design: one visual world for the whole app
 
 Every screen shares the landing page's world: a deep green-black ground, brass for action, teal for
-success, a Kufi display face for titles. The page for clinics and centres (`/business`) plays it loud
+success, Cairo for every word. The page for clinics and centres (`/business`) plays it loud
 (a Persuade page); the search page (`/`), the company profiles, the booking steps, the customer screens
 and the staff dashboards play it quietly (screens people operate).
 
@@ -45,11 +45,15 @@ keep the dashboard open at a reception desk all day; the light text keeps 7:1 or
 gradient text, no glass blur, no emoji or Unicode glyphs as icons.
 
 ## Type
-- Display: **Reem Kufi Variable** (self-hosted, `@fontsource-variable/reem-kufi`), weight 500–600,
-  `word-spacing: 0.14em` (its word space is narrow after ر/د/و). Never letter-spacing on Arabic.
-  Used for page titles (`.page-title`), `.display` headings, appointment times and big amounts. A
-  company's one-letter logo stays in Plex: Kufi's isolated letters read ambiguously that small.
-- Text: IBM Plex Sans Arabic 400/600 for everything read or operated: labels, buttons, tables, data.
+- One family: **Cairo Variable** (self-hosted, `@fontsource-variable/cairo`, weights 200–1000, Arabic +
+  Latin files, served from `/fonts`). The client asked for it (2026-12-14). Titles (`.page-title`,
+  `.display`, appointment times, big amounts) use weight 700; text 400; labels and buttons 600.
+  Never letter-spacing on Arabic; no extra word-spacing.
+- Smallest text is 14px (`--text-xs: 0.875rem`, `--text-sm: 0.9375rem`): Cairo's Arabic is small for its
+  size, and the client found the old sizes hard to read.
+- **English pages** (`<html dir="ltr">`): arrows and chevrons drawn for RTL flip (`.l-icon.is-directional`),
+  and the hover nudges go the other way. Text people wrote keeps its own direction with `dir="auto"`
+  (or `<bdi>` after a label) but lines up with the page.
 - Digits stay Western (`latn`). `.num` isolates codes, times and amounts left-to-right; never put it on
   a mixed Arabic + number string ("20 دقيقة") or on Arabic words. Don't end a sentence with a number and
   a full stop where it can wrap: the stop jumps to the start of the line.

@@ -9,11 +9,13 @@ export async function findById(id, tx) {
 
 /**
  * Services of a company in display order, with their department. `bookableOnly` keeps the
- * active ones whose department is active too (what customers may book).
+ * active ones whose department is active too; `kind` keeps consultations (what customers book
+ * themselves) or procedures (offered by the doctor after a visit).
  */
-export async function listByBusiness(businessId, { bookableOnly = false } = {}, tx) {
+export async function listByBusiness(businessId, { bookableOnly = false, kind = null } = {}, tx) {
   const conditions = [eq(services.businessId, businessId)];
   if (bookableOnly) conditions.push(eq(services.isActive, true), eq(departments.isActive, true));
+  if (kind) conditions.push(eq(services.kind, kind));
   return exec(tx)
     .select({ service: services, departmentName: departments.name, departmentSort: departments.sortOrder })
     .from(services)

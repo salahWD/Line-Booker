@@ -11,6 +11,7 @@
       <span><%= appName %></span>
     </a>
     <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
+      <%- include('lang-switch') %>
       <% if (currentUser && currentUser.role === 'customer') { %>
         <a href="/me" class="l-nav__link is-always" <%= currentPath.startsWith('/me') ? 'aria-current=page' : '' %>><%= t('nav.myArea') %></a>
         <form method="post" action="/logout">

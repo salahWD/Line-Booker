@@ -13,6 +13,10 @@
 //   9. Services and prices: price snapshot + platform fee, owner isolation, settlement split
 //  10. Search ranking: stats, most booked, top rated (Bayesian), nearest, live companies only
 //  11. The one reminder, 15 minutes before an appointment
+//  12. Payment numbers: one transfer pays once, no receipt needed, nothing confirmed without the admin
+//  13. Procedures: private (never public), offered after a visit, booked at the offer's price
+//  14. Cancel / move requests decided by the company, the held new time, refunds
+//  15. Translations: English has every Arabic key
 import assert from 'node:assert/strict';
 import { DateTime } from 'luxon';
 import { pool } from '../src/config/db.js';
@@ -37,9 +41,13 @@ import * as settings from '../src/services/settings.service.js';
 import * as reports from '../src/services/report.service.js';
 import * as reviews from '../src/services/review.service.js';
 import * as availability from '../src/services/availability.service.js';
+import * as offers from '../src/services/offer.service.js';
+import * as changeRequests from '../src/services/change-request.service.js';
+import ar from '../src/locales/ar.js';
+import en from '../src/locales/en.js';
 import { registerBusiness } from '../src/validators/customer.validators.js';
 import { randomToken } from '../src/utils/codes.js';
-import { t } from '../src/locales/ar.js';
+import { t } from '../src/locales/index.js';
 import { app } from '../src/app.js';
 
 const TZ = 'Asia/Beirut';
@@ -158,6 +166,9 @@ async function cleanup() {
   await q('delete from notes where business_id in (:biz) or author_id in (:users)');
   await q('delete from reviews where business_id in (:biz)');
   await q('delete from payment_submissions where appointment_id in (select id from appointments where business_id in (:biz))');
+  await q('delete from change_requests where business_id in (:biz)');
+  await q('update appointments set offer_id = null where business_id in (:biz)');
+  await q('delete from procedure_offers where business_id in (:biz)');
   await q('delete from appointments where business_id in (:biz)');
   await q('delete from appointment_slots where business_id in (:biz)');
   await q('delete from services where business_id in (:biz)');
@@ -179,8 +190,9 @@ function browser(base) {
   const cookies = new Map();
   return {
     cookies,
-    async request(path, { method = 'GET', form } = {}) {
+    async request(path, { method = 'GET', form, referer } = {}) {
       const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
+      if (referer) headers.referer = base + referer; // a browser sends the page the form was on
       let body;
       if (form) {
         headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -223,7 +235,7 @@ async function createFixtures() {
   const serviceB = await service(depB, { price: '7.00' });
 
   const customers = [];
-  for (let i = 0; i < 24; i += 1) customers.push(await user('customer', { name: `زبون ${i + 1}` }));
+  for (let i = 0; i < 44; i += 1) customers.push(await user('customer', { name: `زبون ${i + 1}` }));
 
   return { admin, bizA, bizB, ownerA, ownerB, siteA, siteB, depA1, depA2, depB, serviceA1, serviceA2, serviceB, customers };
 }
@@ -354,11 +366,24 @@ try {
     const svc = await service(dep);
     await rejectsWith(appointments.hold(customers[9], svc.id, { slotId: await slotAt(dep, dayAt(14), 1) }), 404);
   });
-  await check('rescheduling moves the booking: the old time is released, the new one reserved, the payment kept', async () => {
+  await check('an unpaid booking is moved at once: the old time is released, the new one reserved', async () => {
     const from = await slotAt(depA1, dayAt(15, 9), 1);
     const to = await slotAt(depA1, dayAt(16, 9), 1);
-    const booked = await bookPaid(customers[10], serviceA1, from);
-    const moved = await appointments.reschedule(customers[10], booked.reference, to);
+    const held = await appointments.hold(customers[10], serviceA1.id, { slotId: from });
+    const moved = await appointments.reschedule(customers[10], held.reference, to);
+    assert.equal(moved.slotId, to);
+    assert.equal((await slotModel.findById(from)).reservedCount, 0);
+    assert.equal((await slotModel.findById(to)).reservedCount, 1);
+  });
+  await check('a paid booking is moved only through a request the company approves (the payment is kept)', async () => {
+    const from = await slotAt(depA1, dayAt(15, 11), 1);
+    const to = await slotAt(depA1, dayAt(16, 11), 1);
+    const booked = await bookPaid(customers[24], serviceA1, from);
+    await rejectsWith(appointments.reschedule(customers[24], booked.reference, to), 400);
+    const req = await changeRequests.request(customers[24], booked.reference, { type: 'reschedule', slotId: to });
+    assert.equal((await slotModel.findById(to)).reservedCount, 1, 'the new time is held for the request');
+    assert.equal((await appointmentModel.findById(booked.id)).slotId, from, 'nothing moves before the approval');
+    const moved = await changeRequests.approve(ownerA, req.id);
     assert.equal(moved.slotId, to);
     assert.equal(moved.paymentStatus, 'confirmed');
     assert.equal((await slotModel.findById(from)).reservedCount, 0);
@@ -557,22 +582,27 @@ try {
       back = next;
     });
     let payPath;
-    await check('HTTP: after the SMS code the customer is back on step 2 with the time selected, then holds it', async () => {
+    await check('HTTP: a wrong SMS code keeps the customer on the code page (not the home page)', async () => {
       const login = await visitor.request(`/login?next=${encodeURIComponent(back)}`);
       await visitor.request('/login', { method: 'POST', form: { _csrf: csrfOf(login.html), phone: phoneLocal, next: back } });
+      const verifyPath = `/login/verify?next=${encodeURIComponent(back)}`;
+      const verify = await visitor.request(verifyPath);
+      const wrong = await visitor.request('/login/verify', { method: 'POST', form: { _csrf: csrfOf(verify.html), code: '000000', next: back }, referer: verifyPath });
+      assert.equal(wrong.status, 302);
+      assert.equal(wrong.location, verifyPath);
+    });
+    await check('HTTP: after the SMS code the chosen time is held at once and the customer lands on the pay step', async () => {
       const verify = await visitor.request(`/login/verify?next=${encodeURIComponent(back)}`);
       const inbox = await visitor.request('/dev/notifications');
       const code = inbox.html.match(new RegExp(`(\\d{6})[^]{0,400}?${phoneLocal.slice(-6)}|${phoneLocal.slice(-6)}[^]{0,400}?(\\d{6})`));
       const otp = code?.[1] ?? code?.[2] ?? inbox.html.match(/\b(\d{6})\b/)?.[1];
       const done = await visitor.request('/login/verify', { method: 'POST', form: { _csrf: csrfOf(verify.html), code: otp, next: back } });
       assert.equal(done.status, 302);
-      assert.equal(done.location, back);
-      const step2 = await visitor.request(back);
-      assert.match(step2.html, new RegExp(`name="slotId" value="${stepTime}"[^>]*checked`), 'the chosen time is still selected');
-      const hold = await visitor.request(`/book/${bizA.slug}/${serviceA1.id}`, { method: 'POST', form: { _csrf: csrfOf(step2.html), slotId: String(stepTime), date: stepDate } });
-      assert.equal(hold.status, 302);
-      assert.match(hold.location ?? '', /^\/me\/appointments\/AP-[A-Z0-9]+\/pay$/);
-      payPath = hold.location;
+      assert.match(done.location ?? '', /^\/me\/appointments\/AP-[A-Z0-9]+\/pay$/);
+      const [row] = await query('select slot_id, status from appointments where reference = ?', [done.location.split('/')[3]]);
+      assert.equal(row.slot_id, stepTime, 'the time chosen before the login');
+      assert.equal(row.status, 'held');
+      payPath = done.location;
     });
     await check('HTTP: step 3 shows the amount and the transfer form; sending it waits for the admin', async () => {
       const pay = await visitor.request(payPath);
@@ -580,7 +610,7 @@ try {
       assert.ok(pay.html.includes('x-data="countdown"'), 'hold countdown');
       assert.ok(pay.html.includes('name="transactionRef"'), 'transfer form');
       const reference = payPath.split('/')[3];
-      const sent = await visitor.request(`/me/appointments/${reference}/payment`, { method: 'POST', form: { _csrf: csrfOf(pay.html), transactionRef: 'WH-HTTP-1' } });
+      const sent = await visitor.request(`/me/appointments/${reference}/payment`, { method: 'POST', form: { _csrf: csrfOf(pay.html), transactionRef: `WH-HTTP-${tag}` } });
       assert.equal(sent.status, 302);
       const [row] = await query('select status, payment_status, customer_id from appointments where reference = ?', [reference]);
       assert.equal(row.customer_id, buyer.id);
@@ -717,6 +747,168 @@ try {
     await Promise.all([appointments.sendReminder(inWindow.id), appointments.sendReminder(inWindow.id), appointments.sendReminder(inWindow.id)]);
     const rows = await query("select count(*) as n from notifications where kind = 'reminder' and appointment_id = ?", [inWindow.id]);
     assert.equal(Number(rows[0].n), 1);
+  });
+  // ─── 12. Payment numbers ───────────────────────────────────────────────────
+  console.log('12. Payment numbers');
+  await check('a transfer number already used by another payment is refused (400); no receipt is needed', async () => {
+    const ref = `WH-DUP-${tag}`;
+    const first = await appointments.hold(customers[25], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30), 1) });
+    const sent = await payments.submitTransfer(customers[25], first.reference, { transactionRef: ref }, null);
+    assert.ok(sent.id, 'accepted without a receipt image');
+    const second = await appointments.hold(customers[26], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30, 11), 1) });
+    await rejectsWith(payments.submitTransfer(customers[26], second.reference, { transactionRef: ` ${ref.toLowerCase()} ` }), 400);
+    assert.equal((await appointmentModel.findById(first.id)).status, 'held', 'submitting never confirms: only the admin does');
+    await payments.rejectPayment(admin, sent.id, 'not received');
+    const again = await appointments.hold(customers[27], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30, 12), 1) });
+    assert.ok(await payments.submitTransfer(customers[27], again.reference, { transactionRef: ref }), 'a rejected number may be sent again');
+  });
+
+  // ─── 13. Procedures after the visit ────────────────────────────────────────
+  console.log('13. Procedures after the visit');
+  const procedure = await service(depA1, { name: `عملية خاصة ${tag}`, price: '200.00', kind: 'procedure' });
+  await check('a procedure never shows to customers: not listed, not searchable, its link is 404', async () => {
+    const listed = (await catalog.listForCustomers(bizA.id)).map((s) => s.id);
+    assert.ok(!listed.includes(procedure.id));
+    assert.ok(listed.includes(serviceA1.id));
+    const found = await businessModel.searchPublic({ q: procedure.name });
+    assert.ok(!found.some((r) => r.id === bizA.id), 'search does not match a procedure name');
+    await rejectsWith(appointments.hold(customers[28], procedure.id, { slotId: await slotAt(depA1, dayAt(31), 1) }), 404);
+  });
+  const visit = await bookPaid(customers[29], serviceA1, await slotAt(depA1, dayAt(32), 1));
+  let offer;
+  await check('the procedure is set only after the visit, and only by that company (400/404)', async () => {
+    await rejectsWith(offers.propose(ownerA, visit.id, { serviceId: procedure.id }), 400);
+    await appointmentModel.update(visit.id, { startsAt: new Date(Date.now() - 3600_000) });
+    await appointments.markAttendance(ownerA, visit.id, 'attended');
+    await rejectsWith(offers.propose(ownerB, visit.id, { serviceId: procedure.id }), 404);
+    offer = await offers.propose(ownerA, visit.id, { serviceId: procedure.id, details: 'جلستان' });
+    assert.equal(offer.status, 'proposed');
+    assert.equal(cents(offer.price), 20000);
+    await rejectsWith(offers.propose(ownerA, visit.id, { name: 'أخرى', price: '5.00' }), 409);
+  });
+  await check('only the patient sees the offer; another customer gets 404', async () => {
+    const view = await offers.customerView(customers[29], offer.id);
+    assert.equal(view.canBook, true);
+    await rejectsWith(offers.customerView(customers[30], offer.id), 404);
+    await rejectsWith(offers.book(customers[30], offer.id, { slotId: await slotAt(depA1, dayAt(33), 1) }), 404);
+  });
+  await check('booking the offer holds a time at the price fixed in the offer; two taps book it once', async () => {
+    await serviceModel.update(procedure.id, { price: '999.00' }); // a later price change is ignored
+    const s1 = await slotAt(depA1, dayAt(34, 9), 1);
+    const s2 = await slotAt(depA1, dayAt(35, 9), 1);
+    const results = await Promise.allSettled([
+      offers.book(customers[29], offer.id, { slotId: s1 }),
+      offers.book(customers[29], offer.id, { slotId: s2 }),
+    ]);
+    const ok = results.filter((r) => r.status === 'fulfilled');
+    assert.equal(ok.length, 1, 'one booking per offer');
+    const booking = ok[0].value;
+    assert.equal(booking.offerId, offer.id);
+    assert.equal(cents(booking.servicePrice), 20000);
+    assert.equal(cents(booking.amountDue), 20000 + cents(offer.platformFee));
+    assert.equal((await offers.customerView(customers[29], offer.id)).offer.status, 'accepted');
+    await rejectsWith(offers.withdraw(ownerA, offer.id), 409);
+    await rejectsWith(offers.decline(customers[29], offer.id), 409);
+    // The hold runs out: the offer can be booked again.
+    await appointmentModel.update(booking.id, { holdExpiresAt: new Date(Date.now() - 1000) });
+    assert.equal(await appointments.expireHold(booking.id), true);
+    assert.equal((await offers.customerView(customers[29], offer.id)).canBook, true);
+  });
+  await check('declining closes the offer; the doctor can then set another one', async () => {
+    await offers.decline(customers[29], offer.id, 'لاحقاً');
+    await rejectsWith(offers.book(customers[29], offer.id, { slotId: await slotAt(depA1, dayAt(36), 1) }), 400);
+    const next = await offers.propose(ownerA, visit.id, { name: `بديلة ${tag}`, price: '50' });
+    await offers.withdraw(ownerA, next.id);
+    assert.equal((await offers.customerView(customers[29], next.id)).canBook, false);
+  });
+
+  // ─── 14. Cancel / move requests and refunds ────────────────────────────────
+  console.log('14. Cancel / move requests and refunds');
+  await check('an unpaid booking is cancelled at once; one whose payment is being checked must wait (400)', async () => {
+    const held = await appointments.hold(customers[31], serviceA1.id, { slotId: await slotAt(depA1, dayAt(37), 1) });
+    assert.equal((await appointments.cancelByCustomer(customers[31], held.reference)).status, 'cancelled');
+    const waiting = await appointments.hold(customers[32], serviceA1.id, { slotId: await slotAt(depA1, dayAt(37, 11), 1) });
+    await payments.submitTransfer(customers[32], waiting.reference, { transactionRef: `WH-${randomToken(6)}` });
+    await rejectsWith(appointments.cancelByCustomer(customers[32], waiting.reference), 400);
+    await rejectsWith(changeRequests.request(customers[32], waiting.reference, { type: 'cancel' }), 400);
+  });
+  let refundCase;
+  await check('a paid booking is cancelled only when the company approves; the whole amount becomes due back', async () => {
+    const slot = await slotAt(depA1, dayAt(38), 1);
+    refundCase = await bookPaid(customers[33], serviceA1, slot);
+    await rejectsWith(appointments.cancelByCustomer(customers[33], refundCase.reference), 400);
+    const req = await changeRequests.request(customers[33], refundCase.reference, { type: 'cancel', reason: 'سفر' });
+    await rejectsWith(changeRequests.request(customers[33], refundCase.reference, { type: 'cancel' }), 409);
+    assert.equal((await appointmentModel.findById(refundCase.id)).status, 'confirmed', 'still booked while pending');
+    await rejectsWith(changeRequests.approve(ownerB, req.id), 404);
+    const done = await changeRequests.approve(ownerA, req.id);
+    assert.equal(done.status, 'cancelled');
+    assert.equal(done.paymentStatus, 'refund_due');
+    assert.equal((await slotModel.findById(slot)).reservedCount, 0);
+    await rejectsWith(changeRequests.approve(ownerA, req.id), 409);
+  });
+  await check('a refund leaves the settlement; only the admin records it', async () => {
+    const period = { from: DateTime.utc().minus({ days: 1 }).toISODate(), to: DateTime.utc().plus({ days: 1 }).toISODate() };
+    const [expected] = await query("select count(*) as n from appointments where business_id = ? and payment_status = 'confirmed'", [bizA.id]);
+    const row = (await reports.settlementReport(admin, period)).rows.find((r) => r.business_id === bizA.id);
+    assert.equal(Number(row.count), Number(expected.n), 'refund_due is not counted');
+    await rejectsWith(payments.markRefunded(ownerA, refundCase.id, 'WH-BACK-1'), 403);
+    const refunded = await payments.markRefunded(admin, refundCase.id, `WH-BACK-${tag}`);
+    assert.equal(refunded.paymentStatus, 'refunded');
+    await rejectsWith(payments.markRefunded(admin, refundCase.id, 'WH-BACK-2'), 409);
+  });
+  await check('a rejected or withdrawn move request gives its held time back', async () => {
+    const booked = await bookPaid(customers[34], serviceA1, await slotAt(depA1, dayAt(39), 1));
+    const target = await slotAt(depA1, dayAt(40), 1);
+    const first = await changeRequests.request(customers[34], booked.reference, { type: 'reschedule', slotId: target });
+    await changeRequests.reject(ownerA, first.id, 'الوقت غير مناسب');
+    assert.equal((await slotModel.findById(target)).reservedCount, 0);
+    const second = await changeRequests.request(customers[34], booked.reference, { type: 'reschedule', slotId: target });
+    await changeRequests.withdraw(customers[34], booked.reference, second.id);
+    assert.equal((await slotModel.findById(target)).reservedCount, 0);
+    assert.equal((await appointmentModel.findById(booked.id)).status, 'confirmed');
+  });
+  await check('two customers asking to move to the same last place: one gets it (409 for the other)', async () => {
+    const a = await bookPaid(customers[35], serviceA1, await slotAt(depA1, dayAt(41), 1));
+    const b = await bookPaid(customers[36], serviceA1, await slotAt(depA1, dayAt(41, 11), 1));
+    const target = await slotAt(depA1, dayAt(42), 1);
+    const results = await Promise.allSettled([
+      changeRequests.request(customers[35], a.reference, { type: 'reschedule', slotId: target }),
+      changeRequests.request(customers[36], b.reference, { type: 'reschedule', slotId: target }),
+    ]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(results.find((r) => r.status === 'rejected').reason.status, 409);
+    assert.equal((await slotModel.findById(target)).reservedCount, 1);
+  });
+  await check('a request not decided before the start expires and frees its time; the company cancelling closes it too', async () => {
+    const booked = await bookPaid(customers[37], serviceA1, await slotAt(depA1, dayAt(43), 1));
+    const target = await slotAt(depA1, dayAt(44), 1);
+    const req = await changeRequests.request(customers[37], booked.reference, { type: 'reschedule', slotId: target });
+    await appointmentModel.update(booked.id, { startsAt: new Date(Date.now() - 60_000) });
+    await changeRequests.expireStale();
+    const [row] = await query('select status from change_requests where id = ?', [req.id]);
+    assert.equal(row.status, 'expired');
+    assert.equal((await slotModel.findById(target)).reservedCount, 0);
+
+    const other = await bookPaid(customers[38], serviceA1, await slotAt(depA1, dayAt(45), 1));
+    const target2 = await slotAt(depA1, dayAt(46), 1);
+    const req2 = await changeRequests.request(customers[38], other.reference, { type: 'reschedule', slotId: target2 });
+    const cancelled = await appointments.cancelByStaff(ownerA, other.id, 'إغلاق');
+    assert.equal(cancelled.paymentStatus, 'refund_due', 'the company cancelling a paid booking owes it back');
+    const [row2] = await query('select status from change_requests where id = ?', [req2.id]);
+    assert.equal(row2.status, 'expired');
+    assert.equal((await slotModel.findById(target2)).reservedCount, 0);
+  });
+
+  // ─── 15. Translations ──────────────────────────────────────────────────────
+  console.log('15. Translations');
+  await check('English has every Arabic key (and no extra ones)', async () => {
+    const keys = (tree, prefix = '') => Object.entries(tree).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
+    const arKeys = new Set(keys(ar));
+    const enKeys = new Set(keys(en));
+    const missing = [...arKeys].filter((k) => !enKeys.has(k));
+    const extra = [...enKeys].filter((k) => !arKeys.has(k));
+    assert.deepEqual({ missing: missing.slice(0, 20), extra: extra.slice(0, 20) }, { missing: [], extra: [] });
   });
 } finally {
   // Let notifications sent after commit finish before deleting fixtures.

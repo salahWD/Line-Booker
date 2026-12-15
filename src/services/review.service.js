@@ -6,7 +6,7 @@ import * as businessModel from '../models/business.model.js';
 import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 export async function create(customer, reference, { rating, comment }) {
   const appointment = (await appointmentModel.findDetailByReference(String(reference)))?.appointment;

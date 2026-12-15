@@ -95,7 +95,7 @@
           <div class="l-panel l-panel-pay">
             <p class="l-panel__meta"><%= t('payment.amountLabel') %></p>
             <p class="l-pay__amount num"><%= price(20) %></p>
-            <% if (demoFee > 0) { %><p class="l-panel__meta"><%= t('payment.breakdown', { price: fmt.moneyInText(20, 'USD'), fee: fmt.moneyInText(demoFee, 'USD') }) %></p><% } %>
+            <% if (demoFee > 0) { %><p class="l-panel__meta"><%= t('payment.breakdown', { label: t('price.consultation'), price: fmt.moneyInText(20, 'USD'), fee: fmt.moneyInText(demoFee, 'USD') }) %></p><% } %>
             <div class="l-whish"><%- icon('wallet') %><span><%= t('landing.demoWhish') %></span><%- icon('external') %></div>
             <div class="l-field"><small><%= t('landing.demoRef') %></small><span class="num">WH-48213</span></div>
             <p class="l-wait"><%- icon('clock') %><span><%= t('landing.payAwaiting') %></span></p>

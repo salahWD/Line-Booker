@@ -10,7 +10,7 @@
         <p aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%- stars(review.rating) %></p>
         <p class="muted"><%= customerName %> · <%= serviceName || departmentName %> · <span class="num"><%= reference %></span></p>
       </div>
-      <% if (review.comment) { %><p><%= review.comment %></p><% } %>
+      <% if (review.comment) { %><p dir="auto"><%= review.comment %></p><% } %>
       <form method="post" action="/owner/reviews/<%= review.id %>/reply" class="space-y-2">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <label class="label" for="reply-<%= review.id %>"><%= t('reviews.reply') %></label>

@@ -100,7 +100,7 @@ const companiesData = [
     owner: { name: 'سامي حداد', email: 'owner@arz.test', phone: '+96171000001' },
     site: {
       city: 'بيروت', address: 'شارع الحمرا، بناية الأرز، الطابق الثاني', phone: '+9611350001', latitude: '33.896600', longitude: '35.482300',
-      cancellationPolicyText: 'يمكن الإلغاء مجاناً قبل 24 ساعة. المبلغ غير مسترد عند الإلغاء المتأخر أو عدم الحضور.',
+      cancellationPolicyText: 'لإلغاء موعد مؤكد أو تغييره أرسل طلباً من صفحة الحجز، ونرد عليه في اليوم نفسه. عند الموافقة على الإلغاء يُعاد المبلغ كاملاً.',
       hours: weekdays(1, 7, '00:00', '23:59'), // a hospital: open 24/7
     },
     departments: [
@@ -118,6 +118,10 @@ const companiesData = [
         services: [
           { name: 'استشارة أمراض القلب', price: '40.00', durationMinutes: 30 },
           { name: 'تخطيط القلب (ECG)', price: '30.00', durationMinutes: 20, description: 'مع قراءة الطبيب للنتيجة في اليوم نفسه.' },
+        ],
+        procedures: [
+          { name: 'تخطيط صدى القلب (Echo)', price: '80.00', durationMinutes: 30, description: 'تصوير القلب بالموجات الصوتية لتقييم الصمامات وقوة العضلة.' },
+          { name: 'جهاز هولتر 24 ساعة', price: '120.00', durationMinutes: 20, description: 'تركيب الجهاز في العيادة، ونزعه في اليوم التالي.' },
         ],
       },
       {
@@ -160,6 +164,9 @@ const companiesData = [
           { name: 'فحص نظر شامل', price: '25.00', durationMinutes: 20 },
           { name: 'قياس ضغط العين', price: '15.00', durationMinutes: 15 },
         ],
+        procedures: [
+          { name: 'تصحيح النظر بالليزر (للعينين)', price: '900.00', durationMinutes: 40, description: 'بعد فحص سماكة القرنية. يحتاج المريض مرافقاً يوم العملية.' },
+        ],
       },
     ],
   },
@@ -174,7 +181,7 @@ const companiesData = [
     owner: { name: 'سمير نصر', email: 'owner@samir.test', phone: '+96178000001' },
     site: {
       city: 'بيروت', address: 'الأشرفية، شارع مونو، بناية الياسمين', phone: '+9611200301', latitude: '33.892000', longitude: '35.510500',
-      cancellationPolicyText: 'الإلغاء مجاني قبل 12 ساعة.', cancellationCutoffHours: 12,
+      cancellationPolicyText: 'نرد على طلبات الإلغاء والتغيير خلال ساعات العمل.',
       hours: weekdays(1, 5, '09:00', '18:00').concat([{ weekday: 6, openTime: '09:00', closeTime: '14:00' }]),
     },
     departments: [
@@ -185,6 +192,11 @@ const companiesData = [
           { name: 'فحص وتشخيص', price: '20.00', durationMinutes: 20 },
           { name: 'تنظيف وتلميع', price: '35.00', durationMinutes: 30 },
           { name: 'تبييض الأسنان', price: '120.00', durationMinutes: 60, description: 'جلسة تبييض بالضوء مع واقي للّثة.' },
+        ],
+        procedures: [
+          { name: 'علاج عصب (سحب العصب)', price: '150.00', durationMinutes: 60, description: 'جلستان عادةً، مع صورة أشعة قبل العلاج وبعده.' },
+          { name: 'قلع ضرس العقل', price: '90.00', durationMinutes: 45 },
+          { name: 'تاج خزفي', price: '250.00', durationMinutes: 60, description: 'جلسة لتحضير السن وأخذ القياس، ثم جلسة لتركيب التاج.' },
         ],
       },
     ],
@@ -226,7 +238,6 @@ const companiesData = [
     owner: { name: 'خالد البزري', email: 'owner@saida.test', phone: '+96170720001' },
     site: {
       city: 'صيدا', address: 'شارع رياض الصلح، قرب ساحة النجمة', phone: '+9617720001', latitude: '33.560600', longitude: '35.375600',
-      cancellationCutoffHours: 4,
       hours: weekdays(1, 6, '09:00', '19:00'),
     },
     departments: [
@@ -374,13 +385,18 @@ for (const data of companiesData) {
 
   let serviceOrder = 0;
   for (const [index, d] of data.departments.entries()) {
-    const { slots, services: servicesData, perDay, ...fields } = d;
+    const { slots, services: servicesData, procedures: proceduresData = [], perDay, ...fields } = d;
     const department = await insert(s.departments, { ...fields, businessId: business.id, branchId: branch.id, sortOrder: index });
     const services = [];
     for (const svc of servicesData) {
       services.push(await insert(s.services, { ...svc, businessId: business.id, branchId: branch.id, departmentId: department.id, sortOrder: serviceOrder++ }));
     }
-    allDepartments.push({ department, branch, business, owner, hours, slots, services, perDay, company: data });
+    // Procedures stay off public pages: the doctor picks one for a patient after the consultation.
+    const procedures = [];
+    for (const svc of proceduresData) {
+      procedures.push(await insert(s.services, { ...svc, kind: 'procedure', businessId: business.id, branchId: branch.id, departmentId: department.id, sortOrder: serviceOrder++ }));
+    }
+    allDepartments.push({ department, branch, business, owner, hours, slots, services, procedures, perDay, company: data });
   }
 }
 
@@ -703,15 +719,99 @@ for (const [i, entry] of [pediatrics, cardiology, hospitalLab, shifa, internal, 
   for (let k = 0; k < 3; k += 1) await upcoming(entry, customers[5 + ((i + k) % 7)], 1 + k, 4 + k, 'confirmed');
 }
 
+const hospitalOwner = owners['arz-hospital'];
+
 // Notes with different visibility on the demo customer's confirmed appointment.
 if (demoConfirmed) {
-  const hospitalOwner = owners['arz-hospital'];
   await db.insert(s.notes).values([
     { businessId: demoConfirmed.businessId, branchId: demoConfirmed.branchId, appointmentId: demoConfirmed.id, authorId: demoCustomer.id, kind: 'customer', body: 'هل أحضر نتائج تخطيط القلب السابق؟' },
     { businessId: demoConfirmed.businessId, branchId: demoConfirmed.branchId, appointmentId: demoConfirmed.id, authorId: hospitalOwner.id, kind: 'shared', body: 'نعم، يرجى إحضار التخطيط السابق وقائمة الأدوية الحالية. الحضور قبل الموعد بـ 15 دقيقة.' },
     { businessId: demoConfirmed.businessId, branchId: demoConfirmed.branchId, appointmentId: demoConfirmed.id, authorId: hospitalOwner.id, kind: 'internal', body: 'ملاحظة داخلية: المريض لديه حساسية من البنسلين، لا تظهر للزبون.' },
   ]);
 }
+
+// ── Procedure after a consultation, cancel / change requests, refunds ──
+console.log('Adding procedures, requests and refunds…');
+
+/** A consultation the customer attended `daysAgo` days ago (outside the generated times, so it never collides). */
+async function pastVisit(entry, customer, daysAgo, hhmm, service) {
+  const at = local(NOW.minus({ days: daysAgo }).toISODate(), hhmm);
+  const slot = await ensureSlot(entry, at, entry.slots.minutes, 1);
+  await reserve(slot);
+  const bookedAt = at.minus({ days: 2 });
+  const a = await createAppointment(entry, slot, customer, {
+    status: 'completed', paymentStatus: 'confirmed', paymentConfirmedById: admin.id,
+    paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(), confirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(),
+    completedAt: at.plus({ minutes: 30 }).toJSDate(), reminderSentAt: at.minus({ minutes: 15 }).toJSDate(), createdAt: bookedAt.toJSDate(),
+  }, service);
+  await addSubmission(a, customer, { status: 'confirmed', reviewedById: admin.id, reviewedAt: bookedAt.plus({ hours: 1 }).toJSDate(), createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() });
+  await addEvents(a.id, [
+    { type: 'held', actorUserId: customer.id, createdAt: bookedAt.toJSDate() },
+    { type: 'payment_submitted', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() },
+    { type: 'payment_confirmed', actorUserId: admin.id, createdAt: bookedAt.plus({ hours: 1 }).toJSDate() },
+    { type: 'completed', actorUserId: entry.owner.id, createdAt: at.plus({ minutes: 30 }).toJSDate() },
+  ]);
+  return a;
+}
+
+async function offerFor(consultation, entry, procedure, customer, { status = 'proposed', daysAgo = 1, declineReason = null } = {}) {
+  const createdAt = NOW.minus({ days: daysAgo, hours: 2 });
+  const offer = await insert(s.procedureOffers, {
+    businessId: entry.department.businessId, branchId: entry.department.branchId, departmentId: entry.department.id,
+    consultationId: consultation.id, customerId: customer.id, serviceId: procedure.id,
+    name: procedure.name, details: procedure.description, price: procedure.price, platformFee: PLATFORM_FEE,
+    durationMinutes: procedure.durationMinutes, status, createdById: entry.owner.id, declineReason,
+    decidedAt: status === 'declined' ? NOW.minus({ hours: 5 }).toJSDate() : null, createdAt: createdAt.toJSDate(),
+  });
+  const events = [{ type: 'offer_proposed', actorUserId: entry.owner.id, data: { offerId: offer.id, name: procedure.name }, createdAt: createdAt.toJSDate() }];
+  if (status === 'declined') events.push({ type: 'offer_declined', actorUserId: customer.id, data: { offerId: offer.id }, createdAt: NOW.minus({ hours: 5 }).toJSDate() });
+  await addEvents(consultation.id, events);
+  return offer;
+}
+
+// The demo patient saw the cardiologist 3 days ago; the doctor then set an echo. It waits for them.
+const heartVisit = await pastVisit(cardiology, demoCustomer, 3, '15:00', cardiology.services[0]);
+await offerFor(heartVisit, cardiology, cardiology.procedures[0], demoCustomer, { daysAgo: 2 });
+// At the dentist: a root canal set after a check-up, waiting for the patient.
+const toothVisit = await pastVisit(dental, customers[3], 4, '17:00', dental.services[0]);
+await offerFor(toothVisit, dental, dental.procedures[0], customers[3], { daysAgo: 3 });
+// A patient who declined a Holter at the hospital.
+const declinedVisit = await pastVisit(cardiology, customers[5], 6, '15:30', cardiology.services[0]);
+await offerFor(declinedVisit, cardiology, cardiology.procedures[1], customers[5], { status: 'declined', daysAgo: 5, declineReason: 'سأجريه قرب منزلي.' });
+
+/** A pending request from the customer of a confirmed booking (a reschedule holds its new time). */
+async function pendingRequest(appointment, type, reason, newSlot = null) {
+  if (!appointment) return;
+  if (newSlot) await reserve(newSlot);
+  const createdAt = NOW.minus({ hours: 3 });
+  const request = await insert(s.changeRequests, {
+    appointmentId: appointment.id, businessId: appointment.businessId, customerId: appointment.customerId,
+    type, newSlotId: newSlot?.id ?? null, reason, createdAt: createdAt.toJSDate(),
+  });
+  await addEvents(appointment.id, [{ type: `${type}_requested`, actorUserId: appointment.customerId, data: { requestId: request.id }, createdAt: createdAt.toJSDate() }]);
+}
+// The demo patient asks to move their heart consultation; another patient asks to cancel at the paediatrics clinic.
+await pendingRequest(demoConfirmed, 'reschedule', 'عندي امتحان في هذا اليوم.', await futureSlot(cardiology, 6, 1));
+await pendingRequest(await upcoming(pediatrics, customers[10], 5, 2, 'confirmed', pediatrics.services[0]), 'cancel', 'تحسّن ابني ولم يعد بحاجة للمعاينة.');
+
+/** A paid booking the company cancelled: the platform owes the customer the whole amount (or has sent it). */
+async function cancelledPaid(entry, customer, daysAhead, nth, { refunded = false } = {}) {
+  const a = await upcoming(entry, customer, daysAhead, nth, 'confirmed', entry.services[0]);
+  if (!a) return;
+  const cancelledAt = NOW.minus({ hours: 20 });
+  await db.update(s.appointments).set({
+    status: 'cancelled', paymentStatus: refunded ? 'refunded' : 'refund_due', cancelledAt: cancelledAt.toJSDate(),
+    cancelledById: entry.owner.id, cancelReason: 'اعتذر الطبيب عن الدوام في هذا اليوم.',
+    refundRef: refunded ? txRef() : null, refundedById: refunded ? admin.id : null, refundedAt: refunded ? NOW.minus({ hours: 4 }).toJSDate() : null,
+  }).where(eq(s.appointments.id, a.id));
+  await db.execute(sql`update appointment_slots set reserved_count = reserved_count - 1 where id = ${a.slotId}`);
+  const events = [{ type: 'cancelled', actorUserId: entry.owner.id, createdAt: cancelledAt.toJSDate() }];
+  if (refunded) events.push({ type: 'refunded', actorUserId: admin.id, createdAt: NOW.minus({ hours: 4 }).toJSDate() });
+  await addEvents(a.id, events);
+}
+await cancelledPaid(cardiology, customers[2], 3, 3);
+await cancelledPaid(internal, customers[11], 2, 5);
+await cancelledPaid(eyes, customers[4], 4, 1, { refunded: true });
 
 // The search ranking reads these numbers (the job sweep keeps them fresh afterwards).
 await refreshStats();
@@ -727,7 +827,7 @@ console.log(`
 
 Staff logins (/staff/login):
   Platform admin    admin@dawri.test    / Admin@2026
-  Owner (hospital)  owner@arz.test      / Owner@2026   → today's agenda, three departments
+  Owner (hospital)  owner@arz.test      / Owner@2026   → today's agenda, three departments, a cancel and a change request
   Owner (center)    owner@hikma.test    / Owner@2026
   Owner (dentist)   owner@samir.test    / Owner@2026   → one department
   Owner (new)       owner@rita.test     / Owner@2026   → just joined, no history yet
@@ -737,5 +837,7 @@ Staff logins (/staff/login):
 Search + map: /     Company pages: /arz-hospital · /dr-samir · /shifa-lab · /hikma-center …
 Book: /book/arz-hospital     For businesses: /business     New company sign-up: /register
 Customer login (/login): phone 70 123 401 → the code appears on /dev/notifications
+  (a procedure from the cardiologist waits for them in حجوزاتي; their heart consultation has a change request)
+Admin: Refunds lists two cancelled paid bookings to send back.
 `);
 await pool.end();

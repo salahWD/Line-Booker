@@ -62,10 +62,14 @@ const PATHS = {
 export const iconNames = Object.keys(PATHS);
 
 /** <svg> markup for one icon. Unknown names render nothing (so a typo never breaks a page). */
+const DIRECTIONAL = new Set(['arrow', 'back', 'chevron-fwd', 'chevron-back']);
+
 export function icon(name, cls = '') {
   const paths = PATHS[name];
   if (!paths) return '';
-  return `<svg class="l-icon${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+  // Arrows and chevrons are drawn for right-to-left; .is-directional flips them in English (input.css).
+  const directional = DIRECTIONAL.has(name) ? ' is-directional' : '';
+  return `<svg class="l-icon${directional}${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
 /** Five stars, the first `rating` filled. The caller gives the group its accessible label. */

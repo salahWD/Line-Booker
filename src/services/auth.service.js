@@ -4,7 +4,7 @@ import * as userModel from '../models/user.model.js';
 import * as businessModel from '../models/business.model.js';
 import { normalizePhone } from '../utils/phone.js';
 import { badRequest, forbidden } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const BCRYPT_COST = 12;
 // Compared against when the user does not exist, so response time does not reveal valid accounts.

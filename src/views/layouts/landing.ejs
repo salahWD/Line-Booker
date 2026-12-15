@@ -1,8 +1,7 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="<%= lang %>" dir="<%= dir %>">
 <head>
   <%- include('../partials/head') %>
-  <link rel="preload" href="/fonts/reem-kufi-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <%# Full-bleed layout for the search home (/) and the page for companies (/business). %>
 <body class="l-body flex min-h-dvh flex-col">
@@ -18,6 +17,7 @@
         <span><%= appName %></span>
       </a>
       <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
+        <%- include('../partials/lang-switch') %>
         <% if (currentPath === '/business') { %>
           <a class="l-nav__link" href="/"><%= t('landing.navExplore') %></a>
           <a class="l-nav__link" href="#flow"><%= t('landing.navHow') %></a>

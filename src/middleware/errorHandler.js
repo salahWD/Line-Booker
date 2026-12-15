@@ -6,7 +6,7 @@
 import { AppError, notFound } from '../utils/errors.js';
 import { wantsJson, backUrl } from '../utils/http.js';
 import { logger } from '../utils/logger.js';
-import { t } from '../locales/ar.js';
+import { t, runWithLang } from '../locales/index.js';
 
 const SECRET_FIELDS = ['_csrf', 'password', 'ownerPassword', 'code', 'currentPassword'];
 
@@ -15,6 +15,11 @@ export function notFoundHandler(req, res, next) {
 }
 
 export function errorHandler(err, req, res, next) {
+  // An error raised in a stream callback may arrive outside the request's language context.
+  return runWithLang(req.lang, () => handleError(err, req, res, next));
+}
+
+function handleError(err, req, res, next) {
   if (res.headersSent) return next(err);
 
   const known = err instanceof AppError;

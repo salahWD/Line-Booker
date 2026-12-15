@@ -5,8 +5,7 @@
   Without script every tab is a link (?tab=…); with it the tabs switch in place.
 %>
 <%
-  const phone = business.phone || branch.phone;
-  const whatsapp = business.whatsapp ? business.whatsapp.replace(/D/g, '') : null;
+  // No phone, call or WhatsApp links (client decision): patients book through the site.
   const tabs = [
     ['services', 'tag', serviceCount],
     ['photos', 'image', photos.length],
@@ -14,7 +13,7 @@
     ['info', 'info', null],
   ];
   const active = tab || 'services';
-  const place = [branch.city, branch.address].filter(Boolean).join('، ');
+  const place = [branch.city, branch.address].filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
   const mapsUrl = pin ? `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}` : null;
 %>
 <div x-data="profileTabs" data-initial="<%= active %>">
@@ -51,12 +50,10 @@
           <% if (today.open === true) { %><span class="font-semibold text-teal"><span class="live-dot" aria-hidden="true"></span><%= t('company.openNow') %></span><% } else if (today.open === false) { %><span class="text-faint"><%= t('company.closedNow') %></span><% } %>
           <span><%- icon('clock') %><span class="<%= /\d/.test(today.text) ? 'num' : '' %>"><%= today.text %></span></span>
         </p>
-        <% if (business.description) { %><p class="p-bio"><%= business.description %></p><% } %>
+        <% if (business.description) { %><p dir="auto" class="p-bio"><%= business.description %></p><% } %>
 
-        <% if (phone || whatsapp || business.website || business.instagram || business.facebook || mapsUrl) { %>
+        <% if (business.website || business.instagram || business.facebook || mapsUrl) { %>
           <ul class="p-contacts">
-            <% if (phone) { %><li><a class="p-contact" href="tel:<%= phone %>"><%- icon('phone') %><%= t('profile.call') %></a></li><% } %>
-            <% if (whatsapp) { %><li><a class="p-contact" href="https://wa.me/<%= whatsapp %>" rel="noopener" target="_blank"><%- icon('whatsapp') %><%= t('profile.whatsapp') %></a></li><% } %>
             <% if (mapsUrl) { %><li><a class="p-contact" href="<%= mapsUrl %>" rel="noopener" target="_blank"><%- icon('navigation') %><%= t('profile.directions') %></a></li><% } %>
             <% if (business.instagram) { %><li><a class="p-contact" href="https://instagram.com/<%= business.instagram %>" rel="noopener" target="_blank"><%- icon('instagram') %><%= t('profile.instagram') %></a></li><% } %>
             <% if (business.facebook) { %><li><a class="p-contact" href="<%= business.facebook %>" rel="noopener" target="_blank"><%- icon('facebook') %><%= t('profile.facebook') %></a></li><% } %>
@@ -102,7 +99,7 @@
                           <% const parts = []; if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); parts.push(s.nextDate ? t('profile.nextDate', { date: s.nextDate }) : t('profile.noDates')); %>
                           <%= parts.join(' · ') %>
                         </span>
-                        <% if (s.description) { %><span class="mt-1 block text-sm leading-6 text-ink-2"><%= s.description %></span><% } %>
+                        <% if (s.description) { %><span dir="auto" class="mt-1 block text-sm leading-6 text-ink-2"><%= s.description %></span><% } %>
                       </span>
                       <span class="num shrink-0 font-display text-xl font-semibold text-gold"><%= s.total %></span>
                       <%- icon('chevron-fwd') %>
@@ -145,8 +142,8 @@
           <% reviews.forEach(({ review, customerName }) => { %>
             <li class="py-4">
               <p class="flex items-center gap-3"><span aria-label="<%= t('reviews.stars', { n: review.rating }) %>"><%- stars(review.rating) %></span><span class="muted"><%= customerName ? customerName.split(' ')[0] : '' %></span></p>
-              <% if (review.comment) { %><p class="mt-1.5 leading-7"><%= review.comment %></p><% } %>
-              <% if (review.ownerReply) { %><p class="mt-2 rounded-xl bg-surface-2 px-3.5 py-2 text-sm leading-7 text-muted"><span class="font-semibold text-ink-2"><%= t('branch.ownerReply') %>:</span> <%= review.ownerReply %></p><% } %>
+              <% if (review.comment) { %><p dir="auto" class="mt-1.5 leading-7"><%= review.comment %></p><% } %>
+              <% if (review.ownerReply) { %><p class="mt-2 rounded-xl bg-surface-2 px-3.5 py-2 text-sm leading-7 text-muted"><span class="font-semibold text-ink-2"><%= t('branch.ownerReply') %>:</span> <bdi><%= review.ownerReply %></bdi></p><% } %>
             </li>
           <% }) %>
         </ul>
@@ -172,7 +169,7 @@
           <% } %>
           <% if (branch.cancellationPolicyText) { %>
             <h2 class="section-title mb-2 mt-8"><%= t('branch.cancellationPolicy') %></h2>
-            <p class="text-sm leading-7 text-muted"><%= branch.cancellationPolicyText %></p>
+            <p dir="auto" class="text-sm leading-7 text-muted"><%= branch.cancellationPolicyText %></p>
           <% } %>
         </div>
         <div>
@@ -183,7 +180,6 @@
                  data-map="place" data-lat="<%= pin.lat %>" data-lng="<%= pin.lng %>" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
             <a class="link mt-3 inline-flex items-center gap-1.5 text-sm" href="<%= mapsUrl %>" target="_blank" rel="noopener"><%- icon('external') %><%= t('profile.openInMaps') %></a>
           <% } %>
-          <% if (phone) { %><p class="mt-4"><a class="link num" href="tel:<%= phone %>"><%= phone %></a></p><% } %>
         </div>
       </div>
     </section>

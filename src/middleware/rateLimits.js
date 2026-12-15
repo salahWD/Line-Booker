@@ -1,7 +1,7 @@
 // Request rate limits (in memory — use a shared store such as Redis if you run several instances).
 import { rateLimit } from 'express-rate-limit';
 import { tooMany } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const limiter = (windowMinutes, limit, keyGenerator) =>
   rateLimit({

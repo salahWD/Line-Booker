@@ -8,7 +8,7 @@ import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import * as settings from './settings.service.js';
 import { badRequest, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 async function ownedDepartment(user, departmentId) {
   const department = await departmentModel.findById(Number(departmentId));
@@ -36,9 +36,12 @@ export async function listForOwner(user) {
   }));
 }
 
-/** What customers see: bookable services with the price they pay. */
+/** What customers see: bookable consultations with the price they pay (procedures stay private). */
 export async function listForCustomers(businessId) {
-  const [rows, fee] = await Promise.all([serviceModel.listByBusiness(businessId, { bookableOnly: true }), settings.platformFee()]);
+  const [rows, fee] = await Promise.all([
+    serviceModel.listByBusiness(businessId, { bookableOnly: true, kind: 'consultation' }),
+    settings.platformFee(),
+  ]);
   return rows.map(({ service, departmentName }) => ({ ...service, departmentName, price: settings.priceOf(service.price, fee) }));
 }
 
@@ -54,6 +57,13 @@ export function groupByDepartment(list) {
     else groups.push({ departmentId: service.departmentId, name: service.departmentName, services: [service] });
   }
   return groups;
+}
+
+/** The company's active procedures (the doctor picks one when setting a patient's procedure). */
+export async function proceduresForOwner(user) {
+  access.assertOwnerOf(user, user.businessId);
+  const rows = await serviceModel.listByBusiness(user.businessId, { bookableOnly: true, kind: 'procedure' });
+  return rows.map(({ service, departmentName }) => ({ ...service, departmentName }));
 }
 
 export async function create(user, data, ip) {

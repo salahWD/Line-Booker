@@ -1,15 +1,28 @@
-<%# New / edit service. The customer pays the price + the platform's booking fee (shown live). %>
+<%# New / edit service (a public consultation or a private procedure). The patient pays the price + the site fee (shown live). %>
 <%
   const s = service || {};
   const action = service ? `/owner/services/${service.id}` : '/owner/services';
   const price = old.price !== undefined ? old.price : (s.price ?? '');
+  const currentKind = old.kind || kind;
+  const priceLabel = t(currentKind === 'procedure' ? 'price.procedure' : 'price.consultation');
 %>
 <a class="back-link" href="/owner/services"><%- icon('back') %><%= t('services.title') %></a>
-<h1 class="page-title mb-6 mt-2"><%= service ? service.name : t('services.new') %></h1>
+<h1 class="page-title mb-6 mt-2"><%= service ? service.name : t(currentKind === 'procedure' ? 'services.newProcedure' : 'services.newConsultation') %></h1>
 
 <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
   <form method="post" action="<%= action %>" class="card min-w-0 space-y-4" novalidate>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <fieldset>
+      <legend class="label"><%= t('services.kind') %></legend>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <% ['consultation', 'procedure'].forEach((k) => { %>
+          <label class="choice">
+            <input type="radio" name="kind" value="<%= k %>" <%= currentKind === k ? 'checked' : '' %>>
+            <span><span class="block font-semibold"><%= t(`services.kinds.${k}`) %></span><span class="block text-xs text-muted"><%= t(`services.kindHints.${k}`) %></span></span>
+          </label>
+        <% }) %>
+      </div>
+    </fieldset>
     <%- include('../../partials/field', { name: 'name', label: t('services.name'), required: true, value: s.name, attrs: `maxlength="120" placeholder="${t('services.namePlaceholder')}"` }) %>
     <%- include('../../partials/field', { name: 'description', label: t('services.description'), type: 'textarea', value: s.description, attrs: 'maxlength="500"' }) %>
 
@@ -35,7 +48,7 @@
     <div class="grid gap-4 sm:grid-cols-2">
       <%- include('../../partials/field', { name: 'sortOrder', label: t('services.sortOrder'), type: 'number', value: s.sortOrder ?? 0, attrs: 'min="0" max="1000" dir="ltr"' }) %>
     </div>
-    <%- include('../../partials/checkbox', { name: 'isActive', label: t('services.visible'), checked: service ? s.isActive : true }) %>
+    <%- include('../../partials/checkbox', { name: 'isActive', label: t('services.active'), checked: service ? s.isActive : true }) %>
 
     <div class="flex flex-wrap gap-2 pt-2">
       <button type="submit" class="btn btn-primary"><%= service ? t('common.saveChanges') : t('common.create') %></button>
@@ -46,11 +59,13 @@
   <aside class="space-y-4">
     <section class="card" aria-labelledby="pays-title">
       <h2 id="pays-title" class="section-title mb-3"><%= t('services.customerPays') %></h2>
-      <dl class="space-y-2 text-sm" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="f-price">
-        <div class="flex justify-between gap-3"><dt class="text-muted"><%= t('services.service') %></dt><dd class="num" x-text="servicePart()">$<%= Number(price || 0).toFixed(2) %></dd></div>
-        <div class="flex justify-between gap-3"><dt class="text-muted"><%= t('services.feeLabel') %></dt><dd class="num">$<%= platformFee.toFixed(2) %></dd></div>
-        <div class="flex justify-between gap-3 border-t border-line pt-2"><dt class="font-semibold"><%= t('common.total') %></dt><dd class="num font-display text-2xl font-semibold text-gold" x-text="total()">$<%= (Number(price || 0) + platformFee).toFixed(2) %></dd></div>
+      <%# Same lines the patient sees when booking; updates as the price is typed. %>
+      <dl class="price-lines" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="f-price">
+        <div><dt><%= priceLabel %></dt><dd class="num" x-text="servicePart()">$<%= Number(price || 0).toFixed(2) %></dd></div>
+        <div><dt><%= t('price.siteFee') %></dt><dd class="num">$<%= platformFee.toFixed(2) %></dd></div>
+        <div class="price-lines__total"><dt><%= t('price.total') %></dt><dd class="num" x-text="total()">$<%= (Number(price || 0) + platformFee).toFixed(2) %></dd></div>
       </dl>
+      <p class="hint mt-3"><%= t('price.siteFeeNote') %></p>
     </section>
     <% if (service) { %>
       <form method="post" action="/owner/services/<%= service.id %>/delete" data-confirm="<%= t('services.deleteConfirm') %>">

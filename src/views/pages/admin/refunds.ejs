@@ -1,0 +1,58 @@
+<%#
+  Paid bookings that were cancelled (by the company, or on the customer's approved request).
+  The platform owes the customer the whole amount (site fee included): send it through Whish,
+  then record the transfer number. Settlement counts only confirmed payments, so a refunded
+  booking is already out of the company's share.
+%>
+<h1 class="page-title mb-2"><%= t('refunds.title') %></h1>
+<p class="alert alert-info mb-6"><%- icon('banknote') %><span><%= t('refunds.intro') %></span></p>
+
+<% if (!due.length) { %>
+  <%- include('../../partials/empty', { message: t('refunds.none'), iconName: 'check-circle' }) %>
+<% } %>
+<ul class="mb-10 space-y-4">
+  <% due.forEach((row) => { const a = row.appointment; %>
+    <li class="card grid gap-4 md:grid-cols-3">
+      <div class="space-y-1 md:col-span-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="num text-lg font-bold tracking-wider"><%= a.reference %></span>
+          <%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %>
+        </div>
+        <p class="font-semibold"><%= row.businessName %> · <%= a.serviceName || row.departmentName %></p>
+        <p class="muted"><%= row.customerName %> · <span class="num" dir="ltr"><%= row.customerPhone %></span></p>
+        <dl class="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+          <div class="rounded-lg bg-warn/10 p-2"><dt class="text-xs text-warn"><%= t('refunds.amount') %></dt><dd class="num text-lg font-bold"><%= fmt.money(a.amountDue, a.currency) %></dd></div>
+          <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('refunds.cancelledAt') %></dt><dd class="num"><%= fmt.dateTime(a.cancelledAt, row.timezone) %></dd></div>
+          <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('appointment.when') %></dt><dd class="num"><%= fmt.dateTime(a.startsAt, row.timezone) %></dd></div>
+        </dl>
+        <% if (a.cancelReason) { %><p class="text-xs text-muted"><%= t('common.reason') %>: <bdi><%= a.cancelReason %></bdi></p><% } %>
+      </div>
+      <form method="post" action="/admin/refunds/<%= a.id %>" class="space-y-2" data-confirm="<%= t('refunds.confirm', { amount: fmt.moneyInText(a.amountDue, a.currency) }) %>" data-confirm-yes="<%= t('refunds.confirmYes') %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="label" for="ref-<%= a.id %>"><%= t('refunds.refLabel') %></label>
+        <input id="ref-<%= a.id %>" name="refundRef" class="input" required minlength="3" maxlength="80" dir="ltr" autocomplete="off">
+        <button class="btn btn-primary w-full" type="submit"><%- icon('check-circle') %><%= t('refunds.markDone') %></button>
+      </form>
+    </li>
+  <% }) %>
+</ul>
+
+<% if (done.length) { %>
+  <section class="card">
+    <h2 class="section-title mb-3"><%= t('refunds.history') %></h2>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th><%= t('common.reference') %></th><th><%= t('common.business') %></th><th><%= t('common.amount') %></th><th><%= t('refunds.refLabel') %></th><th><%= t('common.date') %></th></tr></thead>
+      <tbody>
+        <% done.forEach((row) => { const a = row.appointment; %>
+          <tr>
+            <td class="num"><%= a.reference %></td>
+            <td><%= row.businessName %></td>
+            <td class="num"><%= fmt.money(a.amountDue, a.currency) %></td>
+            <td class="num" dir="ltr"><%= a.refundRef %></td>
+            <td class="num text-xs"><%= fmt.dateTime(a.refundedAt, row.timezone) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table></div>
+  </section>
+<% } %>

@@ -29,11 +29,16 @@ export function requireLivePlan(req, res, next) {
   res.redirect('/owner/plan');
 }
 
+/** Session values that survive the login (the booking a visitor started before signing in). */
+const CARRIED_ON_LOGIN = ['pendingBooking'];
+
 /** Starts a fresh session on login (prevents session fixation). */
 export function loginSession(req, userId) {
+  const carried = Object.fromEntries(CARRIED_ON_LOGIN.filter((key) => req.session[key] != null).map((key) => [key, req.session[key]]));
   return new Promise((resolve, reject) => {
     req.session.regenerate((err) => {
       if (err) return reject(err);
+      Object.assign(req.session, carried);
       req.session.userId = userId;
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
     });

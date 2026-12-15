@@ -106,7 +106,7 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       sql`bu.description like ${p}`,
       sql`b.city like ${p}`,
       sql`b.address like ${p}`,
-      sql`exists (select 1 from services sv where sv.business_id = bu.id and sv.is_active and sv.name like ${p})`,
+      sql`exists (select 1 from services sv where sv.business_id = bu.id and sv.is_active and sv.kind = 'consultation' and sv.name like ${p})`,
       sql`exists (select 1 from departments d where d.business_id = bu.id and d.is_active and d.name like ${p})`,
     ];
     if (categories.length) matches.push(sql`bu.category in (${sql.join(categories.map((c) => sql`${c}`), sql`, `)})`);
@@ -129,7 +129,7 @@ export async function searchPublic({ q = '', categories = [], category = null, s
              bu.bookings_count, bu.rating_avg, bu.rating_count,
              b.id as branch_id, b.city, b.address, b.latitude, b.longitude, b.timezone,
              (select min(sv.price) from services sv join departments d on d.id = sv.department_id
-               where sv.business_id = bu.id and sv.is_active and d.is_active) as min_price,
+               where sv.business_id = bu.id and sv.is_active and sv.kind = 'consultation' and d.is_active) as min_price,
              ${distance} as distance_km
       from businesses bu
       join branches b on b.id = (select min(b2.id) from branches b2 where b2.business_id = bu.id and b2.is_active)

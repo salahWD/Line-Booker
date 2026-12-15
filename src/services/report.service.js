@@ -7,6 +7,7 @@ import * as paymentModel from '../models/payment.model.js';
 import * as access from './access.service.js';
 import { dateRange, addDays } from '../utils/dates.js';
 import { badRequest } from '../utils/errors.js';
+import { t } from '../locales/index.js';
 
 const isoToday = () => new Date().toISOString().slice(0, 10);
 
@@ -14,8 +15,8 @@ const isoToday = () => new Date().toISOString().slice(0, 10);
 export function normalizePeriod({ from, to }) {
   const end = to || isoToday();
   const start = from || addDays(end, -29);
-  if (start > end) throw badRequest('تاريخ البداية يجب أن يسبق تاريخ النهاية.');
-  if (dateRange(start, end).length > 366) throw badRequest('أقصى فترة للتقرير سنة واحدة.');
+  if (start > end) throw badRequest(t('validation.rangeOrder'));
+  if (dateRange(start, end).length > 366) throw badRequest(t('validation.reportMaxYear'));
   return { from: start, to: end };
 }
 

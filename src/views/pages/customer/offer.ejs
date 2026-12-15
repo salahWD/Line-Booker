@@ -1,0 +1,116 @@
+<%#
+  The procedure the doctor set after a visit. What it is, what it costs (procedure price + site fee
+  = total), then the choice: agree and book a time (then pay, like any booking), or decline
+  (asked to confirm first). Never reachable from public pages.
+%>
+<%
+  const o = view.offer;
+  const tz = view.timezone;
+  const parts = [
+    { key: 'morning', slots: slots.filter((s) => Number(s.time.slice(0, 2)) < 12) },
+    { key: 'afternoon', slots: slots.filter((s) => { const h = Number(s.time.slice(0, 2)); return h >= 12 && h < 17; }) },
+    { key: 'evening', slots: slots.filter((s) => Number(s.time.slice(0, 2)) >= 17) },
+  ].filter((p) => p.slots.length);
+%>
+<div class="mx-auto max-w-2xl space-y-6">
+  <a class="back-link" href="/me"><%- icon('back') %><%= t('me.title') %></a>
+
+  <section class="ticket space-y-4" aria-labelledby="offer-title">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span class="flex min-w-0 items-center gap-2 text-muted">
+        <% if (logo) { %><img src="<%= logo %>" alt="" width="28" height="28" class="size-7 rounded-full object-cover"><% } %>
+        <a class="truncate hover:text-gold-hi" href="/<%= view.businessSlug %>"><%= view.businessName %></a>
+      </span>
+      <span class="badge <%= { proposed: 'badge-amber', accepted: 'badge-green', declined: 'badge-gray', withdrawn: 'badge-gray' }[o.status] %>"><%= t(`offers.status.${o.status}`) %></span>
+    </div>
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-wide text-gold"><%= t('offers.fromYourDoctor') %></p>
+      <h1 id="offer-title" class="display mt-1 text-3xl"><%= o.name %></h1>
+      <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        <span class="inline-flex items-center gap-1.5"><%- icon('layers', 'size-3.5') %><%= view.departmentName %></span>
+        <% if (o.durationMinutes) { %><span class="inline-flex items-center gap-1.5"><%- icon('clock', 'size-3.5') %><%= t('services.duration', { minutes: o.durationMinutes }) %></span><% } %>
+        <% if (view.consultationRef) { %><a class="link inline-flex items-center gap-1.5" href="/me/appointments/<%= view.consultationRef %>"><%- icon('file', 'size-3.5') %><%= t('offers.afterVisit') %></a><% } %>
+      </p>
+    </div>
+    <% if (o.details) { %><p dir="auto" class="whitespace-pre-line leading-8 text-ink-2"><%= o.details %></p><% } %>
+    <div class="rounded-xl border border-line bg-ground/40 px-4 py-3">
+      <%- include('../../partials/price-lines', { price: view.price, label: t('price.procedure') }) %>
+    </div>
+  </section>
+
+  <% if (view.booking) { %>
+    <a href="/me/appointments/<%= view.booking.reference %>" class="card flex items-center gap-3 hover:border-gold">
+      <%- icon('calendar', 'size-6 text-gold') %>
+      <span class="flex-1">
+        <span class="block font-semibold"><%= fmt.date(view.booking.localDate, tz) %> · <span class="num"><%= fmt.hhmm(view.booking.localTime) %></span></span>
+        <span class="block text-sm text-muted"><%= t(`appointment.statusLabels.${view.booking.status}`) %></span>
+      </span>
+      <%- icon('chevron-fwd') %>
+    </a>
+    <% if (view.booking.status === 'held' && view.booking.paymentStatus === 'unpaid') { %>
+      <a href="/me/appointments/<%= view.booking.reference %>/pay" class="btn btn-primary btn-lg w-full"><%- icon('wallet') %><%= t('me.payNow') %></a>
+    <% } %>
+  <% } else if (o.status === 'declined') { %>
+    <p class="alert alert-info"><%- icon('info') %><span><%= t('offers.youDeclined') %></span></p>
+  <% } else if (o.status === 'withdrawn') { %>
+    <p class="alert alert-info"><%- icon('info') %><span><%= t('offers.withdrawnByDoctor') %></span></p>
+  <% } %>
+
+  <% if (view.canBook) { %>
+    <section aria-labelledby="choose-title" class="space-y-5">
+      <div>
+        <h2 id="choose-title" class="section-title"><%= t('offers.agreeTitle') %></h2>
+        <p class="hint mt-1"><%= t('offers.agreeLead') %></p>
+      </div>
+      <% if (!dates.length) { %>
+        <%- include('../../partials/empty', { message: t('offers.noTimes'), iconName: 'calendar' }) %>
+      <% } else { %>
+        <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0" role="list" aria-label="<%= t('book.dayLabel') %>">
+          <% dates.forEach((d) => { const active = d.date === selectedDate; %>
+            <a role="listitem" href="?date=<%= d.date %>#choose-title" class="chip <%= active ? 'chip-active' : '' %>" <%- active ? 'aria-current="date"' : '' %>>
+              <span class="text-xs <%= active ? 'text-gold-ink/75' : 'text-muted' %>"><%= d.weekday %></span>
+              <span class="text-base font-semibold whitespace-nowrap"><%= d.day %></span>
+            </a>
+          <% }) %>
+        </div>
+        <form method="post" action="/me/offers/<%= o.id %>/book" class="space-y-5">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <% if (!slots.length) { %>
+            <p class="muted"><%= t('appointment.noSlots') %></p>
+          <% } else { %>
+            <fieldset class="space-y-4">
+              <legend class="label"><%= t('book.timeLabel') %></legend>
+              <% parts.forEach((p) => { %>
+                <div>
+                  <% if (parts.length > 1) { %><p class="mb-2 text-xs text-faint"><%= t(`book.${p.key}`) %></p><% } %>
+                  <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    <% p.slots.forEach((s) => { %>
+                      <label class="cursor-pointer">
+                        <input type="radio" name="slotId" value="<%= s.id %>" class="peer sr-only" required>
+                        <span class="slot"><span class="num text-lg font-semibold"><%= s.time %></span></span>
+                      </label>
+                    <% }) %>
+                  </div>
+                </div>
+              <% }) %>
+            </fieldset>
+            <%- include('../../partials/field', { name: 'note', label: t('appointment.noteLabel'), type: 'textarea', value: '', attrs: `maxlength="500" rows="2" placeholder="${t('appointment.notePlaceholder')}"` }) %>
+            <button type="submit" class="btn btn-primary btn-lg w-full"><%= t('offers.agreeAndBook') %><%- icon('chevron-fwd') %></button>
+          <% } %>
+        </form>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (view.canDecline) { %>
+    <form method="post" action="/me/offers/<%= o.id %>/decline" class="space-y-2 border-t border-line pt-5"
+          data-confirm="<%= t('offers.declineConfirm') %>" data-confirm-yes="<%= t('offers.declineYes') %>" data-confirm-tone="danger">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <details class="disclosure">
+        <summary><span class="text-sm text-muted"><%= t('offers.declineReason') %> <span class="text-faint">(<%= t('common.optional') %>)</span></span><%- icon('chevron-fwd', 'chev') %></summary>
+        <div class="disclosure__body"><textarea name="reason" rows="2" maxlength="300" class="input" aria-label="<%= t('offers.declineReason') %>"></textarea></div>
+      </details>
+      <button type="submit" class="btn btn-ghost w-full text-danger"><%= t('offers.decline') %></button>
+    </form>
+  <% } %>
+</div>

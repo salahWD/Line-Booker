@@ -1,4 +1,7 @@
-<%# Owner: one booking. Attendance after its start time, cancel, notes (internal or shared), history. Payment is read-only. %>
+<%#
+  Owner: one booking. A customer's cancel/move request to decide, attendance after its start time,
+  the procedure after the visit, cancel, notes (internal or shared), history. Payment is read-only.
+%>
 <% const tz = view.timezone; const started = new Date(a.startsAt) <= new Date(); %>
 <a class="back-link" href="/owner/appointments?date=<%= a.localDate %>"><%- icon('back') %><%= t('owner.appointments') %></a>
 <div class="mb-6 mt-2 flex flex-wrap items-start justify-between gap-3">
@@ -19,17 +22,26 @@
         <div><dt class="muted"><%= t('appointment.service') %></dt><dd class="font-semibold"><%= a.serviceName || view.departmentName %><% if (a.serviceName) { %> <span class="text-sm font-normal text-muted">· <%= view.departmentName %></span><% } %></dd></div>
         <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-semibold"><%= fmt.date(a.localDate, tz) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></dd></div>
         <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-semibold"><%= a.reference %></dd></div>
-        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('payment.breakdown', { price: fmt.moneyInText(a.servicePrice, a.currency), fee: fmt.moneyInText(a.platformFee, a.currency) }) %></span><% } %></dd></div>
+        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('payment.breakdown', { label: t(a.offerId ? 'price.procedure' : 'price.consultation'), price: fmt.moneyInText(a.servicePrice, a.currency), fee: fmt.moneyInText(a.platformFee, a.currency) }) %></span><% } %></dd></div>
       </dl>
       <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-surface-2 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
-      <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <%= a.cancelReason %></p><% } %>
+      <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <bdi><%= a.cancelReason %></bdi></p><% } %>
+      <% if (sourceOffer) { %><p class="mt-2 text-sm text-muted"><%- icon('layers', 'size-4 text-gold') %> <%= t('offers.bookingFromOffer') %></p><% } %>
+      <% if (a.paymentStatus === 'refund_due') { %><p class="alert alert-info mt-3"><%- icon('banknote') %><span><%= t('refunds.ownerNote') %></span></p><% } %>
       <p class="hint mt-4"><%- icon('lock') %> <%= t('owner.paymentReadonly') %></p>
     </section>
+
+    <% if (a.status === 'completed' || offerList.length) { %>
+      <%- include('../../partials/offer-owner', { a, offerList, canPropose, procedures, departments, platformFee }) %>
+    <% } %>
 
     <%- include('../../partials/notes', { notes: view.notes, action: `/owner/appointments/${a.id}/notes`, staff: true, tz }) %>
   </div>
 
   <aside class="space-y-6">
+    <% if (pendingRequest) { %>
+      <%- include('../../partials/request-card', { item: { ...pendingRequest, appointment: a, customerName: view.customerName, timezone: tz }, back: `/owner/appointments/${a.id}`, compact: true }) %>
+    <% } %>
     <% if (canMarkAttended || canMarkNoShow || canCancel || (a.status === 'confirmed' && !started)) { %>
       <section class="card space-y-3">
         <% if (canMarkAttended || canMarkNoShow) { %>
@@ -52,7 +64,7 @@
           <p class="hint"><%= t('owner.attendanceTooEarly') %></p>
         <% } %>
         <% if (canCancel) { %>
-          <form method="post" action="/owner/appointments/<%= a.id %>/cancel" class="space-y-2 <%= canMarkAttended || canMarkNoShow || a.status === 'confirmed' ? 'border-t border-line pt-3' : '' %>" data-confirm="<%= t('owner.cancelConfirm') %>">
+          <form method="post" action="/owner/appointments/<%= a.id %>/cancel" class="space-y-2 <%= canMarkAttended || canMarkNoShow || a.status === 'confirmed' ? 'border-t border-line pt-3' : '' %>" data-confirm="<%= t('owner.cancelConfirm') %><%= a.paymentStatus === 'confirmed' && Number(a.amountDue) > 0 ? ' ' + t('refunds.cancelWillRefund', { amount: fmt.moneyInText(a.amountDue, a.currency) }) : '' %>" data-confirm-yes="<%= t('owner.cancelYes') %>" data-confirm-tone="danger">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label class="label" for="reason"><%= t('owner.cancelReason') %></label>
             <input id="reason" name="reason" class="input" maxlength="300">

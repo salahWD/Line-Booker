@@ -6,6 +6,7 @@ import * as noteModel from '../models/note.model.js';
 import * as appointmentModel from '../models/appointment.model.js';
 import * as access from './access.service.js';
 import { badRequest, notFound } from '../utils/errors.js';
+import { t } from '../locales/index.js';
 
 export const CUSTOMER_VISIBLE_KINDS = ['customer', 'shared'];
 export const STAFF_KINDS = ['internal', 'shared'];
@@ -26,7 +27,7 @@ export async function addCustomerNote(customer, appointmentId, body) {
 
 /** The company adds an internal or shared note — only on its own appointments. */
 export async function addStaffNote(user, appointmentId, noteKind, body) {
-  if (!STAFF_KINDS.includes(noteKind)) throw badRequest('نوع الملاحظة غير صالح.');
+  if (!STAFF_KINDS.includes(noteKind)) throw badRequest(t('validation.noteKind'));
   const appointment = await appointmentModel.findById(Number(appointmentId));
   await access.assertRecordAccess(user, appointment);
   return noteModel.create({

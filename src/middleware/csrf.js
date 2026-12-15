@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { AppError } from '../utils/errors.js';
 import { randomToken } from '../utils/codes.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

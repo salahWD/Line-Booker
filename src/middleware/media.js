@@ -12,7 +12,7 @@ import { env } from '../config/env.js';
 import { verifyCsrf } from './csrf.js';
 import { AppError, badRequest } from '../utils/errors.js';
 import { randomToken } from '../utils/codes.js';
-import { t } from '../locales/ar.js';
+import { t, runWithLang, translate } from '../locales/index.js';
 
 const IMAGE_TYPES = new Map([
   ['image/jpeg', 'jpg'],
@@ -39,7 +39,7 @@ const parser = multer({
     filename: (req, file, cb) => cb(null, `${randomToken(16)}.upload`),
   }),
   limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 6, fields: 10 },
-  fileFilter: (req, file, cb) => (IMAGE_TYPES.has(file.mimetype) ? cb(null, true) : cb(badRequest(t('media.invalidFile')))),
+  fileFilter: (req, file, cb) => (IMAGE_TYPES.has(file.mimetype) ? cb(null, true) : cb(badRequest(translate(req.lang, 'media.invalidFile')))),
 });
 
 async function discard(files) {
@@ -52,7 +52,8 @@ async function discard(files) {
  */
 export function imageUpload(field, maxCount = 1) {
   return (req, res, next) => {
-    parser.array(field, maxCount)(req, res, (err) => {
+    // multer calls back from the upload stream, outside the request's language context.
+    parser.array(field, maxCount)(req, res, (err) => runWithLang(req.lang, () => {
       const files = req.files ?? [];
       if (err) {
         void discard(files);
@@ -84,7 +85,7 @@ export function imageUpload(field, maxCount = 1) {
           next(e);
         }
       });
-    });
+    }));
   };
 }
 

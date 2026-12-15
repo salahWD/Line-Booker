@@ -7,8 +7,9 @@ import { loginSession, logoutSession } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
 import { safeNext, clientIp } from '../utils/http.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 import { COMPANY_CATEGORIES } from '../config/constants.js';
+import { resumePendingBooking } from './booking.controller.js';
 
 const STAFF_HOME = { platform_admin: '/admin', business_owner: '/owner' };
 
@@ -52,7 +53,9 @@ export async function verifyCode(req, res) {
   const user = await auth.customerFromVerifiedPhone(phone);
   await loginSession(req, user.id);
   const target = safeNext(next, '/me');
-  res.redirect(user.name ? target : `/welcome?next=${encodeURIComponent(target)}`);
+  if (!user.name) return res.redirect(`/welcome?next=${encodeURIComponent(target)}`);
+  // A visitor who chose a time before signing in goes straight to paying for it.
+  res.redirect((await resumePendingBooking(req, user)) ?? target);
 }
 
 export function showWelcome(req, res) {
@@ -61,8 +64,8 @@ export function showWelcome(req, res) {
 
 export async function saveWelcome(req, res) {
   const { name, next } = parse(v.welcome, req.body);
-  await auth.setCustomerName(req.user.id, name);
-  res.redirect(safeNext(next, '/me'));
+  const user = await auth.setCustomerName(req.user.id, name);
+  res.redirect((await resumePendingBooking(req, user)) ?? safeNext(next, '/me'));
 }
 
 export function showStaffLogin(req, res) {

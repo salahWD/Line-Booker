@@ -31,6 +31,7 @@ const detailColumns = {
   businessLogo: businesses.logoPath,
   customerName: users.name,
   customerPhone: users.phone,
+  customerLanguage: users.language,
 };
 
 function detailQuery(tx) {
@@ -84,6 +85,36 @@ export async function transition(id, { from, paymentFrom }, data, tx) {
 
 export async function update(id, data, tx) {
   return updateOne(appointments, id, data, tx);
+}
+
+/** Does the customer have another held/confirmed booking in this department on that day? */
+export async function hasActiveOnDay(customerId, departmentId, localDate, exceptId, tx) {
+  const [row] = await exec(tx)
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(appointments)
+    .where(
+      and(
+        eq(appointments.customerId, customerId),
+        eq(appointments.departmentId, departmentId),
+        eq(appointments.localDate, localDate),
+        inArray(appointments.status, ['held', 'confirmed']),
+        sql`${appointments.id} <> ${exceptId}`,
+      ),
+    );
+  return row.n > 0;
+}
+
+export async function countRefundsDue(tx) {
+  const [row] = await exec(tx).select({ n: sql`count(*)`.mapWith(Number) }).from(appointments).where(eq(appointments.paymentStatus, 'refund_due'));
+  return row.n;
+}
+
+/** Paid bookings the platform must give back (cancelled after payment), oldest first. */
+export async function listRefunds(statuses, limit, tx) {
+  return detailQuery(tx)
+    .where(inArray(appointments.paymentStatus, statuses))
+    .orderBy(statuses.includes('refunded') ? desc(appointments.refundedAt) : asc(appointments.cancelledAt))
+    .limit(limit);
 }
 
 /** Unpaid holds whose time is up. */

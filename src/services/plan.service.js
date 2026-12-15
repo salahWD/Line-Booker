@@ -18,12 +18,13 @@ import { transaction, isUniqueViolation } from '../config/db.js';
 import { env } from '../config/env.js';
 import * as planModel from '../models/plan.model.js';
 import * as businessModel from '../models/business.model.js';
+import { refInUse } from '../models/payment.model.js';
 import * as settingsService from './settings.service.js';
 import * as audit from './audit.service.js';
 import { assertPlatformAdmin } from './access.service.js';
 import { formatMoney, isFree } from '../utils/money.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const DAY_MS = 86_400_000;
 
@@ -119,6 +120,7 @@ export async function requestPlan(owner, planId, { transactionRef } = {}, file =
   try {
     return await transaction(async (tx) => {
       await businessModel.lock(owner.businessId, tx);
+      if (!free && (await refInUse(transactionRef, tx))) throw badRequest(t('payment.refUsed'));
 
       const request = await planModel.createRequest(
         {

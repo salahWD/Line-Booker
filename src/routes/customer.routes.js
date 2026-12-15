@@ -23,9 +23,15 @@ customerRoutes.get('/me/appointments/:ref', requireCustomer, me.appointmentPage)
 customerRoutes.post('/me/appointments/:ref/cancel', requireCustomer, me.cancel);
 customerRoutes.get('/me/appointments/:ref/reschedule', requireCustomer, me.rescheduleForm);
 customerRoutes.post('/me/appointments/:ref/reschedule', requireCustomer, bookingLimiter, me.reschedule);
+customerRoutes.post('/me/appointments/:ref/requests/:requestId/withdraw', requireCustomer, me.withdrawRequest);
 customerRoutes.post('/me/appointments/:ref/notes', requireCustomer, me.addNote);
 customerRoutes.post('/me/appointments/:ref/review', requireCustomer, me.addReview);
 customerRoutes.get('/me/payments/:id/proof', requireCustomer, me.proof);
+
+// The procedure the doctor set after a visit: see it, book a time for it (then pay), or decline it.
+customerRoutes.get('/me/offers/:offerId', requireCustomer, me.offerPage);
+customerRoutes.post('/me/offers/:offerId/book', requireCustomer, bookingLimiter, me.bookOffer);
+customerRoutes.post('/me/offers/:offerId/decline', requireCustomer, me.declineOffer);
 
 // Push notifications on the customer's devices (the reminder before each appointment).
 customerRoutes.post('/push/tokens', apiLimiter, requireCustomer, push.register);

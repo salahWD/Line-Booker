@@ -1,0 +1,15 @@
+<%# Customers' requests to cancel or move a confirmed booking, oldest first. Nothing changes until the company decides. %>
+<div class="mb-6">
+  <h1 class="page-title"><%= t('requests.title') %></h1>
+  <p class="muted mt-1 max-w-xl"><%= t('requests.ownerLead') %></p>
+</div>
+
+<% if (!list.length) { %>
+  <%- include('../../partials/empty', { message: t('requests.none'), iconName: 'check-circle' }) %>
+<% } else { %>
+  <div class="grid gap-4 lg:grid-cols-2">
+    <% list.forEach((item) => { %>
+      <%- include('../../partials/request-card', { item, back: '/owner/requests', compact: false }) %>
+    <% }) %>
+  </div>
+<% } %>

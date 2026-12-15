@@ -19,8 +19,8 @@
           <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('payment.transactionRef') %></dt><dd class="num font-bold break-all"><%= s.transactionRef %></dd></div>
           <div class="rounded-lg bg-surface-2 p-2"><dt class="text-xs text-muted"><%= t('admin.submittedAt') %></dt><dd class="num"><%= fmt.dateTime(s.createdAt, p.timezone) %></dd></div>
         </dl>
-        <p class="text-xs text-muted"><% if (Number(p.platformFee) > 0) { %><%= t('payment.breakdown', { price: fmt.moneyInText(p.servicePrice ?? Number(p.amountDue) - Number(p.platformFee), p.currency), fee: fmt.moneyInText(p.platformFee, p.currency) }) %> · <% } %><%= t('appointment.when') %>: <span class="num"><%= fmt.dateTime(p.startsAt, p.timezone) %></span></p>
-        <% if (s.proofPath) { %><a class="btn btn-ghost btn-sm" href="/admin/payments/<%= s.id %>/proof" target="_blank" rel="noopener"><%- icon('paperclip') %> <%= t('payment.viewProof') %></a><% } %>
+        <p class="text-xs text-muted"><% if (Number(p.platformFee) > 0) { %><%= t('payment.breakdown', { label: t('price.service'), price: fmt.moneyInText(p.servicePrice ?? Number(p.amountDue) - Number(p.platformFee), p.currency), fee: fmt.moneyInText(p.platformFee, p.currency) }) %> · <% } %><%= t('appointment.when') %>: <span class="num"><%= fmt.dateTime(p.startsAt, p.timezone) %></span></p>
+        <% if (s.proofPath) { %><a class="btn btn-ghost btn-sm" href="/admin/payments/<%= s.id %>/proof" target="_blank" rel="noopener"><%- icon('paperclip') %> <%= t('payment.viewProof') %></a><% } else { %><p class="text-xs text-warn"><%- icon('alert') %> <%= t('admin.noProof') %></p><% } %>
       </div>
       <div class="space-y-3">
         <form method="post" action="/admin/payments/<%= s.id %>/confirm" data-confirm="<%= t('admin.confirmPaymentConfirm') %>">

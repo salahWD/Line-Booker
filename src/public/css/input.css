@@ -1,6 +1,6 @@
 /* Tailwind v4 entry. Build: npm run css:build (or css:watch during development).
    One visual world for the whole app (see DESIGN.md): a deep green-black ground, brass for action
-   and selection, teal for live, amber for attention, a Kufi display face for titles. */
+   and selection, teal for live, amber for attention, Cairo for text and titles (Arabic and English). */
 @import "tailwindcss";
 @import "./landing.css";
 @import "./pages.css";
@@ -25,8 +25,14 @@
 
 /* ── Design tokens (the only place the values live) ────────── */
 @theme static {
-  --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", Tahoma, sans-serif;
-  --font-display: "Reem Kufi Variable", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Cairo Variable", system-ui, "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Cairo Variable", system-ui, "Segoe UI", Tahoma, sans-serif;
+
+  /* Nothing smaller than 14px: the smallest step is the old "sm", and "sm" grows a little. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.6;
 
   /* Grounds and surfaces, darkest to lightest. */
   --color-ground: #0b1311;
@@ -68,54 +74,32 @@
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ── Self-hosted font (IBM Plex Sans Arabic; Arabic + Latin subsets) ─ */
+/* ── Self-hosted font: Cairo (variable weight; Arabic, Latin and Latin-extended subsets) ─
+   One family for text and titles, in both languages: it reads well small and keeps Arabic and
+   English on the same rhythm. Titles get their character from weight and size, not a second face. */
 @font-face {
-  font-family: "IBM Plex Sans Arabic";
+  font-family: "Cairo Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 400;
-  src: url("/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2");
+  font-weight: 200 1000;
+  src: url("/fonts/cairo-arabic-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
 }
 @font-face {
-  font-family: "IBM Plex Sans Arabic";
+  font-family: "Cairo Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 400;
-  src: url("/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+  font-weight: 200 1000;
+  src: url("/fonts/cairo-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "IBM Plex Sans Arabic";
+  font-family: "Cairo Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2");
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
-}
-@font-face {
-  font-family: "IBM Plex Sans Arabic";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "IBM Plex Sans Arabic";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2") format("woff2");
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
-}
-@font-face {
-  font-family: "IBM Plex Sans Arabic";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+  font-weight: 200 1000;
+  src: url("/fonts/cairo-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 /* ── Base ───────────────────────────────────────────────────── */
@@ -225,13 +209,12 @@
     padding: 0.75rem;
   }
 
-  /* Type. Titles take the brand's Kufi face; everything that is read or operated stays in Plex. */
+  /* Type. Titles are Cairo in a heavier weight; everything that is read or operated is Cairo at regular weight. */
   .page-title {
     font-family: var(--font-display);
-    font-weight: 500;
+    font-weight: 700;
     font-size: 1.75rem;
     line-height: 1.3;
-    word-spacing: 0.14em;
     text-wrap: balance;
     color: var(--color-ink);
   }
@@ -240,8 +223,7 @@
   }
   .display {
     font-family: var(--font-display);
-    font-weight: 500;
-    word-spacing: 0.14em;
+    font-weight: 700;
     text-wrap: balance;
   }
   .section-title {
@@ -620,6 +602,8 @@
   /* Number cells isolate left-to-right; keep them on the row's start edge like the headers. */
   .table td.num,
   .table th.num { text-align: right; }
+  .table td.num { white-space: nowrap; }
+  [dir="ltr"] .table th.num { text-align: left; }
   .table tbody tr:last-child td { border-bottom-color: transparent; }
   .table tbody tr { transition: background-color 150ms var(--ease-soft); }
   .table tbody tr:hover { background: rgb(236 231 214 / 0.025); }
@@ -742,6 +726,94 @@
   .facts > div + div { border-inline-start: 1px solid var(--color-line); padding-inline-start: 0.9rem; }
   .facts dt { font-size: 0.75rem; color: var(--color-muted); }
   .facts dd { margin-top: 0.15rem; font-weight: 600; }
+
+  /* The confirmation asked before cancelling, declining, deleting (app.js data-confirm). */
+  .confirm-dialog {
+    margin: auto;
+    width: min(26rem, calc(100vw - 2rem));
+    border-radius: 1.25rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    padding: 0;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-pop);
+  }
+  .confirm-dialog::backdrop { background: rgb(4 8 7 / 0.72); backdrop-filter: blur(2px); }
+  .confirm-dialog[open] { animation: confirm-in 160ms ease-out; }
+  .confirm-dialog__body { display: grid; gap: 1.25rem; padding: 1.4rem 1.4rem 1.2rem; }
+  .confirm-dialog__text { font-size: 1.0625rem; line-height: 1.75; }
+  .confirm-dialog__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .confirm-dialog__actions .btn { flex: 1 1 9rem; }
+  @keyframes confirm-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+  @media (prefers-reduced-motion: reduce) { .confirm-dialog[open] { animation: none; } }
+
+  /* English pages run left to right: arrows and chevrons (drawn for RTL) turn around, and the
+     little "move forward" nudges on hover go the other way. */
+  [dir="ltr"] .l-icon.is-directional { scale: -1 1; }
+  /* Text people wrote (names, notes, descriptions) keeps its own direction (dir="auto") but lines up
+     with the page, so an Arabic note in an English page reads right and still sits on the left. */
+  [dir="ltr"] [dir="auto"] { text-align: left; }
+  [dir="rtl"] [dir="auto"] { text-align: right; }
+  [dir="ltr"] .back-link:hover .l-icon { transform: translateX(-2px); }
+  [dir="ltr"] .row-link:hover > .l-icon:last-child { transform: translateX(3px); }
+  [dir="ltr"] .x-result:hover .x-result__chev { transform: translateX(3px); }
+  [dir="ltr"] .l-btn:hover .l-arrow { transform: translateX(3px); }
+
+  /* العربية / English in the headers. */
+  .lang-switch {
+    display: inline-flex;
+    min-height: 2.25rem;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    padding-inline: 0.7rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-ink-2);
+    transition: color 160ms ease, background-color 160ms ease;
+  }
+  .lang-switch:hover { background: rgb(236 231 214 / 0.06); color: var(--color-gold-hi); }
+  .lang-switch:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+
+  /* How many things wait behind a menu link. */
+  .nav-count {
+    margin-inline-start: auto;
+    min-width: 1.35rem;
+    border-radius: 999px;
+    background: var(--color-gold);
+    padding: 0.05rem 0.4rem;
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    color: var(--color-ground);
+  }
+
+  /* A radio as a card (service kind, offer choices). */
+  .choice {
+    display: flex;
+    cursor: pointer;
+    align-items: flex-start;
+    gap: 0.7rem;
+    border-radius: 0.9rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 0.8rem 0.95rem;
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+  .choice:hover { border-color: var(--color-line-strong); }
+  .choice:has(input:checked) { border-color: var(--color-gold); background: rgb(210 177 111 / 0.07); }
+  .choice:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(210 177 111 / 0.25); }
+  .choice > input { margin-top: 0.3rem; accent-color: var(--color-gold); }
+
+  /* What a booking costs: service line, site fee, then the total in brass (partials/price-lines). */
+  .price-lines { display: grid; gap: 0.45rem; font-size: 0.9375rem; }
+  .price-lines > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .price-lines dt { color: var(--color-muted); }
+  .price-lines dd { font-variant-numeric: tabular-nums; color: var(--color-ink-2); }
+  .price-lines__total { margin-top: 0.2rem; border-top: 1px solid var(--color-line); padding-top: 0.6rem; }
+  .price-lines__total dt { font-weight: 600; color: var(--color-ink); }
+  .price-lines__total dd { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; color: var(--color-gold); }
 
   /* The appointment card (and sign-in forms): a card with the brass light at the top. */
   .ticket,

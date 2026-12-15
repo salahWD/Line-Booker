@@ -20,7 +20,7 @@ import { notFound } from '../utils/errors.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
 import { nowIn, hhmm, hoursText, todayIn, addDays } from '../utils/dates.js';
 import { companyPath } from '../utils/links.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const PAGE_SIZE = 12;
 

@@ -1,36 +1,58 @@
-<%# The company's services: what customers book, at what price (the booking fee is added on top). %>
+<%#
+  The company's services, in two lists:
+    consultations: public, customers book them (the diagnostic visit)
+    procedures:    private, the doctor sets one for a patient after their visit
+  The site fee is added on top of every price.
+%>
 <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
   <div>
     <h1 class="page-title"><%= t('services.title') %></h1>
     <p class="muted mt-1 max-w-xl"><%= t('services.intro', { fee: platformFee }) %></p>
   </div>
-  <a class="btn btn-primary" href="/owner/services/new"><%- icon('plus') %><%= t('services.new') %></a>
 </div>
 
-<% if (!list.length) { %>
-  <%- include('../../partials/empty', { message: t('services.empty'), iconName: 'tag', action: { href: '/owner/services/new', label: t('services.new') } }) %>
-<% } else { %>
-  <ul class="rows">
-    <% list.forEach((s) => { %>
-      <li>
-        <a href="/owner/services/<%= s.id %>" class="row-link">
-          <span class="min-w-0 flex-1">
-            <span class="flex flex-wrap items-center gap-2">
-              <span class="font-semibold"><%= s.name %></span>
-              <% if (!s.isActive) { %><span class="badge badge-gray"><%= t('services.hiddenBadge') %></span><% } %>
-            </span>
-            <span class="block text-sm text-muted">
-              <% const parts = []; if (departmentCount > 1) parts.push(s.departmentName); if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); %>
-              <%= parts.join(' · ') %><%= parts.length ? ' · ' : '' %><%= t('services.bookings') %>: <span class="num"><%= s.bookings %></span>
-            </span>
-          </span>
-          <span class="shrink-0 text-end">
-            <span class="num block font-display text-xl font-semibold text-gold"><%= s.priceText %></span>
-            <span class="block text-xs text-muted"><%= t('services.customerPays') %> <span class="num"><%= s.totalText %></span></span>
-          </span>
-          <%- icon('chevron-fwd') %>
-        </a>
-      </li>
-    <% }) %>
-  </ul>
-<% } %>
+<% const sections = [
+  { kind: 'consultation', list: consultations, title: t('services.consultations'), lead: t('services.consultationsLead'), empty: t('services.empty'), add: t('services.newConsultation') },
+  { kind: 'procedure', list: procedures, title: t('services.procedures'), lead: t('services.proceduresLead'), empty: t('services.noProcedures'), add: t('services.newProcedure') },
+]; %>
+<% sections.forEach((sec) => { %>
+  <section class="mb-10" aria-labelledby="sec-<%= sec.kind %>">
+    <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 id="sec-<%= sec.kind %>" class="section-title flex items-center gap-2">
+          <%= sec.title %>
+          <span class="badge <%= sec.kind === 'consultation' ? 'badge-green' : 'badge-gray' %>"><%= sec.kind === 'consultation' ? t('services.publicBadge') : t('services.privateBadge') %></span>
+        </h2>
+        <p class="hint mt-1 max-w-xl"><%= sec.lead %></p>
+      </div>
+      <a class="btn <%= sec.kind === 'consultation' ? 'btn-primary' : 'btn-secondary' %> btn-sm" href="/owner/services/new?kind=<%= sec.kind %>"><%- icon('plus') %><%= sec.add %></a>
+    </div>
+    <% if (!sec.list.length) { %>
+      <p class="rounded-[var(--radius-card)] border border-dashed border-line px-5 py-6 text-sm text-muted"><%= sec.empty %></p>
+    <% } else { %>
+      <ul class="rows">
+        <% sec.list.forEach((s) => { %>
+          <li>
+            <a href="/owner/services/<%= s.id %>" class="row-link">
+              <span class="min-w-0 flex-1">
+                <span class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold"><%= s.name %></span>
+                  <% if (!s.isActive) { %><span class="badge badge-gray"><%= t('services.hiddenBadge') %></span><% } %>
+                </span>
+                <span class="block text-sm text-muted">
+                  <% const parts = []; if (departmentCount > 1) parts.push(s.departmentName); if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); %>
+                  <% parts.forEach((p) => { %><bdi><%= p %></bdi> · <% }) %><%= t('services.bookings') %>: <span class="num"><%= s.bookings %></span>
+                </span>
+              </span>
+              <span class="shrink-0 text-end">
+                <span class="num block font-display text-xl font-semibold text-gold"><%= s.priceText %></span>
+                <span class="block text-xs text-muted"><%= t('price.total') %> <span class="num"><%= s.totalText %></span></span>
+              </span>
+              <%- icon('chevron-fwd') %>
+            </a>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </section>
+<% }) %>

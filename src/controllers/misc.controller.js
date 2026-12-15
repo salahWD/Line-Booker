@@ -5,7 +5,7 @@ import { twilioSmsProvider } from '../integrations/sms/twilio.provider.js';
 import * as notifications from '../services/notification.service.js';
 import { notFound } from '../utils/errors.js';
 import { tick } from '../jobs/index.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 /** DEVELOPMENT ONLY: shows the messages the mock providers "sent" (including OTP codes). */
 export function devInbox(req, res) {

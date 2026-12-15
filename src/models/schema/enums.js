@@ -14,3 +14,8 @@ export const noteKindEnum = () => mysqlEnum(C.NOTE_KINDS);
 export const notificationChannelEnum = () => mysqlEnum(C.NOTIFICATION_CHANNELS);
 export const notificationKindEnum = () => mysqlEnum(C.NOTIFICATION_KINDS);
 export const notificationStatusEnum = () => mysqlEnum(C.NOTIFICATION_STATUSES);
+export const languageEnum = () => mysqlEnum(C.LANGUAGES);
+export const serviceKindEnum = () => mysqlEnum(C.SERVICE_KINDS);
+export const offerStatusEnum = () => mysqlEnum(C.OFFER_STATUSES);
+export const changeRequestTypeEnum = () => mysqlEnum(C.CHANGE_REQUEST_TYPES);
+export const changeRequestStatusEnum = () => mysqlEnum(C.CHANGE_REQUEST_STATUSES);

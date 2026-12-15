@@ -30,7 +30,6 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <%- include('../../partials/field', { name: 'minNoticeMinutes', label: t('owner.minNoticeMinutes'), type: 'number', required: true, value: branch.minNoticeMinutes ?? 60, attrs: 'min="0" dir="ltr"' }) %>
         <%- include('../../partials/field', { name: 'bookingWindowDays', label: t('owner.bookingWindowDays'), type: 'number', required: true, value: branch.bookingWindowDays ?? 30, attrs: 'min="1" max="60" dir="ltr"' }) %>
-        <%- include('../../partials/field', { name: 'cancellationCutoffHours', label: t('owner.cancellationCutoffHours'), type: 'number', required: true, value: branch.cancellationCutoffHours ?? 24, attrs: 'min="0" dir="ltr"' }) %>
         <%- include('../../partials/field', { name: 'holdMinutes', label: t('owner.holdMinutes'), type: 'number', value: branch.holdMinutes, hint: t('owner.holdMinutesHint'), attrs: 'min="5" max="1440" dir="ltr"' }) %>
       </div>
       <%- include('../../partials/checkbox', { name: 'allowReschedule', label: t('owner.allowReschedule'), checked: branch.allowReschedule }) %>

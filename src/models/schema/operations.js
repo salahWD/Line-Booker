@@ -14,6 +14,7 @@ import { id, ts, createdAt, updatedAt, json } from './columns.js';
 import { users, businesses, branches } from './core.js';
 import {
   appointmentStatusEnum, paymentStatusEnum, submissionStatusEnum, currencyEnum, feeTypeEnum, noteKindEnum,
+  serviceKindEnum, offerStatusEnum, changeRequestTypeEnum, changeRequestStatusEnum,
 } from './enums.js';
 
 // Every row below carries businessId + branchId + departmentId. One composite FK to
@@ -60,6 +61,8 @@ export const departments = mysqlTable(
 /**
  * What a company sells, with its price (USD). Each service belongs to one department: booking a
  * service means picking a free time of that department. The customer pays price + the platform fee.
+ * kind = consultation → public, booked by customers; procedure → private, the doctor offers it to a
+ * patient after a visit (procedure_offers).
  */
 export const services = mysqlTable(
   'services',
@@ -68,6 +71,7 @@ export const services = mysqlTable(
     businessId: int().notNull(),
     branchId: int().notNull(),
     departmentId: int().notNull(),
+    kind: serviceKindEnum().notNull().default('consultation'),
     name: varchar({ length: 120 }).notNull(),
     description: text(),
     price: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
@@ -141,6 +145,12 @@ export const appointments = mysqlTable(
     paymentConfirmedById: int().references(() => users.id),
     paymentConfirmedAt: ts(),
     customerNote: text(),
+    // Set when this booking is a procedure the doctor offered after a visit (procedure_offers).
+    offerId: int().references(() => procedureOffers.id),
+    // Refund of a paid booking that was cancelled (payment status refund_due → refunded).
+    refundRef: varchar({ length: 80 }),
+    refundedById: int().references(() => users.id),
+    refundedAt: ts(),
     cancelReason: text(),
     cancelledById: int().references(() => users.id),
     cancelledAt: ts(),
@@ -161,6 +171,75 @@ export const appointments = mysqlTable(
     index('appointments_status_hold_idx').on(t.status, t.holdExpiresAt),
     index('appointments_customer_idx').on(t.customerId),
     index('appointments_business_status_idx').on(t.businessId, t.status),
+    index('appointments_offer_idx').on(t.offerId),
+    index('appointments_payment_status_idx').on(t.paymentStatus),
+  ],
+);
+
+/**
+ * A procedure the doctor sets for a patient after a visit (the consultation, status completed).
+ * The patient accepts by booking a time of `departmentId` and paying `price + platformFee`
+ * (both fixed when the offer is made), or declines. Never shown on public pages.
+ * One open offer (proposed or accepted) per visit.
+ */
+export const procedureOffers = mysqlTable(
+  'procedure_offers',
+  {
+    id: id(),
+    businessId: int().notNull(),
+    branchId: int().notNull(),
+    departmentId: int().notNull(), // where the procedure's free times come from
+    consultationId: int().notNull().references(() => appointments.id),
+    customerId: int().notNull().references(() => users.id),
+    serviceId: int().references(() => services.id), // the procedure from the company's list, if any
+    name: varchar({ length: 120 }).notNull(),
+    details: text(),
+    price: decimal({ precision: 12, scale: 2 }).notNull(),
+    platformFee: decimal({ precision: 12, scale: 2 }).notNull(),
+    durationMinutes: smallint(),
+    status: offerStatusEnum().notNull().default('proposed'),
+    createdById: int().notNull().references(() => users.id),
+    declineReason: text(),
+    decidedAt: ts(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    openFlag: activeFlag(`status in ('proposed', 'accepted')`),
+  },
+  (t) => [
+    departmentRef('procedure_offers_department_fk', t),
+    uniqueIndex('procedure_offers_one_open').on(t.consultationId, t.openFlag),
+    check('procedure_offers_price_non_negative', sql`${t.price} >= 0 and ${t.platformFee} >= 0`),
+    index('procedure_offers_customer_idx').on(t.customerId, t.status),
+    index('procedure_offers_business_idx').on(t.businessId, t.status),
+  ],
+);
+
+/**
+ * The customer asks to cancel or move a confirmed booking; the company approves or rejects.
+ * A reschedule request already holds a place on the new time (released if it is not approved).
+ * One pending request per booking.
+ */
+export const changeRequests = mysqlTable(
+  'change_requests',
+  {
+    id: id(),
+    appointmentId: int().notNull().references(() => appointments.id),
+    businessId: int().notNull().references(() => businesses.id),
+    customerId: int().notNull().references(() => users.id),
+    type: changeRequestTypeEnum().notNull(),
+    newSlotId: int().references(() => appointmentSlots.id),
+    reason: text(),
+    status: changeRequestStatusEnum().notNull().default('pending'),
+    decidedById: int().references(() => users.id),
+    decidedAt: ts(),
+    decisionNote: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    pendingFlag: activeFlag(`status = 'pending'`),
+  },
+  (t) => [
+    uniqueIndex('change_requests_one_pending').on(t.appointmentId, t.pendingFlag),
+    index('change_requests_business_idx').on(t.businessId, t.status),
   ],
 );
 

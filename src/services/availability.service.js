@@ -8,7 +8,7 @@ import * as audit from './audit.service.js';
 import { dateRange, weekdayOf, localToDate, todayIn, addDays, hhmm, dayChip } from '../utils/dates.js';
 import { badRequest, notFound } from '../utils/errors.js';
 import { LIMITS } from '../config/constants.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const toMinutes = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const fromMinutes = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -29,11 +29,11 @@ export async function generateSlots(user, departmentId, input, ip) {
   const { fromDate, toDate, weekdays, startTime, endTime, slotMinutes, capacity } = input;
 
   const days = dateRange(fromDate, toDate);
-  if (!days.length) throw badRequest('تاريخ البداية يجب أن يسبق تاريخ النهاية.');
-  if (days.length > LIMITS.slotGeneratorMaxDays) throw badRequest(`الحد الأقصى ${LIMITS.slotGeneratorMaxDays} يوماً في المرة الواحدة.`);
+  if (!days.length) throw badRequest(t('validation.rangeOrder'));
+  if (days.length > LIMITS.slotGeneratorMaxDays) throw badRequest(t('validation.rangeMax', { days: LIMITS.slotGeneratorMaxDays }));
   const start = toMinutes(startTime);
   const end = toMinutes(endTime);
-  if (end - start < slotMinutes) throw badRequest('الفترة الزمنية أقصر من مدة الموعد.');
+  if (end - start < slotMinutes) throw badRequest(t('validation.periodTooShort'));
 
   const holidays = await branchModel.holidayDates(branch.id, fromDate, toDate);
   const now = new Date();
@@ -88,11 +88,11 @@ export async function daySlots(user, departmentId, date) {
 export async function addSlot(user, departmentId, { date, time, durationMinutes, capacity }) {
   const { department, branch } = await departmentForOwner(user, departmentId);
   const startsAt = localToDate(date, time, branch.timezone);
-  if (startsAt <= new Date()) throw badRequest('لا يمكن إضافة موعد في وقت مضى.');
+  if (startsAt <= new Date()) throw badRequest(t('validation.slotPast'));
   const created = await slotModel.insertMany([
     { businessId: department.businessId, branchId: department.branchId, departmentId: department.id, startsAt, localDate: date, localTime: time, durationMinutes, capacity },
   ]);
-  if (!created) throw badRequest('يوجد موعد في هذا الوقت مسبقاً.');
+  if (!created) throw badRequest(t('validation.slotExists'));
 }
 
 async function slotForOwner(user, slotId) {

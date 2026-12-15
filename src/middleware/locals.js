@@ -1,8 +1,7 @@
 // Values every view can use: the current user, translations, CSRF token, flash messages,
 // old form input after a validation error, and formatting helpers.
 import { env } from '../config/env.js';
-import { t } from '../locales/ar.js';
-import ar from '../locales/ar.js';
+import { translate, messagesFor, dirOf } from '../locales/index.js';
 import { ensureCsrfToken } from './csrf.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
 import { formatDate, formatTime, formatDateTime, hhmm, hoursText } from '../utils/dates.js';
@@ -15,14 +14,20 @@ const safeJson = (value) => JSON.stringify(value ?? null).replace(/</g, '\\u003c
 
 export function locals(req, res, next) {
   const session = req.session;
+  const lang = req.lang;
+  const t = (key, vars) => translate(lang, key, vars);
   res.locals.t = t;
+  res.locals.lang = lang;
+  res.locals.dir = dirOf(lang);
+  res.locals.otherLang = lang === 'ar' ? 'en' : 'ar';
   res.locals.appName = env.APP_NAME;
   res.locals.currentUser = req.user ?? null;
   res.locals.currentPath = req.path;
+  res.locals.currentUrl = req.method === 'GET' ? req.originalUrl : req.path;
   res.locals.csrfToken = ensureCsrfToken(req);
   res.locals.isDev = !env.isProduction;
   res.locals.mockNotifications = !env.isProduction && (env.SMS_PROVIDER === 'mock' || env.pushProvider === 'mock');
-  res.locals.clientStrings = safeJson(ar.client);
+  res.locals.clientStrings = safeJson({ ...messagesFor('ar').client, ...messagesFor(lang).client });
   res.locals.safeJson = safeJson;
   res.locals.timezone = env.DEFAULT_TIMEZONE;
 

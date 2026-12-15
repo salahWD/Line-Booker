@@ -9,6 +9,7 @@ import expressLayouts from 'express-ejs-layouts';
 import { env } from './config/env.js';
 import { loadUser } from './middleware/auth.js';
 import { locals, flashHelper } from './middleware/locals.js';
+import { language, switchLanguage } from './middleware/language.js';
 import { csrfProtection } from './middleware/csrf.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { webhookRoutes, internalRoutes } from './routes/webhooks.routes.js';
@@ -52,6 +53,10 @@ app.use(
       },
     },
     crossOriginEmbedderPolicy: false,
+    // Same-site requests keep their Referer: a form that fails validation redirects back to its
+    // own page (utils/http backUrl). With "no-referrer" every error went to the home page.
+    // Other sites (and map tile servers, see the tile layer) still get nothing.
+    referrerPolicy: { policy: 'same-origin' },
   }),
 );
 
@@ -62,8 +67,7 @@ app.use('/vendor/alpine', express.static(path.join(nodeModules, '@alpinejs/csp/d
 app.use('/vendor/gsap', express.static(path.join(nodeModules, 'gsap/dist'), staticOptions));
 app.use('/vendor/chart', express.static(path.join(nodeModules, 'chart.js/dist'), staticOptions));
 app.use('/vendor/leaflet', express.static(path.join(nodeModules, 'leaflet/dist'), staticOptions));
-app.use('/fonts', express.static(path.join(nodeModules, '@fontsource/ibm-plex-sans-arabic/files'), staticOptions));
-app.use('/fonts', express.static(path.join(nodeModules, '@fontsource-variable/reem-kufi/files'), staticOptions)); // landing display face
+app.use('/fonts', express.static(path.join(nodeModules, '@fontsource-variable/cairo/files'), staticOptions)); // Cairo, Arabic + Latin
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 // Company logos, covers and profile photos (images checked from their bytes when uploaded).
@@ -92,6 +96,8 @@ app.use(
 
 app.use(flashHelper);
 app.use(loadUser);
+app.use(language); // Arabic or English for the rest of the request
+app.get('/lang/:lang', switchLanguage);
 app.use(locals);
 
 // Provider callbacks authenticate with a shared secret instead of a CSRF token.

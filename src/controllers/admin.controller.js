@@ -11,7 +11,7 @@ import { parse } from '../middleware/validate.js';
 import * as v from '../validators/staff.validators.js';
 import { toCsv, sendCsv } from '../utils/csv.js';
 import { clientIp } from '../utils/http.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const staffLayout = { layout: 'layouts/staff' };
 
@@ -75,6 +75,17 @@ export async function rejectPayment(req, res) {
   await payments.rejectPayment(req.user, req.params.id, reason, clientIp(req));
   req.flash('success', t('admin.paymentRejected'));
   res.redirect('/admin/payments');
+}
+
+export async function refunds(req, res) {
+  res.render('pages/admin/refunds', { ...staffLayout, title: t('refunds.title'), ...(await payments.refundQueue()) });
+}
+
+export async function markRefunded(req, res) {
+  const { refundRef } = parse(v.refund, req.body);
+  await payments.markRefunded(req.user, req.params.id, refundRef, clientIp(req));
+  req.flash('success', t('refunds.done'));
+  res.redirect('/admin/refunds');
 }
 
 export async function proof(req, res) {

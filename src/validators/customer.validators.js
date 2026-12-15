@@ -6,7 +6,7 @@ import { COMPANY_CATEGORIES } from '../config/constants.js';
 export const phoneLogin = z.object({ phone, next: z.string().optional() });
 
 export const otpVerify = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, 'الرمز يتكون من 6 أرقام'),
+  code: z.string().trim().regex(/^\d{6}$/, 'validation.codeDigits'),
   next: z.string().optional(),
 });
 
@@ -31,7 +31,7 @@ export const slotQuery = z.object({
 });
 
 export const transfer = z.object({
-  transactionRef: z.string().trim().min(3, 'أدخل رقم العملية كما يظهر في Whish').max(80),
+  transactionRef: z.string().trim().min(3, 'validation.transactionRef').max(80),
 });
 
 export const note = z.object({ body: requiredText(1000) });
@@ -46,9 +46,9 @@ export const registerBusiness = z.object({
   slug: companySlug,
   category: optionalChoice(COMPANY_CATEGORIES),
   ownerName: requiredText(80),
-  email: z.string().trim().toLowerCase().email('بريد إلكتروني غير صالح').max(160),
+  email: z.string().trim().toLowerCase().email('validation.invalidEmail').max(160),
   phone: optionalPhone,
-  password: z.string().min(10, 'كلمة المرور 10 أحرف على الأقل').max(200),
+  password: z.string().min(10, 'validation.password10').max(200),
   // Plan picked on the landing page (optional: "I'll choose later" sends an empty value).
   plan: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{1,9}$/).optional()),
 });
@@ -63,3 +63,10 @@ export const search = z.object({
   lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(50).optional().catch(undefined).transform((v) => v ?? 1),
 });
+
+// A confirmed booking: the customer asks the company (optional reason).
+export const cancelRequest = z.object({ reason: optionalText(300) });
+
+// A procedure the doctor set: book a time for it, or decline it.
+export const offerBook = z.object({ slotId: int(1, 2_147_483_647), note: optionalText(500) });
+export const offerDecline = z.object({ reason: optionalText(300) });

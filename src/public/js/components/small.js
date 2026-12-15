@@ -126,6 +126,31 @@ export const servicePrice = () => ({
 });
 
 /**
+ * The doctor's procedure form: picking a procedure from the company's list fills in its name,
+ * price, department and details (all still editable). The price lines follow (servicePrice).
+ */
+export const offerForm = () => ({
+  init() {
+    const select = this.$el.querySelector('[data-procedure-select]');
+    select?.addEventListener('change', () => {
+      const option = select.selectedOptions[0];
+      if (!option?.value) return;
+      const fill = (name, value) => {
+        const field = this.$el.querySelector(`[name="${name}"]`);
+        if (!field || value == null || value === '') return;
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      fill('name', option.dataset.name);
+      fill('price', option.dataset.price);
+      fill('departmentId', option.dataset.department);
+      fill('durationMinutes', option.dataset.duration);
+      fill('details', option.dataset.details);
+    });
+  },
+});
+
+/**
  * "Remind me on this phone": turns on push notifications, so the reminder before an appointment
  * (and the booking's confirmation) arrives as a notification. Without it they come by SMS.
  */

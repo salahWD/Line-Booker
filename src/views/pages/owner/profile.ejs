@@ -41,8 +41,7 @@
       <section class="card space-y-4" aria-labelledby="contact-title">
         <h2 id="contact-title" class="section-title"><%= t('profile.contactSection') %></h2>
         <div class="grid gap-4 sm:grid-cols-2">
-          <%- include('../../partials/field', { name: 'phone', label: t('profile.phone'), type: 'tel', value: business.phone, attrs: 'dir="ltr" autocomplete="tel"' }) %>
-          <%- include('../../partials/field', { name: 'whatsapp', label: t('profile.whatsappNumber'), type: 'tel', value: business.whatsapp, attrs: 'dir="ltr"' }) %>
+          <%- include('../../partials/field', { name: 'phone', label: t('profile.phone'), type: 'tel', value: business.phone, hint: t('profile.phonePrivate'), attrs: 'dir="ltr" autocomplete="tel"' }) %>
           <%- include('../../partials/field', { name: 'website', label: t('profile.websiteUrl'), type: 'url', value: business.website, attrs: 'dir="ltr" placeholder="https://"' }) %>
           <%- include('../../partials/field', { name: 'instagram', label: t('profile.instagramHandle'), value: business.instagram, attrs: 'dir="ltr" placeholder="@name"' }) %>
         </div>

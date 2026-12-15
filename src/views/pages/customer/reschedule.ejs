@@ -1,5 +1,6 @@
 <a class="back-link" href="/me/appointments/<%= a.reference %>"><%- icon('back') %><%= t('common.back') %></a>
 <h1 class="page-title mb-1 mt-3"><%= t('appointment.rescheduleTitle') %></h1>
+<% if (asksCompany) { %><p class="alert alert-info mb-4"><%- icon('info') %><span><%= t('requests.rescheduleLead') %></span></p><% } %>
 <p class="muted mb-6"><%= view.businessName %> · <%= a.serviceName || view.departmentName %> — <%= t('appointment.when') %>: <%= fmt.date(a.localDate, view.timezone) %> <span class="num"><%= fmt.hhmm(a.localTime) %></span></p>
 
 <% if (!dates.length) { %>
@@ -27,7 +28,10 @@
           </label>
         <% }) %>
       </fieldset>
-      <button type="submit" class="btn btn-primary w-full sm:w-auto"><%= t('appointment.reschedule') %></button>
+      <% if (asksCompany) { %>
+        <%- include('../../partials/field', { name: 'reason', label: t('requests.reasonLabel'), type: 'textarea', value: '', attrs: 'maxlength="300" rows="2"' }) %>
+      <% } %>
+      <button type="submit" class="btn btn-primary w-full sm:w-auto"><%= t(asksCompany ? 'requests.sendReschedule' : 'appointment.reschedule') %></button>
     <% } %>
   </form>
 <% } %>

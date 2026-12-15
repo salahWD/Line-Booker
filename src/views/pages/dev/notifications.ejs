@@ -14,7 +14,7 @@
           <span class="num"><%= m.to %></span>
           <span class="num"><%= fmt.dateTime(m.at, timezone) %></span>
         </div>
-        <p class="whitespace-pre-line"><%= m.body %></p>
+        <p dir="auto" class="whitespace-pre-line"><%= m.body %></p>
         <% if (m.link) { %><a class="text-sm text-gold underline" href="<%= m.link %>"><%= m.link %></a><% } %>
       </li>
     <% }) %>

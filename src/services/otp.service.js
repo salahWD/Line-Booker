@@ -9,7 +9,7 @@ import * as misc from '../models/misc.model.js';
 import * as notifications from './notification.service.js';
 import { otpCode } from '../utils/codes.js';
 import { badRequest, tooMany } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const hash = (phone, code) => crypto.createHmac('sha256', env.OTP_SECRET).update(`${phone}:${code}`).digest('hex');
 

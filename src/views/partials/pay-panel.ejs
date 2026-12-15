@@ -11,9 +11,6 @@
     <div>
       <p class="muted"><%= t('payment.amountLabel') %></p>
       <p class="num font-display text-4xl font-semibold text-gold"><%= panel.amount %></p>
-      <% if (panel.breakdown) { %>
-        <p class="mt-1 text-sm text-muted"><%= t('payment.breakdown', { price: panel.breakdown.servicePrice, fee: panel.breakdown.fee }) %></p>
-      <% } %>
     </div>
     <div x-data="copyText" data-text="<%= panel.reference %>">
       <p class="muted"><%= t('common.reference') %></p>
@@ -23,6 +20,10 @@
       </p>
     </div>
   </div>
+
+  <% if (panel.price) { %>
+    <div class="rounded-xl border border-line bg-surface-2/60 px-4 py-3"><%- include('price-lines', { price: panel.price, label: panel.priceLabel }) %></div>
+  <% } %>
 
   <p class="text-sm leading-7 text-ink-2"><%= t('payment.howTo') %></p>
   <% if (panel.extraInstructions) { %><p class="whitespace-pre-line text-sm leading-7 text-muted"><%= panel.extraInstructions %></p><% } %>

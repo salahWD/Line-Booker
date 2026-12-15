@@ -12,7 +12,7 @@ import { env } from '../config/env.js';
 import { verifyCsrf } from './csrf.js';
 import { AppError, badRequest } from '../utils/errors.js';
 import { randomToken } from '../utils/codes.js';
-import { t } from '../locales/ar.js';
+import { t, runWithLang, translate } from '../locales/index.js';
 
 const ALLOWED = new Map([
   ['image/jpeg', 'jpg'],
@@ -31,7 +31,7 @@ const parser = multer({
   }),
   limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 10 },
   fileFilter: (req, file, cb) =>
-    ALLOWED.has(file.mimetype) ? cb(null, true) : cb(badRequest(t('payment.invalidFile'))),
+    ALLOWED.has(file.mimetype) ? cb(null, true) : cb(badRequest(translate(req.lang, 'payment.invalidFile'))),
 });
 
 export async function discardUpload(req) {
@@ -41,7 +41,8 @@ export async function discardUpload(req) {
 
 /** Parses the form, checks CSRF and the file, then sets req.proof = { relativePath, mime, size }. */
 export function paymentProofUpload(req, res, next) {
-  parser.single('proof')(req, res, (err) => {
+  // multer calls back from the upload stream, outside the request's language context.
+  parser.single('proof')(req, res, (err) => runWithLang(req.lang, () => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return next(badRequest(t('payment.fileTooLarge')));
       return next(err instanceof AppError ? err : badRequest(t('payment.invalidFile')));
@@ -67,5 +68,5 @@ export function paymentProofUpload(req, res, next) {
         next(e);
       }
     });
-  });
+  }));
 }

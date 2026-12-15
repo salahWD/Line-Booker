@@ -58,6 +58,18 @@ export async function transition(id, fromStatus, data, tx) {
   return updateOne(paymentSubmissions, id, data, tx, eq(paymentSubmissions.status, fromStatus));
 }
 
+/**
+ * Is this Whish transaction number already used by another payment that was not rejected?
+ * (bookings and plan requests are paid into the same platform account). Case and spaces ignored.
+ */
+export async function refInUse(transactionRef, tx) {
+  const ref = String(transactionRef).trim().toLowerCase();
+  const [row] = await exec(tx).execute(sql`
+    select exists(select 1 from payment_submissions where lower(trim(transaction_ref)) = ${ref} and status <> 'rejected')
+        or exists(select 1 from plan_requests where lower(trim(transaction_ref)) = ${ref} and status <> 'rejected') as used`);
+  return Number(row[0]?.used) === 1;
+}
+
 export async function countPending(tx) {
   const [row] = await exec(tx)
     .select({ n: sql`count(*)`.mapWith(Number) })

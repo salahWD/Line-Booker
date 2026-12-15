@@ -7,6 +7,9 @@
 //   "I transferred the money" records a submission → payment status awaiting_verification.
 //   Opening the link or submitting proof NEVER marks anything as paid.
 // • Only the platform admin approves or rejects, after checking the Whish account.
+// • A paid booking that is cancelled (by the company, or on the customer's approved request) is
+//   refund_due: the admin sends the whole amount back through Whish and records the transfer
+//   number (markRefunded). Settlement counts only confirmed payments, so it drops out by itself.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { transaction } from '../config/db.js';
@@ -22,7 +25,7 @@ import { getPaymentProvider } from '../integrations/payment/index.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
 import { formatDate, hhmm } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 /** Everything the pay step shows: the amount and its parts, the reference, how to pay. */
 export async function checkout(detail) {
@@ -32,10 +35,9 @@ export async function checkout(detail) {
   return {
     method,
     amount: formatMoney(a.amountDue, a.currency),
-    // "service price + booking fee" under the total (bookings made before services had no fee).
-    breakdown: Number(a.platformFee) > 0
-      ? { service: a.serviceName, servicePrice: moneyInText(a.servicePrice, a.currency), fee: moneyInText(a.platformFee, a.currency) }
-      : null,
+    // Consultation (or procedure) fee, site fee, total — under the amount.
+    price: { servicePrice: a.servicePrice, platformFee: a.platformFee, total: a.amountDue },
+    priceLabel: t(a.offerId ? 'price.procedure' : 'price.consultation'),
     reference: a.reference,
     businessName: detail.businessName,
     holdExpiresAt: a.holdExpiresAt,
@@ -54,6 +56,9 @@ export async function submitTransfer(customer, reference, { transactionRef }, fi
   if (a.holdExpiresAt && new Date(a.holdExpiresAt) <= new Date()) throw badRequest(t('appointment.holdExpired'));
 
   return transaction(async (tx) => {
+    // The same transfer cannot pay for two bookings. (Not a unique index: rejected numbers may
+    // be sent again, and the preview database already holds made-up numbers.)
+    if (await paymentModel.refInUse(transactionRef, tx)) throw badRequest(t('payment.refUsed'));
     const updated = await appointmentModel.transition(
       a.id,
       { from: ['held'], paymentFrom: ['unpaid'] },
@@ -96,7 +101,7 @@ export async function confirmPayment(admin, submissionId, ip) {
       { status: 'confirmed', reviewedById: admin.id, reviewedAt: new Date() },
       tx,
     );
-    if (!submission) throw conflict('تمت معالجة هذه الدفعة مسبقاً.');
+    if (!submission) throw conflict(t('payment.alreadyReviewed'));
 
     const now = new Date();
     const appointment = await appointmentModel.transition(
@@ -105,8 +110,20 @@ export async function confirmPayment(admin, submissionId, ip) {
       { status: 'confirmed', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: now, confirmedAt: now },
       tx,
     );
-    // E.g. the customer cancelled meanwhile — the admin should reject (and refund outside the app).
-    if (!appointment) throw conflict('لم يعد هذا الموعد بانتظار الدفع (ربما ألغاه الزبون). استخدم "رفض" وأعد المبلغ يدوياً إن لزم.');
+    if (!appointment) {
+      // The company cancelled the booking while its payment was being checked: the money did
+      // arrive, so the platform owes it back.
+      const owed = await appointmentModel.transition(
+        submission.appointmentId,
+        { from: ['cancelled'], paymentFrom: ['awaiting_verification'] },
+        { paymentStatus: 'refund_due', paymentConfirmedById: admin.id, paymentConfirmedAt: now },
+        tx,
+      );
+      if (!owed) throw conflict(t('payment.noLongerAwaiting'));
+      await appointmentModel.addEvent(owed.id, 'payment_confirmed', admin.id, { submissionId: submission.id, refundDue: true }, tx);
+      await audit.log(tx, { actor: admin, action: 'payment.confirm', entityType: 'payment_submission', entityId: submission.id, businessId: owed.businessId, after: { reference: owed.reference, refundDue: true }, ip });
+      return owed;
+    }
 
     await appointmentModel.addEvent(appointment.id, 'payment_confirmed', admin.id, { submissionId: submission.id }, tx);
     await audit.log(tx, {
@@ -120,7 +137,7 @@ export async function confirmPayment(admin, submissionId, ip) {
     });
 
     const detail = await appointmentModel.findDetailById(appointment.id, tx);
-    await notifications.notifyCustomer(tx, {
+    await notifications.asRecipient(detail.customerLanguage, () => notifications.notifyCustomer(tx, {
       userId: appointment.customerId,
       phone: detail.customerPhone,
       kind: 'appointment_confirmed',
@@ -134,7 +151,7 @@ export async function confirmPayment(admin, submissionId, ip) {
       }),
       link: notifications.absoluteUrl(`/me/appointments/${appointment.reference}`),
       appointmentId: appointment.id,
-    });
+    }));
     return appointment; // the reminder is sent later by the job sweep
   });
 }
@@ -149,7 +166,7 @@ export async function rejectPayment(admin, submissionId, reason, ip) {
       { status: 'rejected', reviewedById: admin.id, reviewedAt: new Date(), reviewNote: reason },
       tx,
     );
-    if (!submission) throw conflict('تمت معالجة هذه الدفعة مسبقاً.');
+    if (!submission) throw conflict(t('payment.alreadyReviewed'));
 
     const appointment = await appointmentModel.transition(
       submission.appointmentId,
@@ -163,7 +180,10 @@ export async function rejectPayment(admin, submissionId, reason, ip) {
       },
       tx,
     );
-    const current = appointment ?? (await appointmentModel.findById(submission.appointmentId, tx));
+    // Already cancelled by the company meanwhile: only the payment status changes.
+    const current = appointment
+      ?? (await appointmentModel.transition(submission.appointmentId, { from: ['cancelled'], paymentFrom: ['awaiting_verification'] }, { paymentStatus: 'rejected' }, tx))
+      ?? (await appointmentModel.findById(submission.appointmentId, tx));
     if (appointment) await slotModel.release(appointment.slotId, tx);
 
     await appointmentModel.addEvent(current.id, 'payment_rejected', admin.id, { reason }, tx);
@@ -178,7 +198,7 @@ export async function rejectPayment(admin, submissionId, reason, ip) {
     });
     if (appointment) {
       const detail = await appointmentModel.findDetailById(current.id, tx);
-      await notifications.notifyCustomer(tx, {
+      await notifications.asRecipient(detail.customerLanguage, () => notifications.notifyCustomer(tx, {
         userId: current.customerId,
         phone: detail.customerPhone,
         kind: 'payment_rejected',
@@ -186,9 +206,45 @@ export async function rejectPayment(admin, submissionId, reason, ip) {
         body: notifications.message('paymentRejected', { ref: current.reference, reason }),
         link: notifications.absoluteUrl(`/me/appointments/${current.reference}`),
         appointmentId: current.id,
-      });
+      }));
     }
     return current;
+  });
+}
+
+/** Admin: paid bookings that were cancelled (the whole amount goes back), and recent refunds. */
+export async function refundQueue() {
+  const [due, done] = await Promise.all([
+    appointmentModel.listRefunds(['refund_due'], 200),
+    appointmentModel.listRefunds(['refunded'], 30),
+  ]);
+  return { due, done };
+}
+
+/** Admin sent the money back through Whish: record the transfer number and tell the customer. */
+export async function markRefunded(admin, appointmentId, refundRef, ip) {
+  assertPlatformAdmin(admin);
+  return transaction(async (tx) => {
+    const refunded = await appointmentModel.transition(
+      Number(appointmentId),
+      { from: ['cancelled'], paymentFrom: ['refund_due'] },
+      { paymentStatus: 'refunded', refundRef: refundRef.trim(), refundedById: admin.id, refundedAt: new Date() },
+      tx,
+    );
+    if (!refunded) throw conflict(t('payment.alreadyReviewed'));
+    await appointmentModel.addEvent(refunded.id, 'refunded', admin.id, { refundRef }, tx);
+    await audit.log(tx, { actor: admin, action: 'payment.refund', entityType: 'appointment', entityId: refunded.id, businessId: refunded.businessId, after: { reference: refunded.reference, amount: refunded.amountDue, refundRef }, ip });
+    const detail = await appointmentModel.findDetailById(refunded.id, tx);
+    await notifications.asRecipient(detail.customerLanguage, () => notifications.notifyCustomer(tx, {
+      userId: refunded.customerId,
+      phone: detail.customerPhone,
+      kind: 'refund_sent',
+      title: t('payment.statusLabels.refunded'),
+      body: notifications.message('refundSent', { ref: refunded.reference, amount: formatMoney(refunded.amountDue, refunded.currency), refundRef }),
+      link: notifications.absoluteUrl(`/me/appointments/${refunded.reference}`),
+      appointmentId: refunded.id,
+    }));
+    return refunded;
   });
 }
 

@@ -16,7 +16,7 @@ import { isFree, formatMoney, moneyInText } from '../utils/money.js';
 import { forbidden, notFound } from '../utils/errors.js';
 import { wantsJson } from '../utils/http.js';
 import { mediaUrl } from '../middleware/media.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 /** The live company behind /book/:slug. Old links used the place's own name: they still resolve. */
 async function loadCompany(slug) {
@@ -95,27 +95,71 @@ export async function chooseSlot(req, res) {
     chosenSlot: slots.some((s) => s.id === chosenSlot) ? chosenSlot : null,
     free: isFree(price.total),
     total: formatMoney(price.total, SERVICE_CURRENCY),
-    breakdown: Number(price.platformFee) > 0
-      ? t('payment.breakdown', { price: moneyInText(price.servicePrice, SERVICE_CURRENCY), fee: moneyInText(price.platformFee, SERVICE_CURRENCY) })
-      : null,
+    price,
     holdMinutes: await settings.holdMinutesFor(branch),
   });
 }
 
+/** How long a visitor's chosen time waits for them to finish the phone login. */
+const PENDING_BOOKING_MS = 60 * 60_000;
+
+/** Step 2 again, with the day and time chosen still selected. */
+function slotStepUrl(slug, serviceId, { date, slotId } = {}) {
+  const back = new URLSearchParams();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ''))) back.set('date', date);
+  if (/^[1-9]\d{0,9}$/.test(String(slotId ?? ''))) back.set('slot', String(slotId));
+  return `/book/${encodeURIComponent(slug)}/${serviceId}${back.size ? `?${back}` : ''}`;
+}
+
 /**
- * Holding a time needs a customer account. A visitor is sent to the phone login and brought back
- * to step 2 with the day and time they chose still selected.
+ * Holding a time needs a customer account. A visitor's choice (time + note) is kept in the session
+ * and sent to the phone login; once signed in, the time is held for them and they land on the pay
+ * step (resumePendingBooking), without choosing it again.
  */
 export function requireCustomerToBook(req, res, next) {
-  if (req.user?.role === 'customer') return next();
-  if (req.user) return next(forbidden());
+  if (req.user?.role === 'customer' && req.user.name) return next();
+  if (req.user && req.user.role !== 'customer') return next(forbidden());
   if (wantsJson(req)) return next(forbidden());
-  const back = new URLSearchParams();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.date ?? ''))) back.set('date', req.body.date);
-  if (/^[1-9]\d{0,9}$/.test(String(req.body?.slotId ?? ''))) back.set('slot', req.body.slotId);
-  const target = `/book/${encodeURIComponent(req.params.slug)}/${req.params.serviceId}${back.size ? `?${back}` : ''}`;
+  const slotId = Number(req.body?.slotId);
+  const target = slotStepUrl(req.params.slug, req.params.serviceId, { date: req.body?.date, slotId: req.body?.slotId });
+  if (Number.isInteger(slotId) && slotId > 0 && /^\d{1,9}$/.test(String(req.params.serviceId))) {
+    req.session.pendingBooking = {
+      slug: String(req.params.slug).toLowerCase().slice(0, 80),
+      serviceId: Number(req.params.serviceId),
+      slotId,
+      note: String(req.body?.note ?? '').trim().slice(0, 500),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.date ?? '')) ? req.body.date : null,
+      at: Date.now(),
+    };
+  }
+  // A customer without a name yet (first login interrupted) finishes the welcome step first.
+  if (req.user) return res.redirect(`/welcome?next=${encodeURIComponent(target)}`);
   req.flash('info', t('book.loginToContinue'));
   res.redirect(`/login?next=${encodeURIComponent(target)}`);
+}
+
+/**
+ * After the phone login (and the name on a first visit): holds the time the visitor chose before
+ * signing in. Returns where to go next, or null when nothing was waiting. When the time was taken
+ * meanwhile, the customer goes back to step 2 of the same service with the reason.
+ */
+export async function resumePendingBooking(req, customer) {
+  const pending = req.session.pendingBooking;
+  if (!pending) return null;
+  delete req.session.pendingBooking;
+  if (Date.now() - Number(pending.at) > PENDING_BOOKING_MS) return null;
+  const back = slotStepUrl(pending.slug, pending.serviceId, { date: pending.date });
+  try {
+    const { service } = await loadService(pending.slug, pending.serviceId);
+    const appointment = await appointments.hold(customer, service.id, { slotId: pending.slotId, note: pending.note || undefined });
+    if (appointment.status === 'held') return `/me/appointments/${appointment.reference}/pay`;
+    req.flash('success', t('appointment.confirmedTitle'));
+    return `/me/appointments/${appointment.reference}`;
+  } catch (err) {
+    if (!err.status || err.status >= 500) throw err;
+    req.flash('error', err.status === 404 ? t('book.choiceGone') : err.message);
+    return err.status === 404 ? `/book/${encodeURIComponent(pending.slug)}` : back;
+  }
 }
 
 /** End of step 2: hold the time, then step 3 (pay). A free booking is confirmed at once. */

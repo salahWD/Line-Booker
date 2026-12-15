@@ -14,7 +14,7 @@ import { assertPlatformAdmin, assertOwnerOf } from './access.service.js';
 import { removeMedia } from '../middleware/media.js';
 import { MAX_PROFILE_PHOTOS } from '../config/constants.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 /** Turns a unique-index clash into a message saying which value is taken. */
 function takenError(err) {
@@ -22,7 +22,7 @@ function takenError(err) {
   if (message.includes('businesses_slug')) return conflict(t('register.slugTaken'));
   if (message.includes('users_email')) return conflict(t('register.emailTaken'));
   if (message.includes('users_phone')) return conflict(t('register.phoneTaken'));
-  return conflict('الرابط المختصر أو البريد الإلكتروني أو الهاتف مستخدم مسبقاً.');
+  return conflict(t('validation.accountTaken'));
 }
 
 /**

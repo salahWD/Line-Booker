@@ -2,14 +2,18 @@
 //   - instants (timestamps) are stored in UTC (timestamptz)
 //   - calendar days and wall-clock times are stored in the BRANCH's timezone ('YYYY-MM-DD', 'HH:mm')
 import { DateTime, Settings } from 'luxon';
+import { currentLang } from '../locales/index.js';
 
 // Machine formats (toFormat('HH:mm'), ISO dates sent to SQL) must always use Western digits,
 // so Luxon's defaults stay neutral; Arabic is applied only to human-readable dates below.
 Settings.defaultLocale = 'en-GB';
 Settings.defaultNumberingSystem = 'latn';
 
-// Levantine Arabic month names ("تشرين الثاني") with Western digits.
+// Human-readable dates follow the request's language: Levantine Arabic month names
+// ("تشرين الثاني") or English ("23 November"), always with Western digits.
 const AR = { locale: 'ar-LB', numberingSystem: 'latn' };
+const EN = { locale: 'en-GB', numberingSystem: 'latn' };
+const human = () => (currentLang() === 'en' ? EN : AR);
 
 /** Current moment in the given timezone (Luxon DateTime). */
 export const nowIn = (tz) => DateTime.now().setZone(tz);
@@ -32,12 +36,12 @@ export const formatTime = (date, tz) => (date ? inZone(date, tz).toFormat('HH:mm
 export function formatDate(value, tz) {
   if (!value) return '';
   const dt = typeof value === 'string' ? DateTime.fromISO(value, { zone: tz }) : inZone(value, tz);
-  return dt.reconfigure(AR).toFormat('cccc d LLLL yyyy');
+  return dt.reconfigure(human()).toFormat('cccc d LLLL yyyy');
 }
 
 /** Short day label for date chips: { weekday: 'الاثنين', day: '23 تشرين الثاني' } */
 export function dayChip(isoDate, tz) {
-  const dt = DateTime.fromISO(isoDate, { zone: tz }).reconfigure(AR);
+  const dt = DateTime.fromISO(isoDate, { zone: tz }).reconfigure(human());
   return { weekday: dt.toFormat('cccc'), day: dt.toFormat('d LLLL') };
 }
 
@@ -52,7 +56,7 @@ export const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
 /** One day's opening hours as text ("09:00–13:00، 15:00–19:00"); a whole day reads as `allDayText`. */
 export function hoursText(rows, allDayText) {
   if (rows.some((h) => hhmm(h.openTime) === '00:00' && hhmm(h.closeTime) >= '23:59')) return allDayText;
-  return rows.map((h) => `${hhmm(h.openTime)}–${hhmm(h.closeTime)}`).join('، ');
+  return rows.map((h) => `${hhmm(h.openTime)}–${hhmm(h.closeTime)}`).join(currentLang() === 'en' ? ', ' : '، ');
 }
 
 /** ISO weekday (1 = Monday … 7 = Sunday) of a 'YYYY-MM-DD' date. */

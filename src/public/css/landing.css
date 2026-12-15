@@ -1,23 +1,6 @@
-/* The page for companies ("/business") — the world played loud: a deep green-black ground, brass, bone and a Kufi display face.
+/* The page for companies ("/business") — the world played loud: a deep green-black ground, brass, bone and Cairo in heavy weights.
    Mobile first. Content is complete without script and under reduced motion: motion only adds to it.
    Loaded through input.css; class names start with l- so they never collide with the app's UI. */
-
-@font-face {
-  font-family: "Reem Kufi Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400 700;
-  src: url("/fonts/reem-kufi-arabic-wght-normal.woff2") format("woff2-variations");
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
-}
-@font-face {
-  font-family: "Reem Kufi Variable";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400 700;
-  src: url("/fonts/reem-kufi-latin-wght-normal.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
 
 @layer components {
   /* ── Tokens ─────────────────────────────────────────────── */
@@ -76,27 +59,23 @@
   }
 
   /* ── Type ───────────────────────────────────────────────── */
-  /* Reem Kufi's word space is narrow after non-joining letters (ر، د، و): open it a little. */
-  .l-h1, .l-h2, .l-h3, .l-brand, .l-plan__name, .l-plan__price, .l-report__avg b {
-    word-spacing: 0.14em;
-  }
   .l-h1 {
     font-family: var(--l-display);
-    font-weight: 500;
+    font-weight: 700;
     font-size: clamp(2.35rem, 1.5rem + 4.2vw, 4.4rem);
     line-height: 1.22;
     text-wrap: balance;
   }
   .l-h2 {
     font-family: var(--l-display);
-    font-weight: 500;
+    font-weight: 700;
     font-size: clamp(1.85rem, 1.3rem + 2.4vw, 3rem);
     line-height: 1.25;
     text-wrap: balance;
   }
   .l-h3 {
     font-family: var(--l-display);
-    font-weight: 500;
+    font-weight: 700;
     font-size: 1.25rem;
     line-height: 1.4;
   }
@@ -198,6 +177,7 @@
   .l-nav__link {
     display: none;
     padding: 0.5rem 0.85rem;
+    white-space: nowrap;
     font-size: 0.9375rem;
     font-weight: 600;
     color: var(--l-muted);
@@ -427,13 +407,15 @@
   .l-device:not(.is-paying) .is-time i,
   .l-device.is-paying .is-pay i { background: var(--l-gold); border-color: var(--l-gold); color: var(--l-gold-ink); box-shadow: 0 0 0 4px var(--l-gold-soft); }
 
-  /* The two panels share one cell; "next" moves toward the reading end (left in RTL). */
+  /* The two panels share one cell; "next" moves toward the reading end (left in RTL, right in LTR). */
   .l-flow { display: grid; margin-top: 1.1rem; overflow: hidden; }
   .l-panel { grid-area: 1 / 1; min-width: 0; transition: transform 520ms var(--l-ease-enter), opacity 320ms var(--l-ease), visibility 0s; }
   .l-panel-pay { opacity: 0; visibility: hidden; transform: translateX(-24%); }
   .l-device.is-paying .l-panel-time { opacity: 0; visibility: hidden; transform: translateX(24%); }
   .l-device.is-paying .l-panel-pay { opacity: 1; visibility: visible; transform: none; }
-  .l-panel__title { font-family: var(--l-display); font-size: 1.25rem; font-weight: 500; line-height: 1.4; word-spacing: 0.14em; }
+  [dir="ltr"] .l-panel-pay { transform: translateX(24%); }
+  [dir="ltr"] .l-device.is-paying .l-panel-time { transform: translateX(-24%); }
+  .l-panel__title { font-family: var(--l-display); font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
   .l-panel__meta { margin-top: 0.1rem; font-size: 0.8125rem; color: var(--l-muted); }
   .l-days { display: flex; gap: 0.45rem; margin-top: 0.9rem; }
   .l-day-chip {
@@ -540,7 +522,7 @@
     transition: clip-path 560ms var(--l-ease-enter);
   }
   .l-device__done .l-icon { width: 3rem; height: 3rem; stroke-width: 1.5; margin-bottom: 0.25rem; }
-  .l-device__done strong { font-family: var(--l-display); font-size: 1.9rem; font-weight: 600; word-spacing: 0.14em; }
+  .l-device__done strong { font-family: var(--l-display); font-size: 1.9rem; font-weight: 600; }
   .l-device__done span { font-size: 0.9375rem; font-weight: 600; opacity: 0.8; }
   .l-device.is-done .l-device__done { clip-path: inset(0 0 0 0); }
 
@@ -623,7 +605,7 @@
     padding-bottom: 0.9rem;
     border-bottom: 1px solid var(--l-line);
   }
-  .l-agenda__head b { font-family: var(--l-display); font-size: 1.25rem; font-weight: 500; word-spacing: 0.14em; }
+  .l-agenda__head b { font-family: var(--l-display); font-size: 1.25rem; font-weight: 700; }
   .l-agenda__head span { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--l-muted); }
   .l-agenda__head .l-icon { width: 1rem; height: 1rem; }
   .l-slots { display: grid; gap: 0.5rem; margin-top: 0.9rem; }
@@ -733,7 +715,7 @@
   .l-profile { display: grid; gap: 0.9rem; }
   .l-profile__head { display: flex; align-items: center; gap: 0.75rem; }
   .l-profile__name { flex: 1; display: grid; min-width: 0; }
-  .l-profile__name b { font-family: var(--l-display); font-size: 1.2rem; font-weight: 500; word-spacing: 0.14em; }
+  .l-profile__name b { font-family: var(--l-display); font-size: 1.2rem; font-weight: 700; }
   .l-profile__name span { font-size: 0.8125rem; color: var(--l-muted); }
   .l-profile__rate { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.9375rem; font-weight: 600; color: var(--l-gold-hi); }
   .l-profile__rate .l-icon { width: 1rem; height: 1rem; fill: currentColor; }
@@ -806,7 +788,7 @@
     border: 1px solid var(--l-bone-2);
   }
   .l-plan.is-free { background: var(--l-bone-ink); color: var(--l-bone); border-color: var(--l-bone-ink); }
-  .l-plan__name { font-family: var(--l-display); font-size: 1.35rem; font-weight: 500; }
+  .l-plan__name { font-family: var(--l-display); font-size: 1.35rem; font-weight: 700; }
   .l-plan__desc { margin-top: 0.35rem; font-size: 0.875rem; color: var(--l-bone-muted); }
   .l-plan.is-free .l-plan__desc, .l-plan.is-free .l-plan__per { color: var(--l-muted); }
   .l-plan__price { font-family: var(--l-display); font-size: 2.6rem; font-weight: 600; line-height: 1.1; }

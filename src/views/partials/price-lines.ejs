@@ -1,0 +1,14 @@
+<%#
+  What a booking costs, line by line (the client's layout):
+    Consultation fee  $5
+    Site fee          $1
+    Total             $6
+  locals: price { servicePrice, platformFee, total }, currency (default USD),
+          label (first line; default "consultation fee"), live (optional: Alpine servicePrice ids)
+%>
+<% const cur = locals.currency || 'USD'; %>
+<dl class="price-lines">
+  <div><dt><%= locals.label || t('price.consultation') %></dt><dd class="num"><%= fmt.money(price.servicePrice, cur) %></dd></div>
+  <div><dt><%= t('price.siteFee') %></dt><dd class="num"><%= fmt.money(price.platformFee, cur) %></dd></div>
+  <div class="price-lines__total"><dt><%= t('price.total') %></dt><dd class="num"><%= fmt.money(price.total, cur) %></dd></div>
+</dl>

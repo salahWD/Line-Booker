@@ -80,11 +80,16 @@
           </div>
         </details>
 
+        <% if (!free) { %>
+          <section class="mt-6 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-4" aria-label="<%= t('price.title') %>">
+            <%- include('../../partials/price-lines', { price }) %>
+          </section>
+        <% } %>
+
         <div class="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-ground/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:rounded-[var(--radius-card)] sm:border sm:bg-surface sm:p-5">
           <div class="flex items-center justify-between gap-4">
             <div class="min-w-0 text-sm leading-6">
               <p class="num font-display text-2xl font-semibold text-gold"><%= free ? t('branch.free') : total %></p>
-              <% if (breakdown) { %><p class="hidden text-muted sm:block"><%= breakdown %></p><% } %>
               <p class="text-muted"><%= free ? t('appointment.freeShort') : t('appointment.holdShort', { minutes: holdMinutes }) %></p>
             </div>
             <button type="submit" class="btn btn-primary btn-lg shrink-0" <%= isStaff ? 'disabled' : '' %>>

@@ -4,6 +4,7 @@
     platform_admin: [
       ['/admin', t('admin.overview'), 'grid'],
       ['/admin/payments', t('admin.payments'), 'wallet'],
+      ['/admin/refunds', t('refunds.title'), 'banknote'],
       ['/admin/plan-requests', t('admin.planRequests'), 'inbox'],
       ['/admin/businesses', t('admin.businesses'), 'building'],
       ['/admin/plans', t('admin.plans'), 'layers'],
@@ -15,6 +16,7 @@
     business_owner: [
       ['/owner', t('owner.overview'), 'grid'],
       ['/owner/appointments', t('owner.appointments'), 'calendar'],
+      ['/owner/requests', t('requests.title'), 'inbox'],
       ['/owner/departments', t('owner.navTimes'), 'clock'],
       ['/owner/services', t('owner.services'), 'tag'],
       ['/owner/profile', t('owner.profile'), 'building'],
@@ -30,7 +32,10 @@
   const navLinks = ownerLocked ? [['/owner/plan', t('owner.plan'), 'layers']] : roleLinks;
   const isActive = (href) => href === currentPath || (href.length > 7 && currentPath.startsWith(href));
   const area = { platform_admin: t('nav.admin'), business_owner: t('nav.owner') }[currentUser.role];
-  const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></a>`;
+  // Things waiting for this person (requests to decide, payments to check, refunds to send).
+  const counts = locals.navCounts || {};
+  const countBadge = (href) => (counts[href] > 0 ? `<span class="nav-count num">${counts[href]}</span>` : '');
+  const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>${countBadge(href)}</a>`;
 %>
 <%# Wide screens: a sidebar on the start side (right in RTL). %>
 <aside class="staff-side" aria-label="<%= t('nav.menu') %>">
@@ -45,6 +50,7 @@
     </ul>
   </nav>
   <div class="border-t border-line px-2 pt-4">
+    <%- include('lang-switch', { extraClass: 'mb-3' }) %>
     <p class="flex items-center gap-2 text-sm text-ink-2"><%- icon('user', 'size-4 text-faint') %><span class="truncate"><%= currentUser.name %></span></p>
     <form method="post" action="/logout" class="mt-3">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -59,12 +65,15 @@
     <a href="/" class="l-brand min-w-0 text-xl">
       <img src="/images/icon.svg" alt="" width="24" height="24" class="size-6">
       <span><%= appName %></span>
-      <% if (currentUser.businessName) { %><span class="truncate font-sans text-sm font-medium text-muted">· <%= currentUser.businessName %></span><% } %>
+      <% if (currentUser.businessName) { %><span class="font-sans text-sm text-faint" aria-hidden="true">·</span><span dir="auto" class="truncate font-sans text-sm font-medium text-muted"><%= currentUser.businessName %></span><% } %>
     </a>
-    <form method="post" action="/logout">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><span class="sr-only sm:not-sr-only"><%= t('nav.logout') %></span></button>
-    </form>
+    <div class="flex shrink-0 items-center gap-2">
+      <%- include('lang-switch') %>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><span class="sr-only sm:not-sr-only"><%= t('nav.logout') %></span></button>
+      </form>
+    </div>
   </div>
   <nav aria-label="<%= t('nav.menu') %>">
     <ul class="staff-strip">

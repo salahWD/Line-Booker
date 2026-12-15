@@ -1,7 +1,8 @@
 <%
   const tz = view.timezone;
   const latestSubmission = view.submissions[0]?.submission;
-  const showPayBadge = ['held', 'confirmed'].includes(a.status) && ['unpaid', 'awaiting_verification', 'rejected'].includes(a.paymentStatus);
+  const showPayBadge = ['unpaid', 'awaiting_verification', 'rejected', 'refund_due', 'refunded'].includes(a.paymentStatus) && a.status !== 'expired';
+  const isProcedure = Boolean(a.offerId);
 %>
 <%# One appointment: when, its state, the one thing to do next, then everything else folded. %>
 <div class="mx-auto max-w-2xl space-y-5">
@@ -21,7 +22,11 @@
   </section>
 
   <%# The one message that matters now. %>
-  <% if (payHref) { %>
+  <% if (a.paymentStatus === 'refund_due') { %>
+    <p class="alert alert-info"><%- icon('banknote') %><span><%= t('refunds.customerDue', { amount: fmt.moneyInText(a.amountDue, a.currency) }) %></span></p>
+  <% } else if (a.paymentStatus === 'refunded') { %>
+    <p class="alert alert-success"><%- icon('check-circle') %><span><%= t('refunds.customerDone', { amount: fmt.moneyInText(a.amountDue, a.currency) }) %><% if (a.refundRef) { %> · <span class="num" dir="ltr"><%= a.refundRef %></span><% } %></span></p>
+  <% } else if (payHref) { %>
     <div class="space-y-3">
       <% if (a.holdExpiresAt) { %>
         <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
@@ -49,25 +54,65 @@
     </div>
   <% } %>
 
+  <%# The procedure the doctor set after this visit. %>
+  <% view.offers.forEach((o) => { %>
+    <a href="/me/offers/<%= o.id %>" class="card flex items-center gap-3 border-gold/40 hover:border-gold">
+      <%- icon('layers', 'size-6 shrink-0 text-gold') %>
+      <span class="min-w-0 flex-1">
+        <span class="block text-xs text-gold"><%= t('offers.fromYourDoctor') %></span>
+        <span class="block font-semibold"><%= o.name %></span>
+      </span>
+      <span class="badge <%= { proposed: 'badge-amber', accepted: 'badge-green', declined: 'badge-gray' }[o.status] || 'badge-gray' %>"><%= t(`offers.status.${o.status}`) %></span>
+      <%- icon('chevron-fwd') %>
+    </a>
+  <% }) %>
+
+  <%# A request to the company: waiting, or its answer. %>
+  <% if (pendingRequest) { const r = pendingRequest.request; %>
+    <section class="card space-y-3 border-gold/40" aria-labelledby="req-title">
+      <h2 id="req-title" class="flex items-center gap-2 font-semibold"><%- icon('hourglass', 'text-gold') %><%= t(r.type === 'cancel' ? 'requests.cancelPending' : 'requests.reschedulePending') %></h2>
+      <% if (r.type === 'reschedule') { %><p class="text-sm text-muted"><%= t('requests.newTime') %>: <span class="font-semibold text-ink-2"><%= fmt.date(pendingRequest.newLocalDate, tz) %> · <span class="num"><%= fmt.hhmm(pendingRequest.newLocalTime) %></span></span></p><% } %>
+      <p class="hint"><%= t('requests.pendingHint') %></p>
+      <form method="post" action="/me/appointments/<%= a.reference %>/requests/<%= r.id %>/withdraw" data-confirm="<%= t('requests.withdrawConfirm') %>" data-confirm-yes="<%= t('requests.withdrawYes') %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-ghost btn-sm"><%- icon('x') %><%= t('requests.withdraw') %></button>
+      </form>
+    </section>
+  <% } else if (lastDecision && lastDecision.request.status === 'rejected') { %>
+    <p class="alert alert-warning"><%- icon('info') %><span><%= t(lastDecision.request.type === 'cancel' ? 'requests.cancelRejected' : 'requests.rescheduleRejected') %><% if (lastDecision.request.decisionNote) { %> — <bdi><%= lastDecision.request.decisionNote %></bdi><% } %></span></p>
+  <% } %>
+
   <% if (canReschedule || canCancel) { %>
     <div>
       <div class="grid grid-cols-2 gap-2.5">
-        <% if (canReschedule) { %><a href="/me/appointments/<%= a.reference %>/reschedule" class="btn btn-secondary"><%- icon('calendar') %><%= t('appointment.reschedule') %></a><% } %>
+        <% if (canReschedule) { %><a href="/me/appointments/<%= a.reference %>/reschedule" class="btn btn-secondary <%= canCancel ? '' : 'col-span-2' %>"><%- icon('calendar') %><%= t(asksCompany ? 'requests.askReschedule' : 'appointment.reschedule') %></a><% } %>
         <% if (canCancel) { %>
-          <form method="post" action="/me/appointments/<%= a.reference %>/cancel" data-confirm="<%= t('appointment.cancelConfirm') %><%= a.paymentStatus === 'confirmed' || a.paymentStatus === 'awaiting_verification' ? ` ${t('appointment.cancelPaidNote')}` : '' %>" class="<%= canReschedule ? '' : 'col-span-2' %>">
+          <%# Confirmed: the company decides (the reason goes with the request). Not paid yet: cancelled at once. %>
+          <form method="post" action="/me/appointments/<%= a.reference %>/cancel" class="<%= canReschedule ? '' : 'col-span-2' %>"
+                data-confirm="<%= asksCompany ? t('requests.cancelAskConfirm') + (a.paymentStatus === 'confirmed' && Number(a.amountDue) > 0 ? ' ' + t('requests.cancelRefundNote', { amount: fmt.moneyInText(a.amountDue, a.currency) }) : '') : t('appointment.cancelConfirm') %>"
+                data-confirm-yes="<%= asksCompany ? t('requests.cancelAskYes') : t('appointment.cancelYes') %>" data-confirm-tone="danger">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="btn btn-danger w-full"><%= t('appointment.cancel') %></button>
+            <button type="submit" class="btn btn-danger w-full"><%= t(asksCompany ? 'requests.askCancel' : 'appointment.cancel') %></button>
           </form>
         <% } %>
       </div>
-      <p class="hint"><%= t('appointment.cancelTooLate', { hours: view.cancellationCutoffHours }) %></p>
+      <p class="hint"><%= t(asksCompany ? 'requests.needsApproval' : 'requests.unpaidDirect') %></p>
     </div>
+  <% } else if (waitingForPayment) { %>
+    <p class="hint"><%= t('requests.waitForPayment') %></p>
+  <% } %>
+
+  <% if (Number(a.amountDue) > 0) { %>
+    <details class="disclosure border-y border-line">
+      <summary><span class="flex items-center gap-2"><%- icon('wallet', 'text-gold') %><%= t('price.title') %> <span class="num font-normal text-muted"><%= fmt.money(a.amountDue, a.currency) %></span></span><%- icon('chevron-fwd', 'chev') %></summary>
+      <div class="disclosure__body"><%- include('../../partials/price-lines', { price, currency: a.currency, label: t(isProcedure ? 'price.procedure' : 'price.consultation') }) %></div>
+    </details>
   <% } %>
 
   <%# Review: stars first, a comment only if they want. %>
   <% if (view.review) { %>
-    <p class="flex items-center gap-3"><span aria-label="<%= t('reviews.stars', { n: view.review.rating }) %>"><%- stars(view.review.rating) %></span><% if (view.review.comment) { %><span class="text-sm text-muted"><%= view.review.comment %></span><% } %></p>
-    <% if (view.review.ownerReply) { %><p class="text-sm leading-7 text-ink-2"><span class="text-gold"><%= t('branch.ownerReply') %>:</span> <%= view.review.ownerReply %></p><% } %>
+    <p class="flex items-center gap-3"><span aria-label="<%= t('reviews.stars', { n: view.review.rating }) %>"><%- stars(view.review.rating) %></span><% if (view.review.comment) { %><span dir="auto" class="text-sm text-muted"><%= view.review.comment %></span><% } %></p>
+    <% if (view.review.ownerReply) { %><p class="text-sm leading-7 text-ink-2"><span class="text-gold"><%= t('branch.ownerReply') %>:</span> <bdi><%= view.review.ownerReply %></bdi></p><% } %>
   <% } else if (canReview) { %>
     <form method="post" action="/me/appointments/<%= a.reference %>/review" class="card space-y-3">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -100,7 +145,7 @@
     <% if (view.cancellationPolicyText) { %>
       <details class="disclosure border-b border-line">
         <summary><span class="flex items-center gap-2"><%- icon('file', 'text-gold') %><%= t('branch.cancellationPolicy') %></span><%- icon('chevron-fwd', 'chev') %></summary>
-        <p class="disclosure__body text-sm leading-7 text-muted"><%= view.cancellationPolicyText %></p>
+        <p dir="auto" class="disclosure__body text-sm leading-7 text-muted"><%= view.cancellationPolicyText %></p>
       </details>
     <% } %>
   </div>

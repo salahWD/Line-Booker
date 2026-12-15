@@ -1,0 +1,48 @@
+<%#
+  A customer's request to cancel or move a confirmed booking, for the company to decide.
+  locals: item { request, newLocalDate, newLocalTime, appointment, customerName, timezone, departmentName? },
+          back (where to return after deciding), compact (on the booking's own page)
+%>
+<%
+  const r = item.request;
+  const ap = item.appointment;
+  const isCancel = r.type === 'cancel';
+  const paid = ap.paymentStatus === 'confirmed' && Number(ap.amountDue) > 0;
+%>
+<article class="card space-y-4 border-gold/40" aria-labelledby="req-<%= r.id %>">
+  <div class="flex flex-wrap items-start justify-between gap-2">
+    <div class="min-w-0">
+      <p class="text-xs font-semibold uppercase tracking-wide text-gold"><%= t(isCancel ? 'requests.typeCancel' : 'requests.typeReschedule') %></p>
+      <h2 id="req-<%= r.id %>" class="mt-1 font-semibold">
+        <% if (compact) { %><%= t('requests.waitingForYou') %><% } else { %><a class="hover:text-gold-hi" href="/owner/appointments/<%= ap.id %>"><%= item.customerName || '—' %></a><% } %>
+      </h2>
+      <% if (!compact) { %><p class="text-sm text-muted"><%= ap.serviceName || item.departmentName %> · <span class="num"><%= ap.reference %></span></p><% } %>
+    </div>
+    <span class="num text-xs text-faint"><%= fmt.dateTime(r.createdAt, item.timezone) %></span>
+  </div>
+
+  <dl class="grid gap-2 text-sm">
+    <div class="flex flex-wrap justify-between gap-2"><dt class="text-muted"><%= t('requests.currentTime') %></dt><dd class="font-semibold"><%= fmt.date(ap.localDate, item.timezone) %> · <span class="num"><%= fmt.hhmm(ap.localTime) %></span></dd></div>
+    <% if (!isCancel) { %>
+      <div class="flex flex-wrap justify-between gap-2"><dt class="text-muted"><%= t('requests.newTime') %></dt><dd class="font-semibold text-teal"><%= fmt.date(item.newLocalDate, item.timezone) %> · <span class="num"><%= fmt.hhmm(item.newLocalTime) %></span></dd></div>
+    <% } %>
+    <% if (r.reason) { %><div><dt class="text-muted"><%= t('common.reason') %></dt><dd dir="auto" class="mt-0.5 leading-7"><%= r.reason %></dd></div><% } %>
+  </dl>
+  <% if (isCancel && paid) { %><p class="hint"><%- icon('banknote', 'size-4 text-gold') %> <%= t('requests.refundHint', { amount: fmt.moneyInText(ap.amountDue, ap.currency) }) %></p><% } %>
+  <% if (!isCancel) { %><p class="hint"><%= t('requests.slotHeldHint') %></p><% } %>
+
+  <div class="grid gap-3 <%= compact ? '' : 'sm:grid-cols-2' %>">
+    <form method="post" action="/owner/requests/<%= r.id %>/approve" data-confirm="<%= t(isCancel ? 'requests.approveCancelConfirm' : 'requests.approveRescheduleConfirm') %>" data-confirm-yes="<%= t(isCancel ? 'requests.approveCancelYes' : 'requests.approveRescheduleYes') %>" <%- isCancel ? 'data-confirm-tone="danger"' : '' %>>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="back" value="<%= back %>">
+      <button class="btn btn-primary w-full" type="submit"><%- icon('check') %><%= t('requests.approve') %></button>
+    </form>
+    <form method="post" action="/owner/requests/<%= r.id %>/reject" class="space-y-2">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="back" value="<%= back %>">
+      <label class="sr-only" for="note-<%= r.id %>"><%= t('requests.rejectNote') %></label>
+      <input id="note-<%= r.id %>" name="note" class="input" maxlength="300" placeholder="<%= t('requests.rejectNote') %>">
+      <button class="btn btn-secondary w-full" type="submit"><%- icon('x') %><%= t('requests.reject') %></button>
+    </form>
+  </div>
+</article>

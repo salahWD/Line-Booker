@@ -6,7 +6,7 @@ import {
   mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
   index, uniqueIndex, unique, check,
 } from 'drizzle-orm/mysql-core';
-import { roleEnum, currencyEnum, planRequestStatusEnum } from './enums.js';
+import { roleEnum, currencyEnum, planRequestStatusEnum, languageEnum } from './enums.js';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
 
 // Subscription plans offered to businesses (managed by the platform admin).
@@ -88,6 +88,8 @@ export const users = mysqlTable(
     // Owners belong to exactly one business; admins and customers to none.
     businessId: int().references(() => businesses.id),
     isActive: boolean().notNull().default(true),
+    // Interface language chosen by the user (null = Arabic); messages are sent in it.
+    language: languageEnum(),
     phoneVerifiedAt: ts(),
     lastLoginAt: ts(),
     createdAt: createdAt(),

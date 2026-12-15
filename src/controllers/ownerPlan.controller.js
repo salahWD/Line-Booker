@@ -7,7 +7,7 @@ import * as v from '../validators/staff.validators.js';
 import { env } from '../config/env.js';
 import { isFree } from '../utils/money.js';
 import { clientIp } from '../utils/http.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 const staffLayout = { layout: 'layouts/staff' };
 

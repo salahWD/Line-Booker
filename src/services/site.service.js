@@ -10,7 +10,7 @@ import * as access from './access.service.js';
 import * as audit from './audit.service.js';
 import { randomToken } from '../utils/codes.js';
 import { notFound } from '../utils/errors.js';
-import { t } from '../locales/ar.js';
+import { t } from '../locales/index.js';
 
 // A new company opens Monday–Saturday, 09:00–17:00, until the owner sets its real hours.
 const DEFAULT_HOURS = [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, openTime: '09:00', closeTime: '17:00' }));

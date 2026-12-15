@@ -15,6 +15,14 @@
   <div class="stat"><dt class="stat-label"><%= t('owner.bookingsTotal') %></dt><dd class="stat-value num"><%= Number(stats.bookings).toLocaleString('en-US') %></dd></div>
 </dl>
 
+<% if (pendingRequests) { %>
+  <a href="/owner/requests" class="alert alert-warning mb-8 flex items-center gap-3 hover:border-gold">
+    <%- icon('inbox') %>
+    <span class="flex-1 font-semibold"><%= t('requests.dashboardNote', { count: pendingRequests }) %></span>
+    <%- icon('chevron-fwd') %>
+  </a>
+<% } %>
+
 <% if (todo.length) { %>
   <section class="mb-8" aria-labelledby="todo-title">
     <h2 id="todo-title" class="section-title mb-3"><%= t('owner.todoTitle') %></h2>

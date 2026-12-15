@@ -6,6 +6,7 @@ import { requireRole, requireLivePlan } from '../middleware/auth.js';
 import { paymentProofUpload } from '../middleware/upload.js';
 import { imageUpload } from '../middleware/media.js';
 import { uploadLimiter } from '../middleware/rateLimits.js';
+import { countPendingForCompany } from '../services/change-request.service.js';
 
 export const ownerRoutes = numericIdParams(Router());
 ownerRoutes.use(requireRole('business_owner'));
@@ -19,6 +20,11 @@ ownerRoutes.get('/plan/requests/:id/proof', p.proof);
 
 // Everything below needs an approved, unexpired plan.
 ownerRoutes.use(requireLivePlan);
+// The menu shows how many customer requests wait for a decision.
+ownerRoutes.use(async (req, res, next) => {
+  if (req.method === 'GET') res.locals.navCounts = { '/owner/requests': await countPendingForCompany(req.user) };
+  next();
+});
 ownerRoutes.get('/', c.dashboard);
 
 // Appointments: the day's list, attendance (after the start time), notes, cancel
@@ -27,6 +33,13 @@ ownerRoutes.get('/appointments/:id', c.appointmentPage);
 ownerRoutes.post('/appointments/:id/mark/:outcome', c.appointmentAttendance); // attended | no-show
 ownerRoutes.post('/appointments/:id/cancel', c.appointmentCancel);
 ownerRoutes.post('/appointments/:id/notes', c.appointmentNote);
+ownerRoutes.post('/appointments/:id/offer', c.proposeOffer); // the procedure after the visit
+ownerRoutes.post('/offers/:offerId/withdraw', c.withdrawOffer);
+
+// Customers' requests to cancel or move a confirmed booking
+ownerRoutes.get('/requests', c.requestsPage);
+ownerRoutes.post('/requests/:requestId/approve', c.approveRequest);
+ownerRoutes.post('/requests/:requestId/reject', c.rejectRequest);
 
 // The company profile = its public page site.com/<company> (details, location, logo, photos)
 ownerRoutes.get('/profile', c.profilePage);
