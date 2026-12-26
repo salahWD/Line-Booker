@@ -13,7 +13,6 @@ import * as notes from '../services/note.service.js';
 import * as reportService from '../services/report.service.js';
 import * as reviewService from '../services/review.service.js';
 import * as settings from '../services/settings.service.js';
-import * as planModel from '../models/plan.model.js';
 import { absolute, companyPath } from '../utils/links.js';
 import { parse } from '../middleware/validate.js';
 import { discardImages, mediaUrl } from '../middleware/media.js';
@@ -29,39 +28,50 @@ import { t } from '../locales/index.js';
 
 const staffLayout = { layout: 'layouts/staff' };
 
+/**
+ * The overview: new bookings waiting for the clinic (accept / decline right here) and today's
+ * appointments (attended / no-show once their time has come). Nothing else (client decision).
+ */
 export async function dashboard(req, res) {
-  const business = await businessService.findForOwner(req.user);
-  const [numbers, plan, branch, services, pendingRequests] = await Promise.all([
-    reportService.ownerDashboard(req.user),
-    planModel.findById(business.planId),
-    siteService.siteFor(req.user),
-    catalog.listForOwner(req.user),
-    changeRequests.countPendingForCompany(req.user),
-  ]);
+  const [business, branch] = await Promise.all([businessService.findForOwner(req.user), siteService.siteFor(req.user)]);
   const today = todayIn(branch.timezone);
-  const agenda = await appointments.listForStaff(req.user, { date: today });
-  const { departments } = await siteService.listDepartments(req.user);
-  // What a new company still has to do before customers see a complete page.
-  const todo = [
-    !business.logoPath && { href: '/owner/profile#images', label: t('owner.todoLogo') },
-    (!branch.city || branch.latitude == null) && { href: '/owner/profile#location', label: t('owner.todoLocation') },
-    !business.description && { href: '/owner/profile', label: t('owner.todoDescription') },
-    !services.some((s) => s.kind === 'consultation') && { href: '/owner/services/new', label: t('owner.todoServices') },
-    services.length > 0 && departments.every((d) => !d.freeAhead) && { href: '/owner/departments', label: t('owner.todoTimes') },
-  ].filter(Boolean);
+  const [waiting, agenda] = await Promise.all([
+    appointments.listForStaff(req.user, { status: 'pending', limit: 100 }),
+    appointments.listForStaff(req.user, { date: today }),
+  ]);
   res.render('pages/owner/dashboard', {
     ...staffLayout,
     title: t('owner.title'),
-    numbers,
-    agenda: agenda.filter((x) => x.appointment.status !== 'expired' && x.appointment.status !== 'cancelled'),
     business,
-    plan,
     branch,
-    todo,
-    pendingRequests,
-    stats: { bookings: business.bookingsCount, rating: business.ratingCount ? Number(business.ratingAvg) : null, reviews: business.ratingCount },
-    companyLink: absolute(companyPath(business)),
+    approved: Boolean(business.approvedAt),
+    waiting: waiting.sort((x, y) => new Date(x.appointment.startsAt) - new Date(y.appointment.startsAt)),
+    agenda: agenda.filter((x) => ['confirmed', 'completed', 'no_show'].includes(x.appointment.status)),
+    today,
+    now: new Date(),
   });
+}
+
+/** What the menu badges show (the page asks every 30 s; new bookings appear without a reload). */
+export async function liveCounts(req, res) {
+  res.set('Cache-Control', 'no-store');
+  res.json({ pending: await appointments.countAwaitingClinic(req.user) });
+}
+
+/** Where to go after a decision: back to the overview or the list when asked, else the booking. */
+const backTo = (req) => (/^\/owner(\/appointments(\/\d{1,10})?)?(\?[\w=&%-]*)?$/.test(String(req.body.back ?? '')) ? req.body.back : `/owner/appointments/${req.params.id}`);
+
+export async function appointmentAccept(req, res) {
+  await appointments.acceptByClinic(req.user, req.params.id, clientIp(req));
+  req.flash('success', t('owner.bookingAccepted'));
+  res.redirect(backTo(req));
+}
+
+export async function appointmentDecline(req, res) {
+  const { reason } = parse(v.cancelReason, req.body);
+  await appointments.declineByClinic(req.user, req.params.id, reason, clientIp(req));
+  req.flash('success', t('owner.bookingDeclined'));
+  res.redirect(backTo(req));
 }
 
 // ── Appointments ─────────────────────────────────────────────────
@@ -69,8 +79,10 @@ export async function dashboard(req, res) {
 export async function appointmentsPage(req, res) {
   const [branch, { departments }] = await Promise.all([siteService.siteFor(req.user), siteService.listDepartments(req.user)]);
   const q = String(req.query.q ?? '').trim().slice(0, 60);
-  const date = req.query.date === 'all' || q ? null : (isoDate.safeParse(req.query.date).success ? req.query.date : todayIn(branch.timezone));
   const status = APPOINTMENT_STATUSES.includes(req.query.status) ? req.query.status : null;
+  // Bookings waiting for the clinic are shown for every day unless a day is chosen.
+  const everyDay = req.query.date === 'all' || q || (status === 'pending' && !req.query.date);
+  const date = everyDay ? null : (isoDate.safeParse(req.query.date).success ? req.query.date : todayIn(branch.timezone));
   const departmentId = Number(req.query.departmentId) || null;
   const list = await appointments.listForStaff(req.user, { date, departmentId, status, q });
   res.render('pages/owner/appointments', {
@@ -102,11 +114,12 @@ export async function appointmentPage(req, res) {
     a,
     canMarkAttended: started && ['confirmed', 'no_show'].includes(a.status),
     canMarkNoShow: started && ['confirmed', 'completed'].includes(a.status),
-    canCancel: ['held', 'confirmed'].includes(a.status),
+    canCancel: ['held', 'pending', 'confirmed'].includes(a.status),
     pendingRequest: view.requests.find((r) => r.request.status === 'pending') ?? null,
-    // The procedure after the visit: set it once the patient came.
+    canDecide: a.status === 'pending',
+    // A service for the patient: offered once the booking is confirmed (before or after the visit).
     offerList,
-    canPropose: a.status === 'completed' && !offerList.some((o) => ['proposed', 'accepted'].includes(o.offer.status)),
+    canPropose: ['confirmed', 'completed'].includes(a.status) && !a.offerId && !offerList.some((o) => ['proposed', 'accepted'].includes(o.offer.status)),
     procedures,
     departments: departments.filter((d) => d.isActive),
     platformFee: Number(fee),
@@ -154,7 +167,7 @@ export async function appointmentAttendance(req, res) {
   const outcome = req.params.outcome === 'attended' ? 'attended' : req.params.outcome === 'no-show' ? 'no_show' : null;
   await appointments.markAttendance(req.user, req.params.id, outcome);
   req.flash('success', outcome === 'attended' ? t('owner.attendanceSaved') : t('owner.noShowSaved'));
-  res.redirect(`/owner/appointments/${req.params.id}`);
+  res.redirect(backTo(req));
 }
 
 export async function appointmentCancel(req, res) {
@@ -191,7 +204,7 @@ export async function profilePage(req, res) {
     link,
     qrSvg,
     siteUrl: absolute('/'),
-    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION },
+    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION, googleKey: env.GOOGLE_MAPS_API_KEY },
   });
 }
 
@@ -286,14 +299,10 @@ export async function services(req, res) {
   res.render('pages/owner/services', {
     ...staffLayout,
     title: t('services.title'),
-    ...Object.fromEntries(
-      ['consultation', 'procedure'].map((kind) => [
-        kind === 'consultation' ? 'consultations' : 'procedures',
-        list
-          .filter((s) => s.kind === kind)
-          .map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), totalText: formatMoney(s.price.total, SERVICE_CURRENCY) })),
-      ]),
-    ),
+    // Every service is the doctor's to offer a patient (customers book only consultations).
+    procedures: list
+      .filter((s) => s.kind === 'procedure')
+      .map((s) => ({ ...s, priceText: formatMoney(s.price.servicePrice, SERVICE_CURRENCY), shareText: formatMoney(s.price.companyShare, SERVICE_CURRENCY) })),
     departmentCount: departments.length,
     platformFee: moneyInText(fee, SERVICE_CURRENCY),
   });
@@ -305,7 +314,6 @@ async function serviceForm(req, res, service) {
     ...staffLayout,
     title: service ? t('services.edit') : t('services.new'),
     service,
-    kind: service?.kind ?? (req.query.kind === 'procedure' ? 'procedure' : 'consultation'),
     departments,
     platformFee: Number(fee),
   });
@@ -347,7 +355,7 @@ export async function departments(req, res) {
 }
 
 export async function newDepartment(req, res) {
-  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.newDepartment'), department: null });
+  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.newDepartment'), department: null, platformFee: Number(await settings.platformFee()) });
 }
 
 export async function createDepartment(req, res) {
@@ -359,7 +367,7 @@ export async function createDepartment(req, res) {
 
 export async function editDepartment(req, res) {
   const { department } = await siteService.departmentForOwner(req.user, req.params.departmentId);
-  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.editDepartment'), department });
+  res.render('pages/owner/department-form', { ...staffLayout, title: t('owner.editDepartment'), department, platformFee: Number(await settings.platformFee()) });
 }
 
 export async function updateDepartment(req, res) {
@@ -446,12 +454,13 @@ export async function exportCsv(req, res) {
   const type = req.query.type;
   if (type === 'fees') {
     return sendCsv(res, `income-${from}-${to}.csv`, toCsv(report.fees, [
-      { key: 'service_name', label: t('services.service') },
+      { key: 'department_name', label: t('common.department') },
       { key: 'currency', label: t('common.currency') },
       { key: 'bookings', label: t('reports.appointments') },
-      { key: 'expected', label: t('reports.expectedFees') },
-      { key: 'confirmed', label: t('reports.confirmedFees') },
-      { key: 'awaiting', label: t('payment.statusLabels.awaiting_verification') },
+      { key: 'online', label: t('reports.online') },
+      { key: 'cash', label: t('reports.cash') },
+      { key: 'commission', label: t('price.commission') },
+      { key: 'share', label: t('price.yourShare') },
     ]));
   }
   if (type === 'daily') {
@@ -464,8 +473,10 @@ export async function exportCsv(req, res) {
     ]));
   }
   return sendCsv(res, `appointments-${from}-${to}.csv`, toCsv(report.appointments, [
-    { key: 'service_name', label: t('services.service') },
+    { key: 'department_name', label: t('common.department') },
     { key: 'total', label: t('reports.appointments') },
+    { key: 'consultations_done', label: t('reports.consultationsDone') },
+    { key: 'services_done', label: t('reports.servicesDone') },
     { key: 'completed', label: t('reports.attended') },
     { key: 'no_show', label: t('reports.noShows') },
     { key: 'cancelled', label: t('reports.cancellations') },

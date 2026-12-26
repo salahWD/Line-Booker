@@ -7,6 +7,7 @@ import session from 'express-session';
 import { MySqlSessionStore } from './config/sessionStore.js';
 import expressLayouts from 'express-ejs-layouts';
 import { env } from './config/env.js';
+import { RESERVED_SLUGS } from './config/constants.js';
 import { loadUser } from './middleware/auth.js';
 import { locals, flashHelper } from './middleware/locals.js';
 import { language, switchLanguage } from './middleware/language.js';
@@ -31,6 +32,45 @@ app.set('layout', 'layouts/main');
 app.set('layout extractScripts', true); // page <script> tags are moved to the end of the layout
 
 // ── Security headers (strict Content-Security-Policy) ───────────
+// With a Google Maps key, the pages that show a map (search, company pages, the owner's profile)
+// get Google's documented additions; every other page keeps the strict policy below.
+let googleMapsCsp = null;
+if (env.GOOGLE_MAPS_API_KEY) {
+  const google = {
+    scriptSrc: ['https://maps.googleapis.com', 'https://maps.gstatic.com'],
+    styleSrc: ["'unsafe-inline'", 'https://fonts.googleapis.com'], // the map draws its own inline styles
+    imgSrc: ['https://*.googleapis.com', 'https://*.gstatic.com', 'https://*.google.com', 'https://*.googleusercontent.com'],
+    fontSrc: ['https://fonts.gstatic.com'],
+    connectSrc: ['https://*.googleapis.com', 'https://*.google.com', 'https://*.gstatic.com'],
+    workerSrc: ['blob:'],
+  };
+  const mapPage = (req) => req.method === 'GET' && (req.path === '/' || req.path === '/owner/profile' || (/^\/[a-z0-9-]{3,50}$/.test(req.path) && !RESERVED_SLUGS.has(req.path.slice(1))));
+  const withGoogle = helmet.contentSecurityPolicy({
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", 'https://www.gstatic.com', ...google.scriptSrc],
+      styleSrc: ["'self'", ...google.styleSrc],
+      imgSrc: ["'self'", 'data:', 'blob:', ...env.mapTileOrigins, ...google.imgSrc],
+      fontSrc: ["'self'", ...google.fontSrc],
+      connectSrc: ["'self'", 'https://www.gstatic.com', ...google.connectSrc],
+      workerSrc: ["'self'", ...google.workerSrc],
+      manifestSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      upgradeInsecureRequests: env.isProduction ? [] : null,
+    },
+  });
+  // Registered after helmet (below), so it replaces the strict header on map pages only.
+  googleMapsCsp = (req, res, next) => {
+    if (!mapPage(req)) return next();
+    // Google checks the key against the site's address: its requests carry the origin (never the
+    // page path). Same-site requests keep the full Referer (backUrl needs it).
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return withGoogle(req, res, next);
+  };
+}
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -59,6 +99,7 @@ app.use(
     referrerPolicy: { policy: 'same-origin' },
   }),
 );
+if (googleMapsCsp) app.use(googleMapsCsp);
 
 // ── Static files (before sessions, so assets never touch the session store) ──
 const staticOptions = { maxAge: env.isProduction ? '7d' : 0 };

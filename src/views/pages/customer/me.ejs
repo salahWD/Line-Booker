@@ -42,6 +42,11 @@
       </a>
       <% if (needsPay(a)) { %>
         <a href="/me/appointments/<%= a.reference %>/pay" class="btn btn-primary mt-3 w-full"><%- icon('wallet') %><%= t('me.payNow') %></a>
+      <% } else if (a.status === 'pending') { %>
+        <p class="mt-3 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('hourglass', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('appointment.pendingNote') %></span></p>
+      <% } %>
+      <% if (a.status === 'confirmed' || a.status === 'pending') { %>
+        <p class="mt-2 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('bell', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
       <% } %>
     </section>
   <% } %>
@@ -57,7 +62,7 @@
               <span class="min-w-0 flex-1">
                 <span class="block font-semibold"><%= fmt.date(a.localDate, row.timezone) %></span>
                 <span dir="auto" class="muted block truncate"><%= a.serviceName || row.departmentName %> · <%= row.businessName %></span>
-                <% if (needsPay(a) || a.paymentStatus === 'awaiting_verification') { %><span class="mt-1.5 flex"><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %></span><% } %>
+                <% if (needsPay(a) || a.paymentStatus === 'awaiting_verification') { %><span class="mt-1.5 flex"><%- include('../../partials/badge', { kind: 'payment', value: a.paymentStatus }) %></span><% } else if (a.status === 'pending') { %><span class="mt-1.5 flex"><%- include('../../partials/badge', { kind: 'appointment', value: a.status }) %></span><% } %>
               </span>
               <%- icon('chevron-fwd') %>
             </a>

@@ -1,0 +1,42 @@
+<%#
+  The public / patient header's links (client feedback round 2: the bar did not fit a phone and
+  pushed every page sideways). Wide screens: the language switch, the links and one main button.
+  Phones: the main button and a ☰ menu (a <details>, so it works without script) with the rest.
+  locals: links [[href, label, current?]], primary [href, label] or null, logout (bool)
+%>
+<nav class="l-nav" aria-label="<%= t('nav.menu') %>">
+  <span class="l-nav__wide">
+    <%- include('lang-switch') %>
+    <% links.forEach(([href, label, current]) => { %>
+      <a class="l-nav__link" href="<%= href %>" <%= current ? 'aria-current=page' : '' %>><%= label %></a>
+    <% }) %>
+    <% if (logout) { %>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="l-nav__link" type="submit"><%= t('nav.logout') %></button>
+      </form>
+    <% } %>
+  </span>
+  <% if (primary) { %>
+    <a href="<%= primary[0] %>" class="l-btn l-btn-line l-btn-sm l-nav__primary"><%= primary[1] %></a>
+  <% } %>
+  <details class="site-menu">
+    <summary class="site-menu__button" aria-label="<%= t('nav.menu') %>"><%- icon('menu') %></summary>
+    <div class="site-menu__panel">
+      <ul>
+        <% links.forEach(([href, label, current]) => { %>
+          <li><a href="<%= href %>" <%= current ? 'aria-current=page' : '' %>><%= label %></a></li>
+        <% }) %>
+      </ul>
+      <div class="site-menu__foot">
+        <%- include('lang-switch') %>
+        <% if (logout) { %>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><%= t('nav.logout') %></button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  </details>
+</nav>

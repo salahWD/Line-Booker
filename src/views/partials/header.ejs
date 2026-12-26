@@ -3,6 +3,12 @@
   const staffHome = currentUser && currentUser.role !== 'customer'
     ? { platform_admin: ['/admin', t('nav.admin')], business_owner: ['/owner', t('nav.owner')] }[currentUser.role]
     : null;
+  const isCustomer = currentUser && currentUser.role === 'customer';
+  // The patient's home is the clinic search; "my bookings" is one tap away.
+  const navLinks = isCustomer
+    ? [['/', t('nav.findClinic'), currentPath === '/'], ['/me', t('nav.myArea'), currentPath.startsWith('/me')]]
+    : staffHome ? [] : [['/', t('nav.findClinic'), currentPath === '/'], ['/business', t('nav.forBusinesses')]];
+  const primary = isCustomer ? ['/me', t('nav.myArea')] : staffHome || ['/login', t('nav.login')];
 %>
 <header class="l-header">
   <div class="container-app l-header__bar">
@@ -10,20 +16,6 @@
       <img src="/images/icon.svg" alt="" width="32" height="32">
       <span><%= appName %></span>
     </a>
-    <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
-      <%- include('lang-switch') %>
-      <% if (currentUser && currentUser.role === 'customer') { %>
-        <a href="/me" class="l-nav__link is-always" <%= currentPath.startsWith('/me') ? 'aria-current=page' : '' %>><%= t('nav.myArea') %></a>
-        <form method="post" action="/logout">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="l-btn l-btn-line l-btn-sm" type="submit"><%= t('nav.logout') %></button>
-        </form>
-      <% } else if (staffHome) { %>
-        <a href="<%= staffHome[0] %>" class="l-btn l-btn-line l-btn-sm"><%= staffHome[1] %></a>
-      <% } else { %>
-        <a href="/business" class="l-nav__link"><%= t('nav.forBusinesses') %></a>
-        <a href="/login" class="l-btn l-btn-line l-btn-sm"><%= t('nav.login') %></a>
-      <% } %>
-    </nav>
+    <%- include('site-nav', { links: navLinks, primary, logout: Boolean(isCustomer) }) %>
   </div>
 </header>

@@ -1,6 +1,7 @@
 <%
   const d = department || {};
   const action = department ? `/owner/departments/${department.id}` : '/owner/departments';
+  const price = old.consultationPrice !== undefined ? old.consultationPrice : (d.consultationPrice ?? '');
 %>
 <a class="back-link" href="/owner/departments?all=1"><%- icon('back') %><%= t('owner.departments') %></a>
 <h1 class="page-title mb-6 mt-2"><%= department ? `${t('owner.editDepartment')} — ${department.name}` : t('owner.newDepartment') %></h1>
@@ -10,6 +11,22 @@
   <section class="card space-y-4">
     <%- include('../../partials/field', { name: 'name', label: t('owner.departmentName'), required: true, value: d.name, hint: t('owner.departmentNameHint'), attrs: 'maxlength="120"' }) %>
     <%- include('../../partials/field', { name: 'description', label: t('owner.departmentDescription'), value: d.description, attrs: 'maxlength="300"' }) %>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label class="label" for="f-consultationPrice"><%= t('owner.consultationPrice') %></label>
+        <div class="prefix-field" dir="ltr">
+          <span>$</span>
+          <input id="f-consultationPrice" name="consultationPrice" type="number" inputmode="decimal" min="0" step="0.01" required value="<%= price %>" aria-invalid="<%= Boolean(errors.consultationPrice) %>" aria-describedby="cp-hint">
+        </div>
+        <p class="hint" id="cp-hint"><%= t('owner.consultationPriceHint') %></p>
+        <% if (errors.consultationPrice) { %><p class="field-error"><%= errors.consultationPrice %></p><% } %>
+      </div>
+      <dl class="price-lines self-end rounded-xl border border-line bg-surface-2/50 px-4 py-3" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="f-consultationPrice">
+        <div><dt><%= t('price.patientPays') %></dt><dd class="num" x-text="servicePart()">$<%= Number(price || 0).toFixed(2) %></dd></div>
+        <div><dt><%= t('price.commission') %></dt><dd class="num">−$<%= platformFee.toFixed(2) %></dd></div>
+        <div class="price-lines__total"><dt><%= t('price.yourShare') %></dt><dd class="num" x-text="share()">$<%= (Number(price || 0) - platformFee).toFixed(2) %></dd></div>
+      </dl>
+    </div>
     <div class="max-w-40">
       <%- include('../../partials/field', { name: 'sortOrder', label: t('owner.sortOrder'), type: 'number', required: true, value: d.sortOrder ?? 0, attrs: 'min="0" max="100" dir="ltr"' }) %>
     </div>

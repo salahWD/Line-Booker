@@ -57,6 +57,20 @@
       "when": 1797324059770,
       "tag": "0007_procedures_requests_lang",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1798144329794,
+      "tag": "0008_clinic_accept_cash_commission",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1798144370984,
+      "tag": "0009_remove_plans",
+      "breakpoints": true
     }
   ]
 }

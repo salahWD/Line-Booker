@@ -13,44 +13,53 @@ function filters(alias, { businessId, departmentId }) {
   return sql.join(parts, sql` `);
 }
 
-/** Appointments per service (bookings made before services existed are grouped by department). */
+/**
+ * Work per department (client feedback round 2): consultations and services (booked from the
+ * doctor's offer) are counted apart, so "completed" shows the work done in each department.
+ */
 export async function appointmentSummary(f) {
   const result = await rows(sql`
-    select coalesce(a.service_name, d.name) as service_name,
+    select d.id as department_id, d.name as department_name,
            count(*) as total,
+           sum(a.status = 'completed' and a.offer_id is null) as consultations_done,
+           sum(a.status = 'completed' and a.offer_id is not null) as services_done,
            sum(a.status = 'completed') as completed,
            sum(a.status = 'no_show') as no_show,
            sum(a.status = 'cancelled') as cancelled,
            sum(a.status = 'expired') as expired,
-           sum(a.status in ('held', 'confirmed')) as open
+           sum(a.status in ('held', 'pending', 'confirmed')) as open
     from appointments a
     join departments d on d.id = a.department_id
     where a.local_date between ${f.from} and ${f.to} ${filters('a', f)}
-    group by coalesce(a.service_name, d.name)
-    order by service_name
+    group by d.id, d.name
+    order by d.sort_order, d.name, d.id
   `);
-  return numbers(result, ['total', 'completed', 'no_show', 'cancelled', 'expired', 'open']);
+  return numbers(result, ['total', 'consultations_done', 'services_done', 'completed', 'no_show', 'cancelled', 'expired', 'open']);
 }
 
 /**
- * The company's income per service: its share of each booking (what the customer paid minus the
- * platform fee). Expected = bookings not cancelled/expired; confirmed = verified by the admin.
+ * The clinic's income per department, over kept bookings (confirmed, completed, no-show):
+ * online = paid through the site (checked by the admin), cash = to collect at the clinic,
+ * commission = the platform's fee on each kept booking, share = online + cash - commission.
  */
 export async function feeSummary(f) {
   const result = await rows(sql`
-    select coalesce(a.service_name, d.name) as service_name, a.currency,
-           sum(a.status not in ('cancelled', 'expired')) as bookings,
-           coalesce(sum(case when a.payment_status <> 'not_required' and a.status not in ('cancelled', 'expired')
-                             then a.amount_due - a.platform_fee end), 0) as expected,
-           coalesce(sum(case when a.payment_status = 'confirmed' then a.amount_due - a.platform_fee end), 0) as confirmed,
-           sum(a.payment_status = 'awaiting_verification') as awaiting
+    select d.id as department_id, d.name as department_name, a.currency,
+           count(*) as bookings,
+           coalesce(sum(case when a.payment_method = 'online' and a.payment_status = 'confirmed' then a.amount_due end), 0) as online,
+           coalesce(sum(case when a.payment_method = 'cash' then a.amount_due end), 0) as cash,
+           coalesce(sum(a.platform_fee), 0) as commission,
+           coalesce(sum(case when a.payment_method = 'online' and a.payment_status = 'confirmed' then a.amount_due end), 0)
+             + coalesce(sum(case when a.payment_method = 'cash' then a.amount_due end), 0)
+             - coalesce(sum(a.platform_fee), 0) as share
     from appointments a
     join departments d on d.id = a.department_id
     where a.local_date between ${f.from} and ${f.to} ${filters('a', f)}
-    group by coalesce(a.service_name, d.name), a.currency
-    order by service_name, a.currency
+      and a.status in ('confirmed', 'completed', 'no_show')
+    group by d.id, d.name, a.currency
+    order by d.sort_order, d.name, d.id, a.currency
   `);
-  return numbers(result, ['bookings', 'expected', 'confirmed', 'awaiting']);
+  return numbers(result, ['bookings', 'online', 'cash', 'commission', 'share']);
 }
 
 export async function appointmentsDaily(f) {
@@ -59,7 +68,7 @@ export async function appointmentsDaily(f) {
            sum(a.status = 'completed') as completed,
            sum(a.status = 'no_show') as no_show,
            sum(a.status in ('cancelled', 'expired')) as cancelled,
-           sum(a.status in ('held', 'confirmed')) as open
+           sum(a.status in ('held', 'pending', 'confirmed')) as open
     from appointments a
     where a.local_date between ${f.from} and ${f.to} ${filters('a', f)}
     group by a.local_date order by a.local_date
@@ -68,24 +77,31 @@ export async function appointmentsDaily(f) {
 }
 
 /**
- * Platform admin: payments it confirmed, per company and currency, for manual settlement.
- * total = what customers paid; platform_fees = the platform's share; company_share = what to
- * pay the company.
+ * Platform admin: what to settle with each company for the appointment days in the period
+ * (client feedback round 2: the commission is paid by the clinic, never added to the price).
+ * Every kept booking (confirmed, completed, no-show; cancelled ones never count) owes the commission
+ * fixed on it (platform_fee). Online payments went to the platform's Whish account; cash went to the clinic.
+ *   online_total = what patients paid online   cash_count = bookings paid at the clinic
+ *   commission   = every kept booking's fee    net = online_total - commission
+ * net > 0: the platform sends it to the clinic. net < 0: the clinic owes it to the platform.
  */
 export async function settlement({ from, to }) {
   const result = await rows(sql`
     select bu.id as business_id, bu.name as business_name, a.currency,
-           count(*) as count, sum(a.amount_due) as total,
-           sum(a.platform_fee) as platform_fees, sum(a.amount_due - a.platform_fee) as company_share
+           count(*) as count,
+           sum(a.payment_method = 'online' and a.payment_status = 'confirmed') as online_count,
+           sum(case when a.payment_method = 'online' and a.payment_status = 'confirmed' then a.amount_due else 0 end) as online_total,
+           sum(a.payment_method = 'cash') as cash_count,
+           sum(a.platform_fee) as commission,
+           sum(case when a.payment_method = 'online' and a.payment_status = 'confirmed' then a.amount_due else 0 end) - sum(a.platform_fee) as net
     from appointments a
     join businesses bu on bu.id = a.business_id
-    where a.payment_status = 'confirmed'
-      and a.payment_confirmed_at >= ${from}
-      and a.payment_confirmed_at < date_add(${to}, interval 1 day)
+    where a.status in ('confirmed', 'completed', 'no_show')
+      and a.local_date >= ${from} and a.local_date <= ${to}
     group by bu.id, bu.name, a.currency
     order by bu.name, bu.id, a.currency
   `);
-  return numbers(result, ['count', 'total', 'platform_fees', 'company_share']);
+  return numbers(result, ['count', 'online_count', 'online_total', 'cash_count', 'commission', 'net']);
 }
 
 /** Owner dashboard numbers ("today" in the company's own time zone). */

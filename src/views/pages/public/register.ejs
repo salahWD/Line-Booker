@@ -1,5 +1,4 @@
 <%
-  const planOptions = [['', t('register.planLater')], ...plans.map((p) => [p.id, `${p.name} — ${Number(p.price) <= 0 ? t('plans.free') : fmt.money(p.price, p.currency)}`])];
   const siteRoot = links.absolute('/');
 %>
 <div class="mx-auto max-w-2xl">
@@ -22,9 +21,6 @@
         <p class="hint"><%= t('register.slugHint') %></p>
         <% if (errors.slug) { %><p class="field-error"><%= errors.slug %></p><% } %>
       </div>
-      <% if (plans.length) { %>
-        <%- include('../../partials/field', { name: 'plan', label: t('register.plan'), type: 'select', options: planOptions, value: selectedPlan }) %>
-      <% } %>
     </fieldset>
 
     <fieldset class="space-y-4">

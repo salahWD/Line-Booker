@@ -11,11 +11,12 @@ export const customerRoutes = numericIdParams(Router());
 
 // Booking a date, step by step (browsing is public; holding a time needs login).
 // :slug = the company link.
-customerRoutes.get('/book/:slug', book.chooseService); // 1. service
-customerRoutes.get('/book/:slug/:serviceId', book.chooseSlot); // 2. date and time
-customerRoutes.post('/book/:slug/:serviceId', book.requireCustomerToBook, bookingLimiter, book.hold);
+customerRoutes.get('/book/:slug', book.chooseService); // 1. department
+customerRoutes.get('/book/:slug/:departmentId', book.chooseSlot); // 2. date and time
+customerRoutes.post('/book/:slug/:departmentId', book.requireCustomerToBook, bookingLimiter, book.hold);
 customerRoutes.get('/me/appointments/:ref/pay', requireCustomer, me.payPage); // 3. pay
 customerRoutes.post('/me/appointments/:ref/payment', requireCustomer, uploadLimiter, paymentProofUpload, me.submitTransfer);
+customerRoutes.post('/me/appointments/:ref/cash', requireCustomer, me.chooseCash); // pay at the clinic instead
 
 // My area
 customerRoutes.get('/me', requireCustomer, me.dashboard);

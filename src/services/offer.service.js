@@ -1,13 +1,15 @@
-// The procedure after the diagnosis (client item 1).
+// A service the doctor offers a patient, from the booking page (client feedback rounds 1 and 2).
 //
-//   consultation (completed) ──the doctor sets the procedure──▶ offer: proposed   (patient notified)
-//        │ patient: "I agree, choose a time" → books a free time of the offer's department
-//        │          and pays price + site fee (both fixed when the offer was made) → accepted
+//   consultation (confirmed or completed) ──the doctor picks a service──▶ offer: proposed (patient notified)
+//        │ patient: "I agree, choose a time" → books a free time of the offer's department and pays
+//        │          the price (cash at the clinic or online; fixed when the offer was made) → accepted.
+//        │          No clinic acceptance needed: the doctor asked for it.
 //        │ patient: "No thanks" (after a confirmation)                            → declined
 //        │ doctor:  withdraws it while nothing is booked                          → withdrawn
 //   If the booking's hold runs out (or it is cancelled) the offer can be booked again.
 //
-// Procedures never appear on public pages: the only way to book one is this offer.
+// Services never appear on public pages: the only way to book one is this offer. The platform's
+// commission (fixed with the offer, as platformFee) is paid by the clinic, never added to the price.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import * as offerModel from '../models/offer.model.js';
 import * as appointmentModel from '../models/appointment.model.js';
@@ -24,7 +26,7 @@ import { t } from '../locales/index.js';
 
 const OPEN = ['proposed', 'accepted'];
 
-/** What the patient pays: the offer's price + the site fee fixed with it. */
+/** The offer's money: the price the patient pays, the commission fixed with it, the clinic's share. */
 export const priceOfOffer = (offer) => settings.priceOf(offer.price, offer.platformFee);
 
 /**
@@ -34,7 +36,7 @@ export const priceOfOffer = (offer) => settings.priceOf(offer.price, offer.platf
 export async function propose(user, appointmentId, data, ip) {
   const consultation = await appointmentModel.findById(Number(appointmentId));
   await access.assertRecordAccess(user, consultation);
-  if (consultation.status !== 'completed') throw badRequest(t('offers.onlyAfterVisit'));
+  if (!['confirmed', 'completed'].includes(consultation.status) || consultation.offerId) throw badRequest(t('offers.onlyAfterVisit'));
 
   let service = null;
   if (data.serviceId) {

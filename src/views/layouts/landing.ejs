@@ -16,21 +16,14 @@
         <img src="/images/icon.svg" alt="" width="32" height="32">
         <span><%= appName %></span>
       </a>
-      <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
-        <%- include('../partials/lang-switch') %>
-        <% if (currentPath === '/business') { %>
-          <a class="l-nav__link" href="/"><%= t('landing.navExplore') %></a>
-          <a class="l-nav__link" href="#flow"><%= t('landing.navHow') %></a>
-          <a class="l-nav__link" href="#plans"><%= t('landing.navPlans') %></a>
-        <% } else if (!currentUser || currentUser.role === 'customer') { %>
-          <a class="l-nav__link is-always" href="/business"><%= t('nav.forBusinesses') %></a>
-        <% } %>
-        <% if (currentUser) { %>
-          <a href="<%= dashboardPath %>" class="l-btn l-btn-line l-btn-sm"><%= dashboardLabel %></a>
-        <% } else { %>
-          <a href="/login" class="l-btn l-btn-line l-btn-sm"><%= t('nav.login') %></a>
-        <% } %>
-      </nav>
+      <%
+        const landingLinks = currentPath === '/business'
+          ? [['/', t('landing.navExplore')], ['#flow', t('landing.navHow')], ['#pricing', t('landing.navPlans')]]
+          : !currentUser || currentUser.role === 'customer'
+            ? [...(currentUser ? [['/me', t('nav.myArea')]] : []), ['/business', t('nav.forBusinesses')]]
+            : [];
+      %>
+      <%- include('../partials/site-nav', { links: landingLinks, primary: currentUser ? [dashboardPath, dashboardLabel] : ['/login', t('nav.login')], logout: Boolean(currentUser && currentUser.role === 'customer') }) %>
     </div>
   </header>
 
@@ -58,7 +51,7 @@
           <ul>
             <li><a href="/business"><%= t('home.forBusinessCta') %></a></li>
             <li><a href="/register"><%= t('landing.ctaRegister') %></a></li>
-            <li><a href="/business#plans"><%= t('landing.plansTitle') %></a></li>
+            <li><a href="/business#pricing"><%= t('landing.plansTitle') %></a></li>
             <% if (!currentUser) { %><li><a href="/staff/login"><%= t('nav.staffLogin') %></a></li><% } %>
             <% if (mockNotifications) { %><li><a href="/dev/notifications"><%= t('auth.devLink') %></a></li><% } %>
           </ul>

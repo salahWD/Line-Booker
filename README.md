@@ -1,30 +1,36 @@
 # دوري — Appointment booking for clinics and health centres
 
-An Arabic-first (RTL), mobile-first web app (with an English version) where patients **book a visit at a clinic or health centre** and pay before they arrive. The whole app serves one flow:
+An Arabic-first (RTL), mobile-first web app (with an English version) where patients **book a diagnostic consultation at a clinic or health centre**. The whole app serves one flow:
 
 **Booking is a process of three steps:**
-1. **Service.** The patient picks one of the company's services (each has a USD price and belongs to one department). A company with a single service skips this step.
-2. **Day and time.** The patient picks a free day, then a free time of that service's department, and can add a note. A visitor is asked to log in here (phone + SMS code) and comes back with the same day and time selected.
-3. **Pay.** The time is **held** for a few minutes while the patient pays **the service price + the platform's booking fee ($1 by default)** to the **platform's Whish Money account** (link + QR code), then enters the transfer number. The **platform admin** checks the Whish account and approves (or rejects) the booking. Only then is it confirmed. Companies can see the payment status but never confirm it.
+1. **Department.** The patient picks a department of the clinic (for example "عيادة الأطفال"). Each department has its own **consultation price** (USD, 0 = free). A clinic with one department skips this step.
+2. **Day and time.** The patient picks a free day, then a free time of that department, and can add a note. A visitor is asked to log in here (phone + SMS code) and comes back with the same day and time selected.
+3. **Pay.** The time is **held** for a few minutes while the patient chooses how to pay the consultation price (the patient pays **the price only**, no site fee):
+   - **Cash at the clinic** (a per-clinic setting, on by default): the booking goes straight to the clinic.
+   - **Online:** a transfer to the **platform's Whish Money account** (link + QR code), then the transfer number. The **platform admin** checks the Whish account and approves (or rejects) the payment; then the booking goes to the clinic.
 
-A total of 0 confirms at once. One reminder reaches the patient **15 minutes before** the visit as a **push notification** (Firebase), with **SMS as the fallback**. After the start time the owner marks the visit **attended** or **no-show**.
+**The clinic accepts each booking.** A new booking waits on the clinic's overview ("بانتظار قبولك", with a badge in the menu) until the clinic **accepts** it (confirmed) or **declines** it (cancelled; refunded in full if it was paid online). A booking nobody decided on is cancelled at its start time. A free consultation goes straight to the clinic.
+
+One reminder reaches the patient **15 minutes before** the visit as a **push notification** (Firebase), with **SMS as the fallback** (the pay page says so). After the start time the owner marks the visit **attended** or **no-show**.
+
+**The platform's commission.** The clinic, never the patient, pays the platform **$0.50 per kept booking** (confirmed, completed or no-show; set in Admin → Settings and snapshotted on each booking). It is deducted from what the platform collected online for the clinic; for cash bookings the clinic owes it. Settlement shows the net per clinic.
 
 **Payment gateway.** The pay step goes through a payment-provider slot (`src/integrations/payment`). Today the only provider is `manual`: the Whish transfer + admin approval above. Whish Pay (Whish's merchant gateway, with a hosted checkout) needs merchant credentials and API documentation that Whish gives merchants on sign-up; once the platform has them, a gateway provider plugs into the same slot (see [Payments](#payments)).
 
-**Departments hold the free times.** A company has one or more departments (for example "عيادة الأطفال", "المختبر"). The owner opens free times per department; every service belongs to one department, and booking a service books a time of its department. A new company gets one department automatically.
+**Departments hold the free times and the consultation price.** A company has one or more departments (for example "عيادة الأطفال", "المختبر"). The owner opens free times per department. A new company gets one department automatically.
 
-**The main page is a search engine for companies.** `/` searches every live company by name, category, city, service or department, ranks them by **most booked**, **top rated** or **nearest**, and shows them all on a **map**. Each company has an Instagram-style **profile page** at `site.com/<company>`: logo, cover, description, contact links, opening hours, photos, map pin, its services by department with prices, and reviews.
+**The main page is a search engine for companies** (and the patient's home page). `/` searches every live company by name, category, city or department, ranks them by **most booked**, **top rated** or **nearest**, and shows them all on a **map** with a "my location" button that shows the patient's position and the clinics around it. The map is **Google Maps** when `GOOGLE_MAPS_API_KEY` is set, otherwise Leaflet + OpenStreetMap. Each company has an Instagram-style **profile page** at `site.com/<company>`: logo, cover, description, contact links, opening hours, photos, map pin, its departments with their consultation prices, and reviews.
 
 **A company is one place.** There are no branches: a company has one address and one set of opening hours. (Internally the place is still a `branches` row, one per company; nobody ever sees the word "branch".)
 
-**Companies sign up themselves.**
-1. `/business` explains the service to clinics and centres and lists the plans.
-2. A company registers at `/register`, chooses a plan and pays through the platform's Whish link.
-3. The platform admin checks the money arrived and approves the plan. The company dashboard opens and the company's link goes live (and it appears in search).
+**Companies sign up themselves, for free.** There are no plans: every clinic gets every feature.
+1. `/business` explains the service to clinics and centres and the $0.50 commission.
+2. A company registers at `/register` (company, owner, its place and one department).
+3. The platform admin reviews it and **approves** it (Admin → الشركات). The company's link goes live and it appears in search. Until then the owner can set up the clinic but nothing is public.
 
-**After the visit.** A first visit is a **consultation** (the services patients book themselves). After it, the doctor can set a **procedure** for that patient (from the company's private list, or typed in), with its details and price; the patient accepts and books a time (paying the procedure price + the fee), or declines. Procedures never appear on public pages.
+**After the consultation.** From the appointment page the doctor picks a **service** for that patient (from the clinic's private list, or typed in), with its details and price. The patient accepts and books a new appointment for it (paying the service price, cash or online), or declines. Services never appear on public pages.
 
-**Cancelling or moving a paid booking needs the company.** An unpaid hold can be cancelled or moved at once. A confirmed booking needs a request the company approves or rejects; a reschedule request already holds the new time. An approved (or company) cancellation of a paid booking is **refunded in full** (fee included): the admin sends it back through Whish and records the transfer number.
+**Cancelling or moving a confirmed booking needs the company.** An unpaid hold can be cancelled or moved at once. A confirmed booking needs a request the company approves or rejects; a reschedule request already holds the new time. An approved (or company) cancellation of a booking paid online is **refunded in full**: the admin sends it back through Whish and records the transfer number.
 
 **Arabic and English.** Every page has an "English / العربية" switch. The choice is kept in a cookie and on the account, so messages reach each person in their language. What companies write (names, descriptions) is shown as written.
 
@@ -61,24 +67,27 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 | Owner — fictional hospital in Beirut (`/arz-hospital`: pediatrics, cardiology, lab) | `owner@arz.test` | `Owner@2026` |
 | Owner — medical centre in Tripoli (`/hikma-center`: internal medicine, eye care) | `owner@hikma.test` | `Owner@2026` |
 | Owner — dental clinic in Achrafieh (`/dr-samir`, one department) | `owner@samir.test` | `Owner@2026` |
-| Owner — dermatology clinic in Byblos on the free trial, no history yet (`/rita-derma`) | `owner@rita.test` | `Owner@2026` |
-| Owner — nutrition clinic that just registered, plan request waiting | `owner@zahra.test` | `Owner@2026` |
+| Owner — dermatology clinic in Byblos, new, no history yet (`/rita-derma`) | `owner@rita.test` | `Owner@2026` |
+| Owner — nutrition clinic that just registered, waiting for the admin's approval | `owner@zahra.test` | `Owner@2026` |
 | Other owners: lab in Jounieh, physiotherapy in Saida, imaging in Zahle, clinics in Nabatieh | `owner@shifa.test`, `owner@saida.test`, `owner@zahle.test`, `owner@janoub.test` | `Owner@2026` |
 
-**Customers** log in at `/login` with a phone number and an SMS code. In development, SMS is mocked: the code appears in the server console and on **`/dev/notifications`**, which refreshes itself. The demo customer is **70 123 401** (محمد عيتاني). They have a procedure (an echocardiogram) set by the cardiologist after a past consultation and waiting for them, a confirmed cardiology appointment (with notes and a pending change request), a pediatrics booking waiting for the admin's payment check, an unpaid dentist booking on the pay step, and a lab booking whose payment was rejected.
+**Customers** log in at `/login` with a phone number and an SMS code. In development, SMS is mocked: the code appears in the server console and on **`/dev/notifications`**, which refreshes itself. The demo customer is **70 123 401** (محمد عيتاني). They have a service (an echocardiogram) set by the cardiologist after a past consultation and waiting for them, a confirmed cardiology appointment (with notes and a pending change request), a pediatrics booking waiting for the admin's payment check, an unpaid dentist booking on the pay step (cash or online), a cash booking the medical centre has not accepted yet, and a lab booking whose payment was rejected.
 
 ### Things to try
 
-- **Search:** `/` → type "أسنان", "مستشفى" or "جونية", switch between "الأكثر حجزاً", "الأعلى تقييماً" and "الأقرب إليك" (asks for the location), filter by category, and point at a row to light its pin on the map. On a phone the map is behind the "الخريطة" button.
-- **Company page:** `/arz-hospital` → services grouped by department, photos, reviews and info (hours, map, directions). "احجز موعداً" starts the booking.
-- **Book a visit:** `/book/dr-samir` → step 1 "تبييض الأسنان" → step 2 a day and a time → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3 shows the total ("service price + $1 booking fee"), the countdown, the Whish button and QR → enter a transfer number → "أرسل للتحقق". Then as admin `/admin/payments` → confirm.
-- **Departments and times:** Owner → "الأقسام والأوقات" → a department → "أنشئ الأوقات" for a date range, weekdays and hours; close a single time or a whole day. "قسم جديد" adds a department.
-- **Services:** Owner → "الخدمات" → add a service with its price and department; the side card shows what the patient pays.
-- **Today's agenda:** Owner (`owner@arz.test`) → the dashboard lists today's visits. Open one whose time has passed → "حضر" or "لم يحضر" (it can be corrected), or "إلغاء الموعد" with a reason for a future one.
-- **Owner profile:** Owner → "صفحة الشركة": description, category, contact links, logo, cover, up to 12 photos, and the map pin (click or drag; "استخدم موقعي الحالي").
-- **New company:** `/register` → choose "العيادة" → pay panel → transfer number. The dashboard stays on the plan page until the admin approves at `/admin/plan-requests`. The free trial plan activates at once.
-- **Settlement:** Admin → "تسوية الشركات": per company, what customers paid, the platform's fees and the company's share, with CSV export.
-- **Procedure after a consultation:** Owner (`owner@arz.test`) → today's agenda → the visit already marked "حضر" → "العملية بعد الكشف": pick "تخطيط صدى القلب (Echo)" or type one, see what the patient pays, "أرسل للمريض". As the patient (70 123 401) → "حجوزاتي" → the procedure card → pick a time → "أوافق، احجز هذا الوقت" → step 3, or "لا أريد هذه العملية".
+- **Search:** `/` → type "أسنان", "مستشفى" or "جونية", switch between "الأكثر حجزاً", "الأعلى تقييماً" and "الأقرب إليك" (asks for the location), filter by category, and point at a row to light its pin on the map. "موقعي" on the map shows where you are and the nearest clinics. On a phone the map is behind the "الخريطة" button.
+- **Company page:** `/arz-hospital` → departments with their consultation prices, photos, reviews and info (hours, map, directions). "احجز موعداً" starts the booking.
+- **Book a visit:** `/book/arz-hospital` → step 1 a department → step 2 a day and a time → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3: "سأدفع في العيادة" (cash), or the Whish button and QR → a transfer number → "أرسل للتحقق" (then as admin `/admin/payments` → confirm). Either way the booking then waits for the clinic.
+- **The clinic accepts:** Owner (`owner@arz.test`) → the overview lists "بانتظار قبولك" (the menu badge counts them; a toast appears when a new one arrives) → "قبول" or "رفض".
+- **Departments and times:** Owner → "الأقسام والأوقات" → a department → its consultation price, and "أنشئ الأوقات" for a date range, weekdays and hours; close a single time or a whole day. "قسم جديد" adds a department.
+- **Services:** Owner → "الخدمات": the clinic's private list the doctor picks from after a consultation.
+- **Today's agenda:** the overview also lists today's visits. One whose time has passed → "حضر" or "لم يحضر" (it can be corrected); open a future one for "إلغاء الموعد" with a reason.
+- **Cash or not:** Owner → "الإعدادات" → "قبول الدفع نقداً في العيادة".
+- **Owner profile:** Owner → "ملف العيادة": description, category, contact links, logo, cover, up to 12 photos, and the map pin (click or drag; "استخدم موقعي الحالي").
+- **New company:** `/register` → the dashboard opens with a "waiting for approval" notice; as admin → "الشركات" → "موافقة" (`owner@zahra.test` is waiting already).
+- **Settlement:** Admin → "تسوية الشركات": per company, kept bookings, what was collected online, cash bookings, the commission and the net (negative = the clinic owes the platform), with CSV export.
+- **Service after a consultation:** Owner (`owner@arz.test`) → open a confirmed or attended visit → pick "تخطيط صدى القلب (Echo)" or type one, see the price, "أرسل للمريض". As the patient (70 123 401) → "حجوزاتي" → the service card → pick a time → accept → step 3, or decline.
+- **Reports:** Owner → "التقارير": per department, consultations and services done, online and cash income, the commission and the clinic's share.
 - **Cancel and change requests:** Owner → "طلبات الإلغاء والتغيير" (the badge counts them) → approve or reject with a reason. As the patient, a confirmed booking shows "اطلب الإلغاء" / "اطلب تغيير الموعد"; an unpaid hold is cancelled at once (after a confirmation dialog).
 - **Refunds:** Admin → "مبالغ للإرجاع": cancelled paid bookings, the full amount to send back through Whish, then the transfer number.
 - **English:** the globe button in any header switches the whole site (`/lang/en`, `/lang/ar`).
@@ -98,7 +107,7 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 | Sessions | `express-session` stored in MySQL (`src/config/sessionStore.js`) |
 | Payments | Replaceable provider (`src/integrations/payment`): `manual` = Whish transfer + admin approval |
 | Push | **Firebase Cloud Messaging** (firebase-admin + web SDK from gstatic) |
-| Maps | **Leaflet 1.9** (served from `node_modules`) with OpenStreetMap tiles, darkened in CSS; the tile URL is configurable (`MAP_TILE_URL`) |
+| Maps | **Google Maps** (Maps JavaScript API) when `GOOGLE_MAPS_API_KEY` is set; otherwise **Leaflet 1.9** (served from `node_modules`) with OpenStreetMap tiles (`MAP_TILE_URL`). One interface in `public/js/maps.js` |
 | SMS | Replaceable adapter: development **mock** and **Twilio** |
 
 Vite is not used: the Tailwind CLI builds the CSS, and the browser loads native ES modules. Alpine, GSAP, Chart.js, Leaflet and the fonts are served directly from `node_modules` (`/vendor/*`, `/fonts`).
@@ -138,14 +147,13 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 |---|---|
 | `access.service` | Company isolation: admin = all, owner = own company. Anything else is answered with **404**. |
 | `site.service` | The company's one place (opening hours, holidays, booking rules) and its departments. A new company gets both. |
-| `catalog.service` | Services and their prices (what patients book, each in one department). |
+| `catalog.service` | The clinic's private services and their prices (what the doctor offers after a consultation). |
 | `availability.service` | Slot generator, the owner's day view, and the bookable days and times. |
-| `appointment.service` | Hold (with the price snapshot), expiry, cancel, reschedule, attendance, day close, the 15-minute reminder. |
-| `offer.service` | Procedures the doctor sets after a consultation: propose, withdraw, the patient's book / decline. |
+| `appointment.service` | Hold (with the price snapshot), cash choice, the clinic's accept / decline, expiry, cancel, reschedule, attendance, day close, the 15-minute reminder. |
+| `offer.service` | Services the doctor sets after a consultation: propose, withdraw, the patient's book / decline. |
 | `change-request.service` | Cancel and reschedule requests on confirmed bookings: request, withdraw, approve, reject, expiry at the start time. |
 | `payment.service` | The pay step (through the payment provider), transfer submission (a transaction number is used once), admin confirm/reject, the refund queue. |
-| `business.service` | Sign-up, the public profile (details, logo, cover, photos, map pin), admin company management. |
-| `plan.service` | Plans, plan requests, admin approval. |
+| `business.service` | Sign-up, the admin's approval, the public profile (details, logo, cover, photos, map pin), admin company management. |
 | `notification.service` | Outbox, push → SMS fallback, delivery tracking. |
 | `note.service`, `review.service`, `report.service`, `audit.service` | Notes with visibility rules, reviews, reports, audit log. |
 
@@ -155,9 +163,9 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 
 | Step | URL | What happens |
 |---|---|---|
-| 1. Service | `/book/<company>` | Services grouped by department, each with its duration and total (price + fee). Skipped when there is one service. |
-| 2. Day and time | `/book/<company>/<serviceId>?date=` | Free days as chips, then free times grouped into morning / afternoon / evening, an optional note, and a bar with the total and "تابع إلى الدفع". Posting it holds the time. A visitor goes to `/login?next=…` and comes back with `&slot=` preselected. |
-| 3. Pay | `/me/appointments/<ref>/pay` | The total and its breakdown, the hold countdown, and the payment provider's panel. After the transfer number is sent, the page closes and the booking waits for the admin. |
+| 1. Department | `/book/<company>` | The departments with their consultation prices and next free day. Skipped when there is one department. |
+| 2. Day and time | `/book/<company>/<departmentId>?date=` | Free days as chips, then free times grouped into morning / afternoon / evening, an optional note, and a bar with the total and "تابع إلى الدفع". Posting it holds the time. A visitor goes to `/login?next=…` and comes back with `&slot=` preselected. |
+| 3. Pay | `/me/appointments/<ref>/pay` | The price, the hold countdown, "pay cash at the clinic" (when the clinic accepts cash) and the payment provider's panel, plus the 15-minute reminder note. After either choice the page closes and the booking waits (for the admin's payment check, then the clinic). |
 
 A stepper on top shows where the patient is; done steps link back. "حجوزاتي" (`/me`) shows the next visit as a large card (with "ادفع الآن" while it is unpaid), the other upcoming bookings, and the past ones folded away.
 
@@ -165,11 +173,16 @@ A stepper on top shows where the patient is; done steps link back. "حجوزات
 
 ```
 step 2 ──hold()──▶ held + unpaid ──(hold minutes pass)──▶ expired (time released)
+                      │ patient chooses cash ─────────────────────────▶ pending + at_clinic (cash)
                       │ patient sends the transfer number (+ optional receipt)
                       ▼
                    held + awaiting_verification   (time stays reserved, no expiry)
-                      │ platform admin confirms ─▶ confirmed + payment confirmed (who/when recorded)
+                      │ platform admin confirms ─▶ pending + payment confirmed (who/when recorded)
                       │ platform admin rejects  ─▶ cancelled + payment rejected (time released)
+pending ─clinic accepts─▶ confirmed
+        ─clinic declines─▶ cancelled (refund_due when paid online)
+        ─start time passes undecided─▶ cancelled (refund_due when paid online)
+(a free consultation goes straight to pending; a booking for a service the patient accepted skips pending)
 confirmed ─after the start, owner marks─▶ completed (attended) ─▶ 1 review
                                        ─▶ no_show          (the owner can correct either)
 held + unpaid ─patient cancels or moves it (after a confirmation)─▶ cancelled / moved
@@ -184,50 +197,46 @@ past days ─day close─▶ unmarked confirmed visits count as completed
 - **Free times** are open, future, not full, and at least the company's minimum notice away; times of an inactive department or a hidden service are never offered.
 - **Reschedule** moves the reservation to another free time of the same department atomically and keeps the payment. On a confirmed booking it goes through a request: the new time is reserved when the request is sent and released if it is not approved.
 - **While the admin checks a transfer** the booking can be neither cancelled nor moved.
-- **Procedures.** `procedure_offers` (one open offer per consultation, after the visit is completed) snapshot the name, price and fee; booking one uses the same hold and pay steps as a consultation, in the department the doctor chose. If the hold expires, the offer stays open.
+- **Services after a consultation.** `procedure_offers` (one per consultation, once it is confirmed or completed) snapshot the name and price; booking one uses the same hold and pay steps as a consultation, in the department the doctor chose, and is confirmed without a second acceptance. If the hold expires, the offer stays open.
 - **Attendance** can only be marked after the start time; a hold that was never paid can't be marked.
 - **Reminder.** One reminder, `REMINDER_MINUTES_BEFORE` (15) minutes before the appointment, claimed with a conditional update so it is sent once. A booking confirmed inside that window gets none.
 
 ## Payments
 
-- **Price** = the service price + the platform fee (`platform_settings.platform_fee`, $1 by default, set in Admin → Settings). Both are **snapshotted on the appointment** (`service_name`, `service_price`, `platform_fee`, `amount_due`), so later price changes never touch a booking. A total of 0 confirms at once.
+- **Price** = the department's consultation price (or the service price for a service the doctor offered). The patient pays exactly that. The **commission** (`platform_settings.platform_fee`, $0.50 by default, Admin → Settings) is the clinic's cost. Both are **snapshotted on the appointment** (`service_name`, `service_price`, `platform_fee` = the commission, `amount_due` = the price, `payment_method` = cash or online), so later changes never touch a booking.
 - **The manual provider** (`PAYMENT_PROVIDER=manual`, the default) shows the **platform's Whish link exactly as saved**, as a button and a QR code, the exact amount, and the admin's extra instructions. The URL is never modified and the amount is never assumed to be pre-filled.
   - Clicking the link or sending a receipt **never** marks anything as paid: only the platform admin does, at `/admin/payments`.
   - Receipts are checked by their bytes (jpeg/png/webp/pdf, ≤ 5 MB), stored outside `public/` with random names, and visible only to the admin and the uploader.
 - **Connecting a gateway (Whish Pay).** We found no public developer documentation from Whish; its merchant gateway ("Whish Pay", a hosted checkout with a payment-status check) is set up with Whish as a merchant, which gives the credentials and the API details. Third-party plugins show it exists: a [Whish Pay app for Shopify](https://apps.shopify.com/whishpay) published by WHISH SAL, an [Odoo payment module](https://apps.odoo.com/apps/modules/19.0/payment_whish) that redirects to a Whish checkout and verifies each payment's status, and a [WooCommerce plugin](https://wordpress.org/plugins/codnloc-payment-gateway-for-whish-money/) that goes through a third-party service. With credentials in hand: add `src/integrations/payment/<name>.provider.js` whose `checkout()` returns `{ kind: 'redirect', url }`, add a return/callback route that verifies the payment with Whish and then confirms the booking, and register the provider in `integrations/payment/index.js` and `PAYMENT_PROVIDER`.
-- **A transaction number is accepted once** (across bookings and plan requests, unless the earlier one was rejected). The receipt image is optional; the admin page flags payments without one.
-- **Refunds.** Cancelling a paid booking (approved request or the company's own cancel) sets `refund_due`; Admin → "مبالغ للإرجاع" lists them, the admin sends the whole amount (fee included) through Whish and records the transfer number (`refunded`). A booking cancelled while its transfer was being checked becomes `refund_due` if the admin then confirms the money. Refunded bookings are left out of the settlement.
+- **A transaction number is accepted once** (unless the earlier payment was rejected). The receipt image is optional; the admin page flags payments without one.
+- **Refunds.** Cancelling a booking paid online (approved request, the company's own cancel or decline, or a booking left undecided) sets `refund_due`; Admin → "مبالغ للإرجاع" lists them, the admin sends the whole amount through Whish and records the transfer number (`refunded`). A booking cancelled while its transfer was being checked becomes `refund_due` if the admin then confirms the money. Refunded bookings are left out of the settlement.
 - **No wallet, balances or automatic transfers.** Refunds and the payouts to companies are done by hand.
-- **Settlement** (Admin → "تسوية الشركات"): per company, the number of paid bookings, what customers paid, the platform's fees and the company's share (paid − fees), with CSV export.
+- **Settlement** (Admin → "تسوية الشركات"): per company over a period, the kept bookings (confirmed, completed, no-show), what the platform collected online, the cash bookings, the commission ($0.50 × kept bookings) and the **net** = online − commission. A negative net is what the clinic owes the platform. CSV export.
 
 ## Search, map and company pages
 
-- **Search (`/`).** One query (`business.model.searchPublic`) returns the live companies for both the list and the map: words match the name, description, city, address, a service or a department name, and category words ("مستشفى", "أسنان"…) match the category. Filter by category chips.
+- **Search (`/`).** One query (`business.model.searchPublic`) returns the live companies for both the list and the map: words match the name, description, city, address or a department name (never the private services), and category words ("مستشفى", "أسنان"…) match the category. Filter by category chips.
 - **Ranking.** "الأكثر حجزاً" sorts by paid bookings. "الأعلى تقييماً" uses a **Bayesian average** (prior 3.5, weight 5), so two 5-star reviews don't outrank eighty 4.6s; companies without reviews come last and show "جديد". "الأقرب إليك" asks the browser for the location (rounded to ~100 m in the URL) and sorts by distance; companies without a map pin come last.
 - **Stats** (`bookings_count`, `rating_avg`, `rating_count` on `businesses`) are refreshed by the job sweep and right after a review is written.
-- **Map.** Leaflet with pins drawn in CSS. Pointing at a result lights its pin, and the popup links to the company. On a phone the map is a toggle ("الخريطة").
-- **Company page (`/<company>`).** Cover, logo, name, category, city, open/closed now, today's hours, description, links (directions, Instagram, Facebook, website; the phone is for the platform only, patients book through the site), stats (bookings, rating, next free time), the "احجز موعداً" button, then tabs: services by department with prices and the next free day, photos, reviews, and info (weekly hours, cancellation policy, map, Google Maps link).
+- **Map.** Google Maps when `GOOGLE_MAPS_API_KEY` is set (`public/js/maps-google.js`), otherwise Leaflet with pins drawn in CSS (`maps-leaflet.js`); `maps.js` drives both through one interface, and falls back to Leaflet if Google refuses the key. Pointing at a result lights its pin, and the popup links to the company. "موقعي" asks for the location and shows the patient's dot with the nearest clinics. On a phone the map is a toggle ("الخريطة").
+- **Getting a Google Maps key.** In the Google Cloud console: create a project, enable billing and the **Maps JavaScript API**, create an API key, and restrict it to **HTTP referrers** (`https://your-domain/*`) and to the Maps JavaScript API only. Put it in `GOOGLE_MAPS_API_KEY` (both hPanel and `~/dawri/.env` on Hostinger). The map pages (and only they) then allow Google's scripts, styles and images in the CSP.
+- **Company page (`/<company>`).** Cover, logo, name, category, city, open/closed now, today's hours, description, links (directions, Instagram, Facebook, website; the phone is for the platform only, patients book through the site), stats (bookings, rating, next free time), the "احجز موعداً" button, then tabs: departments with their consultation prices and the next free day, photos, reviews, and info (weekly hours, cancellation policy, map, Google Maps link).
 - **Owner profile editor** (`/owner/profile`): details and category, contact links, the map pin (click or drag; "use my location"), logo, cover and up to 12 photos (jpeg/png/webp, checked by their bytes, random names, served from `/media`).
 
-## Companies, plans and company links
+## Companies, approval and company links
 
 ```
 /register ──▶ company + owner account + its place + one department
-   │          (no plan yet: nothing public, the dashboard shows only "خطتي")
-   │ choose a plan → Whish link + QR → transfer reference (+ optional proof)
+   │          (not approved yet: nothing public; the owner can set everything up)
+   │ platform admin → "الشركات" → approve (audited)
    ▼
-plan request: pending (one per business at a time)
-   │ platform admin checks the Whish account ─▶ approve → plan active until its expiry date,
-   │                                             company pages and bookings go live
-   │                                          ─▶ reject (reason shown to the owner)
-   ▼
-renewing the same plan early extends it from its current end date. Price 0 = activated at once.
+approved: the company link and bookings go live and it appears in search
 ```
 
-- **Plans** are managed by the admin (`/admin/plans`): name, price, currency and duration in days (empty = never expires).
-- **Live company** = active (not suspended) + approved plan that has not expired. Search, public pages and bookings require it. When a plan expires, the company link stops and the owner is asked to renew.
+- **No plans.** Every clinic has every feature; the platform earns the per-booking commission. Migration `0008` marks the companies that had a plan as approved; `0009_remove_plans` then drops the plan tables.
+- **Live company** = active (not suspended) + approved (`businesses.approved_at`). Search, public pages and bookings require it.
 - **Company links** live at the site root. Words the site uses (`login`, `admin`, `register`…) are reserved. Old `/b/<place>` and `/<company>/<anything>` links redirect (301) to the company link; the old take-a-number pages (`/t/…`, `/display/…`, `/operator`) answer 404.
-- The admin can still create a company directly and give it a plan (no payment request).
+- A company the admin creates directly is approved at once.
 
 ## Notes, reviews, reports
 
@@ -238,12 +247,12 @@ renewing the same plan early extends it from its current end date. Price 0 = act
 
   Visibility is enforced in `note.service` / `appointment.service.customerView`.
 - **Reviews.** One per completed appointment (unique constraint), with an owner reply. They are shown on the company page and feed its rating in search.
-- **Reports** (owner): appointments per service, attended, no-shows, cancellations and expiries, attendance rate, and expected and admin-confirmed income per service (the platform fee is not the company's income). Filters are date range and department, with Chart.js charts and CSV exports. The CSVs have a UTF-8 BOM so Excel shows Arabic correctly, and formula injection is neutralised.
+- **Reports** (owner): per department, appointments, attended, no-shows, cancellations and expiries, attendance rate, the work done (consultations and services completed), and income online and in cash, the commission and the clinic's share. Filters are date range and department, with Chart.js charts and CSV exports. The CSVs have a UTF-8 BOM so Excel shows Arabic correctly, and formula injection is neutralised.
 
 ## Notifications
 
 - **Outbox pattern.** Notification rows are written inside the business transaction and sent right after commit. A failed attempt is retried by the job sweep with backoff (15 s, 30 s, 1 min, 2 min; 5 tries). Statuses are `queued → sending → sent → delivered/failed`. A row stuck in `sending` (e.g. the app restarted mid-send) is retried after 10 minutes.
-- **What is sent:** the hold (with the pay link), transfer received, confirmed, rejected, expired, cancelled by the company, a procedure set by the doctor, the decision on a cancel or change request, a refund sent, and the 15-minute reminder. Each goes out in the recipient's language.
+- **What is sent:** the hold (with the pay link), transfer received, accepted or declined by the clinic, rejected, expired, cancelled by the company, a procedure set by the doctor, the decision on a cancel or change request, a refund sent, and the 15-minute reminder. Each goes out in the recipient's language.
 - **OTP.** 6 digits, HMAC-hashed, 5-minute validity, 5 attempts, 60 s resend cooldown, 5 per hour per phone, plus a per-IP rate limit. The SMS text is redacted in the log, and the plaintext is wiped once sent.
 - **SMS providers** (`SMS_PROVIDER`):
   - `mock` (**development only — nothing is sent**; see the console and `/dev/notifications`).
@@ -264,9 +273,9 @@ renewing the same plan early extends it from its current end date. Price 0 = act
 - **Sessions** are stored in MySQL: httpOnly, SameSite=Lax, secure in production, regenerated at login. Staff sessions last 12 h, customer sessions 30 days.
 - **CSRF** uses a synchronizer token (hidden `_csrf` field or the `X-CSRF-Token` header). Multipart uploads are verified right after parsing.
 - **Rate limits** apply to login, OTP, sign-up, booking, uploads and the JSON APIs. They are kept in memory; use a shared store if you run several instances.
-- **Strict CSP** via helmet: no inline scripts and no `eval` (that is why the Alpine **CSP build** is used); page data is passed in escaped `data-*` attributes.
+- **Strict CSP** via helmet: no inline scripts and no `eval` (that is why the Alpine **CSP build** is used); page data is passed in escaped `data-*` attributes. With a Google Maps key, the map pages alone get Google's additions (its scripts, inline styles, images and fonts).
 - **Passwords** are hashed with bcrypt; there are no stack traces in production responses.
-- **Audit log** covers platform settings, companies, profile and hours changes, departments, services, slot bulk actions, payment decisions, plans, company cancellations and review replies.
+- **Audit log** covers platform settings, companies, profile and hours changes, departments, services, slot bulk actions, payment decisions, company approvals, the clinic's accept / decline, company cancellations and review replies.
 
 ## Scripts
 
@@ -285,7 +294,7 @@ renewing the same plan early extends it from its current end date. Price 0 = act
 
 ## Critical-workflow checks
 
-`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **71 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
+`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **77 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
 
 - **Company isolation:** another company's owner gets 404 on a department, its times, an appointment (view, cancel, attendance) and its notes; an owner reaches only their company's one place and departments; a patient can't open someone else's booking.
 - **Simultaneous bookings:** 20 parallel bookings on a capacity-1 time → exactly 1 succeeds; on capacity 3 → exactly 3. Expired holds, rejected payments and cancellations (by the patient or the company) release the time.
@@ -293,25 +302,26 @@ renewing the same plan early extends it from its current end date. Price 0 = act
 - **Attendance:** not before the start time; attended ↔ no-show can be corrected; an unpaid hold can't be marked; the day close completes unmarked past visits, not today's.
 - **Note privacy:** patients never receive internal notes and cannot write internal or shared ones.
 - **Payment permissions:** sending a transfer only sets "awaiting verification" and stops the hold's expiry; patient and owner cannot confirm; the admin confirms once, and who and when are recorded and audited; the pay step offers the Whish transfer with the exact amount.
-- **Plans, places, departments:** a new company is not public until its plan is approved, and only one request can wait; owners can't approve; approval sets the expiry; a new company gets exactly one place (named like it) with one department, even on parallel first visits; reserved words can't be company links.
-- **Booking steps over HTTP:** the company page lists services by department; step 1 and step 2 render with the stepper and the free time; one service skips step 1; a visitor is sent to the login with the day and time kept; after the SMS code the time is still selected and the hold leads to step 3; sending the transfer leaves the booking awaiting the admin and closes step 3; old links redirect (301) and take-a-number pages are 404; search finds a company by a service or department name.
-- **Services and prices:** a booking keeps service price + platform fee after the price changes; another company's owner can't open or edit a service or sell in someone else's department; a hidden service can't be booked; settlement's company share + platform fees = what customers paid, and only the admin sees it; the owner's report counts attendance and never another company's data.
-- **Search ranking:** stats count paid bookings and ratings; "most booked", "top rated" (Bayesian, unrated last) and "nearest" (no pin last) order correctly; companies without a live plan never show.
+- **Approval, places, departments:** a new company is not public until the admin approves it; owners can't approve, approving twice is refused, and it is audited; unapproved and suspended companies are hidden; a new company gets exactly one place (named like it) with one department, even on parallel first visits; reserved words can't be company links.
+- **Booking steps over HTTP:** the company page lists departments; step 1 and step 2 render with the stepper and the free time; one department skips step 1; the pay page offers cash; a visitor is sent to the login with the day and time kept; after the SMS code the time is still selected and the hold leads to step 3; sending the transfer leaves the booking awaiting the admin and closes step 3; old links redirect (301) and take-a-number pages are 404; search finds a company by a department name, never by a private service.
+- **Prices and commission:** the patient pays the price only; a booking keeps its price and commission after changes; a free consultation goes to the clinic without payment; another company's owner can't open or edit a service or use someone else's department; settlement net = online − commission on kept bookings, and only the admin sees it; the owner's report is per department and never shows another company's data.
+- **The clinic's decision:** accept and decline (404 for another clinic's owner, 409 twice); declining a paid booking makes it refund_due; cash is refused when the clinic turned it off; an undecided booking is cancelled at its start; `/owner/live` is for owners only.
+- **Search ranking:** stats count paid bookings and ratings; "most booked", "top rated" (Bayesian, unrated last) and "nearest" (no pin last) order correctly; unapproved companies never show.
 - **Reminder:** a confirmed appointment gets one reminder inside the 15-minute window, never twice, and none before it.
 - **Login keeps the booking:** a wrong code keeps the visitor on the code page; the right code holds the chosen time and lands on step 3.
 - **Transaction numbers:** a number already used is refused; a transfer without a receipt image is accepted for review; nothing is confirmed without the admin.
-- **Procedures:** not bookable from public pages (direct link → 404); an offer only after a completed visit, invisible to other patients and companies, with the price kept.
+- **Services after a consultation:** not bookable from public pages (direct link → 404); an offer only after a confirmed or completed visit, once, invisible to other patients and companies, with the price kept; booking it in cash confirms it.
 - **Requests and refunds:** approve, reject and withdraw; two requests on the same last time; times released exactly once; a request expires at the start; refunds stay out of settlement and only the admin records them.
 - **Translations:** `en.js` has exactly the keys of `ar.js`.
 
 ## Assumptions & limitations
 
-- **Region:** Lebanon. The default timezone is `Asia/Beirut` (configurable per company), service prices are in USD (plans may be USD or LBP), phones are normalised to E.164 (default country LB), and Western digits are used.
+- **Region:** Lebanon. The default timezone is `Asia/Beirut` (configurable per company), prices are in USD, phones are normalised to E.164 (default country LB), and Western digits are used.
 - **Languages:** Arabic (default) and English. All strings are in `src/locales/ar.js` and `en.js`; what companies write is not translated.
 - **Appointments** are always a date and a time. The take-a-number lines of the first version were removed.
 - **Ownership:** one company per owner, one place per company (no branches), no staff accounts.
 - **Categories** are a fixed list, healthcare first (`COMPANY_CATEGORIES` in `config/constants.js`, names in the locale file).
-- **Map tiles** come from OpenStreetMap's public servers by default, which are meant for light use only and block requests without a Referer (the tiles send the site's origin; pages send none). Before real traffic, set `MAP_TILE_URL` to a tile provider you have an account with.
+- **Map tiles** (without a Google key) come from OpenStreetMap's public servers by default, which are meant for light use only and block requests without a Referer (the tiles send the site's origin; pages send none). Before real traffic, set `MAP_TILE_URL` to a tile provider you have an account with.
 - **Whish Money** is a manual transfer + admin approval until the platform gets Whish Pay merchant credentials (see [Payments](#payments)). The seed uses a **placeholder link**, so set the real one in Admin → Settings.
 - **Mocked or untested:** SMS is mocked in development. Twilio is implemented from its REST docs but **not tested against a live account**. Push runs as a mock until the Firebase credentials are set.
 - **Rate limiting** is in memory, which suits one Node process (how shared hosting runs it).

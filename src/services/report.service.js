@@ -22,7 +22,7 @@ export function normalizePeriod({ from, to }) {
 
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
 
-/** Full owner report: per service tables, totals and daily chart series. */
+/** Full owner report: per department tables, totals and daily chart series. */
 export async function ownerReport(user, query) {
   access.assertOwnerOf(user, user.businessId);
   const period = normalizePeriod(query);
@@ -55,11 +55,14 @@ export async function ownerReport(user, query) {
     totals: {
       appointments: sum(appointments, 'total'),
       completed: sum(appointments, 'completed'),
+      consultationsDone: sum(appointments, 'consultations_done'),
+      servicesDone: sum(appointments, 'services_done'),
       noShow: sum(appointments, 'no_show'),
       cancelled: sum(appointments, 'cancelled'),
       expired: sum(appointments, 'expired'),
       attendanceRate: pct(sum(appointments, 'completed'), attendedBase),
-      income: sum(fees, 'confirmed'),
+      income: sum(fees, 'share'),
+      commission: sum(fees, 'commission'),
     },
     daily,
   };

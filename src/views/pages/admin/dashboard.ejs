@@ -11,10 +11,18 @@
     </a>
   </li>
   <li>
-    <a href="/admin/plan-requests" class="row-link">
-      <%- icon('inbox', 'text-gold') %>
-      <span class="flex-1 font-semibold"><%= t('admin.planRequests') %></span>
-      <span class="num font-display text-3xl font-semibold <%= pendingPlans ? 'text-warn' : 'text-faint' %>"><%= pendingPlans || 0 %></span>
+    <a href="/admin/refunds" class="row-link">
+      <%- icon('banknote', 'text-gold') %>
+      <span class="flex-1 font-semibold"><%= t('refunds.title') %></span>
+      <span class="num font-display text-3xl font-semibold <%= refundsDue ? 'text-warn' : 'text-faint' %>"><%= refundsDue %></span>
+      <%- icon('chevron-fwd') %>
+    </a>
+  </li>
+  <li>
+    <a href="/admin/businesses" class="row-link">
+      <%- icon('building', 'text-gold') %>
+      <span class="flex-1 font-semibold"><%= t('admin.clinicsAwaiting') %></span>
+      <span class="num font-display text-3xl font-semibold <%= awaitingClinics ? 'text-warn' : 'text-faint' %>"><%= awaitingClinics %></span>
       <%- icon('chevron-fwd') %>
     </a>
   </li>

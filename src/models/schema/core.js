@@ -6,32 +6,11 @@ import {
   mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
   index, uniqueIndex, unique, check,
 } from 'drizzle-orm/mysql-core';
-import { roleEnum, currencyEnum, planRequestStatusEnum, languageEnum } from './enums.js';
+import { roleEnum, languageEnum } from './enums.js';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
 
-// Subscription plans offered to businesses (managed by the platform admin).
-export const plans = mysqlTable(
-  'plans',
-  {
-    id: id(),
-    name: varchar({ length: 80 }).notNull(),
-    description: text(),
-    price: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
-    currency: currencyEnum().notNull().default('USD'),
-    durationDays: int(), // null = never expires
-    isActive: boolean().notNull().default(true),
-    sortOrder: smallint().notNull().default(0),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    check('plans_price_non_negative', sql`${t.price} >= 0`),
-    check('plans_duration', sql`${t.durationDays} is null or ${t.durationDays} >= 1`),
-  ],
-);
-
-// A company. It is live (public profile, bookings) while it is active AND has an approved
-// plan that has not expired. Each company has exactly one place of business (its `branches` row,
+// A company. It is live (public profile, search, bookings) once the platform admin approved it,
+// for as long as it is active (there are no plans: every company has every feature). Each company has exactly one place of business (its `branches` row,
 // created with it), so customers only ever see "the company".
 export const businesses = mysqlTable(
   'businesses',
@@ -54,9 +33,8 @@ export const businesses = mysqlTable(
     ratingAvg: decimal({ precision: 3, scale: 2 }),
     ratingCount: int().notNull().default(0),
     isActive: boolean().notNull().default(true),
-    planId: int().references(() => plans.id),
-    planStartedAt: ts(),
-    planExpiresAt: ts(), // null with a plan = never expires
+    // Set when the platform admin approves the company: from then on it is in search and bookable.
+    approvedAt: ts(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -104,35 +82,6 @@ export const users = mysqlTable(
   ],
 );
 
-// "I want this plan" + the Whish transfer details. The platform admin checks the money arrived
-// in the platform's Whish account, then approves (plan activated) or rejects (reason shown).
-// One pending request per business at a time (generated flag inside a unique index).
-export const planRequests = mysqlTable(
-  'plan_requests',
-  {
-    id: id(),
-    businessId: int().notNull().references(() => businesses.id),
-    planId: int().notNull().references(() => plans.id),
-    requestedById: int().notNull().references(() => users.id),
-    amount: decimal({ precision: 12, scale: 2 }).notNull(),
-    currency: currencyEnum().notNull(),
-    status: planRequestStatusEnum().notNull().default('pending'),
-    transactionRef: varchar({ length: 80 }),
-    proofPath: varchar({ length: 255 }),
-    proofMime: varchar({ length: 60 }),
-    proofSize: int(),
-    reviewedById: int().references(() => users.id),
-    reviewedAt: ts(),
-    reviewNote: text(),
-    createdAt: createdAt(),
-    pendingFlag: tinyint().generatedAlwaysAs(sql.raw(`(case when status = 'pending' then 1 end)`), { mode: 'stored' }),
-  },
-  (t) => [
-    uniqueIndex('plan_requests_one_pending').on(t.businessId, t.pendingFlag),
-    index('plan_requests_status_idx').on(t.status, t.createdAt),
-  ],
-);
-
 // Exactly one row (id = 1): the platform's own Whish Money link and payment rules.
 export const platformSettings = mysqlTable(
   'platform_settings',
@@ -141,8 +90,9 @@ export const platformSettings = mysqlTable(
     whishPaymentUrl: text(),
     paymentInstructions: text(),
     defaultHoldMinutes: int().notNull().default(30),
-    // Added to every booking's service price (USD): the platform's share of each booking.
-    platformFee: decimal({ precision: 12, scale: 2 }).notNull().default('1.00'),
+    // The platform's commission on every confirmed booking (USD). The company pays it, not the
+    // patient: it comes out of the company's share at settlement (or is owed for cash bookings).
+    platformFee: decimal({ precision: 12, scale: 2 }).notNull().default('0.50'),
     updatedById: int().references(() => users.id),
     updatedAt: updatedAt(),
   },
@@ -171,6 +121,8 @@ export const branches = mysqlTable(
     bookingWindowDays: int().notNull().default(30),
     cancellationCutoffHours: int().notNull().default(24),
     allowReschedule: boolean().notNull().default(true),
+    // Customers may choose to pay cash at the clinic instead of a Whish transfer.
+    acceptCash: boolean().notNull().default(true),
     cancellationPolicyText: text(),
     isActive: boolean().notNull().default(true),
     createdAt: createdAt(),

@@ -41,6 +41,7 @@ export const siteSettings = z.object({
   minNoticeMinutes: int(0, 10_080),
   bookingWindowDays: int(1, 60),
   allowReschedule: checkbox,
+  acceptCash: checkbox,
   cancellationPolicyText: optionalText(1000),
 });
 
@@ -66,13 +67,15 @@ export const holiday = z.object({ date: isoDate, reason: optionalText(120) });
 export const department = z.object({
   name: requiredText(120),
   description: optionalText(300),
+  // What a consultation in this department costs the patient (USD).
+  consultationPrice: z.coerce.number().min(0, 'validation.priceNegative').max(100_000).transform((v) => v.toFixed(2)),
   sortOrder: int(0, 100).catch(0),
   isActive: checkbox,
 });
 
-// ── Owner: services (price in USD; customers pay it + the platform fee) ──
+// ── Owner: services (price in USD; the doctor offers them, customers never pick one) ──
 export const service = z.object({
-  kind: z.enum(SERVICE_KINDS).catch('consultation'),
+  kind: z.enum(SERVICE_KINDS).catch('procedure'),
   name: requiredText(120),
   description: optionalText(500),
   price: z.coerce.number().min(0, 'validation.priceNegative').max(100_000).transform((v) => v.toFixed(2)),
@@ -115,24 +118,7 @@ export const business = z.object({
   ownerEmail: z.string().trim().toLowerCase().email('validation.invalidEmail'),
   ownerPhone: optionalPhone,
   ownerPassword: z.string().min(8, 'validation.password8').max(200),
-  // Optional: start the business on a plan right away (no payment request).
-  planId: optionalInt(1, 2_147_483_647),
 });
-
-// ── Platform admin: plans ──────────────────────────────────────
-export const plan = z.object({
-  name: requiredText(80),
-  description: optionalText(500),
-  price: money,
-  currency: z.enum(CURRENCIES),
-  durationDays: optionalInt(1, 3650),
-  sortOrder: int(0, 1000),
-  isActive: checkbox,
-});
-
-export const planReject = z.object({ reason: requiredText(300) });
-
-export const planPayment = z.object({ transactionRef: optionalText(80) });
 
 export const platformSettings = z.object({
   whishPaymentUrl: z

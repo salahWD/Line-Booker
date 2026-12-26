@@ -1,12 +1,10 @@
-// Companies: owners register them themselves (then pick a plan), the platform admin can also
-// create them directly and suspend/activate them. Owners edit the public profile
+// Companies: owners register them themselves (free, every feature; the platform admin approves
+// them before they appear), the admin can also create them directly and suspend/activate them. Owners edit the public profile
 // (site.com/<company>): name, link, category, description, contacts, location, logo, cover, photos.
 import { transaction, isUniqueViolation } from '../config/db.js';
 import * as businessModel from '../models/business.model.js';
 import * as branchModel from '../models/branch.model.js';
 import * as userModel from '../models/user.model.js';
-import * as planModel from '../models/plan.model.js';
-import * as planService from './plan.service.js';
 import * as siteService from './site.service.js';
 import * as audit from './audit.service.js';
 import { hashPassword } from './auth.service.js';
@@ -26,8 +24,9 @@ function takenError(err) {
 }
 
 /**
- * Self-service sign-up: creates the company (no plan yet, so nothing is public), its place of
- * business with one department, and its owner account. The owner is then sent to choose a plan.
+ * Self-service sign-up: creates the company (not approved yet, so nothing is public), its place
+ * of business with one department, and its owner account. The owner can set everything up at once;
+ * the company appears in search once the platform admin approves it.
  */
 export async function register({ companyName, slug, category, ownerName, email, phone, password }, ip) {
   const passwordHash = await hashPassword(password);
@@ -127,14 +126,13 @@ export async function removePhoto(owner, photoId) {
   await removeMedia(photo.path);
 }
 
-export async function createWithOwner(admin, { name, slug, category, phone, ownerName, ownerEmail, ownerPhone, ownerPassword, planId }, ip) {
+export async function createWithOwner(admin, { name, slug, category, phone, ownerName, ownerEmail, ownerPhone, ownerPassword }, ip) {
   assertPlatformAdmin(admin);
-  const plan = planId ? await planModel.findById(planId) : null;
-  if (planId && !plan) throw badRequest(t('plans.unknown'));
   const passwordHash = await hashPassword(ownerPassword);
   try {
     return await transaction(async (tx) => {
-      const business = await businessModel.create({ name, slug, category: category || null, phone: phone || null }, tx);
+      // A company the admin creates is approved at once.
+      const business = await businessModel.create({ name, slug, category: category || null, phone: phone || null, approvedAt: new Date() }, tx);
       await siteService.createSite(tx, business);
       const owner = await userModel.create(
         { role: 'business_owner', name: ownerName, email: ownerEmail.toLowerCase(), phone: ownerPhone || null, passwordHash, businessId: business.id },
@@ -149,7 +147,6 @@ export async function createWithOwner(admin, { name, slug, category, phone, owne
         after: { name, slug, ownerEmail, ownerId: owner.id },
         ip,
       });
-      if (plan) await planService.assignByAdmin(tx, admin, business.id, plan, ip);
       return business;
     });
   } catch (err) {
@@ -174,6 +171,19 @@ export async function setActive(admin, businessId, isActive, ip) {
       after: { isActive },
       ip,
     });
+    return updated;
+  });
+}
+
+/** Platform admin: the company may appear in search and take bookings. */
+export async function approve(admin, businessId, ip) {
+  assertPlatformAdmin(admin);
+  const business = await businessModel.findById(Number(businessId));
+  if (!business) throw notFound();
+  if (business.approvedAt) throw conflict(t('admin.alreadyApproved'));
+  return transaction(async (tx) => {
+    const updated = await businessModel.update(business.id, { approvedAt: new Date() }, tx);
+    await audit.log(tx, { actor: admin, action: 'business.approve', entityType: 'business', entityId: business.id, businessId: business.id, after: { approved: true }, ip });
     return updated;
   });
 }

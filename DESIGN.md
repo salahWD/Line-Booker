@@ -1,7 +1,9 @@
 # Design: one visual world for the whole app
 
-Every screen shares the landing page's world: a deep green-black ground, brass for action, teal for
-success, Cairo for every word. The page for clinics and centres (`/business`) plays it loud
+Every screen shares one light medical world: a cool white ground, clinical blue for action, teal for
+success, Cairo for every word. (Client feedback round 2, 2026-12-24, replaced the earlier dark
+green-black and brass world; the token names `gold`/`gold-hi`/`gold-ink` stayed so the classes did not
+change, but they now hold the primary blue.) The page for clinics and centres (`/business`) plays it loud
 (a Persuade page); the search page (`/`), the company profiles, the booking steps, the customer screens
 and the staff dashboards play it quietly (screens people operate).
 
@@ -11,8 +13,10 @@ Files:
   the theme tokens), `src/views/layouts/landing.ejs`, `src/views/pages/public/business.ejs`,
   `src/public/js/landing.js`.
 - Search, profiles, maps: `src/public/css/pages.css` (`x-` search page, `p-` company profile, `o-` owner
-  profile editor, `map-` maps), `src/views/pages/public/home.ejs`, `profile.ejs`, `src/public/js/maps.js`.
-- Booking steps: `src/views/pages/customer/book-service.ejs` (1), `book-slot.ejs` (2), `pay.ejs` (3),
+  profile editor, `map-` maps), `src/views/pages/public/home.ejs`, `profile.ejs`, `src/public/js/maps.js`
+  (+ `maps-google.js` / `maps-leaflet.js`).
+- Headers: `partials/site-nav.ejs` (public pages and `/business`), `partials/staff-nav.ejs` (dashboards).
+- Booking steps: `src/views/pages/customer/book-department.ejs` (1), `book-slot.ejs` (2), `pay.ejs` (3),
   with `partials/book-steps.ejs` (the stepper) and `partials/book-company.ejs` (the company chip).
 - Icons: `src/utils/icons.js`, available in every view as `icon(name, cls)` and `stars(rating)`.
 
@@ -26,23 +30,24 @@ life size, so the promise and the product look alike.
 ## Tokens (`input.css`, `@theme static`)
 | Role | Token | Value |
 |---|---|---|
-| Ground / ground 2 | `ground`, `ground-2` | `#0b1311` / `#0e1815` (deep green-black, from the brand's green) |
-| Surfaces | `surface`, `surface-2`, `surface-3` | `#13201c`, `#1a2a25`, `#22352f` |
-| Lines | `line`, `line-strong` | ink at 10% / 20% |
-| Text | `ink`, `ink-2`, `muted`, `faint` | `#f1efe6`, `#d6d8cf`, `#a5b0aa` (7:1), `#808c86` (4.6:1, placeholders) |
-| Brass (primary action, selection) | `gold`, `gold-hi`, `gold-ink` | `#d2b16f`, hover `#e2c78d`, text on brass `#17120a` |
-| Success (confirmed, attended) | `teal` = `ok` | `#62c6b6` |
-| Attention (held, unpaid) | `warn` | `#e7b24a` |
-| Danger (no-show, rejected) | `danger` | `#ec8b7c` |
-| Info (awaiting verification) | `info` | `#93b7dc` |
-| Bone (landing plans band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#f1eee5`, `#13201c`, `#53605a` |
+| Ground / ground 2 | `ground`, `ground-2` | `#f5f8fc` / `#edf3fa` (cool clinical white) |
+| Surfaces | `surface`, `surface-2`, `surface-3` | `#ffffff`, `#f1f6fc`, `#e2ebf6` |
+| Lines | `line`, `line-strong` | navy `rgb(16 42 84)` at 11% / 20% |
+| Text | `ink`, `ink-2`, `muted`, `faint` | `#0d1b30`, `#24354f`, `#4f5f77` (6:1), `#5f6e85` (4.9:1, placeholders) |
+| Primary blue (action, selection) | `gold`, `gold-hi`, `gold-ink` | `#1a62d6`, hover `#124fb5`, text on blue `#ffffff` |
+| Success (confirmed, attended) | `teal` = `ok` | `#0b8577` |
+| Attention (held, unpaid) | `warn` | `#a86200` |
+| Danger (no-show, rejected) | `danger` | `#c2362b` |
+| Info (awaiting verification) | `info` | `#1f5fc4` |
+| Bone (landing pricing band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#e8f1fc`, `#0d1b30`, `#41526b` |
 
 Use the tokens as Tailwind utilities (`bg-surface`, `text-muted`, `border-line`, `bg-gold/10`). Never
 reach for Tailwind's stock palette (`slate`, `emerald`…) in views.
 
-Dark everywhere: patients book on their phones at home, in the street or in a waiting room, and owners
-keep the dashboard open at a reception desk all day; the light text keeps 7:1 or more. No violet, no
-gradient text, no glass blur, no emoji or Unicode glyphs as icons.
+Light everywhere: the client asked for the blue and white of a clinic (2026-12-24). Text keeps 4.5:1 or
+more on every surface; shadows are soft navy, never black. The landing page's mockups that are meant to
+look like a phone notification or a toast stay navy (`#13284a`) with white text. No violet, no gradient
+text, no glass blur, no emoji or Unicode glyphs as icons.
 
 ## Type
 - One family: **Cairo Variable** (self-hosted, `@fontsource-variable/cairo`, weights 200–1000, Arabic +
@@ -61,23 +66,24 @@ gradient text, no glass blur, no emoji or Unicode glyphs as icons.
 ## Layout: minimal, user-first
 Every screen answers "what does this person want to do here?" and puts that first; the rest waits.
 - **One primary action per screen, in reach.** Search: the box, then the results. Company profile:
-  "احجز موعداً" under the header. Booking: one step per screen (service → day and time → pay), the
-  stepper on top, the total and "continue" in a bar that sticks to the bottom on phones. Appointment:
-  the time, then pay or cancel. Owner: today's agenda first.
+  "احجز موعداً" under the header. Booking: one step per screen (department → day and time → pay), the
+  stepper on top, the price and "continue" in a bar that sticks to the bottom on phones. Appointment:
+  the time, then pay or cancel. Owner: the bookings waiting for a decision (accept / decline), then
+  today's agenda, nothing else.
 - **Numbers over sentences.** Show the time, the amount, the count; drop paragraphs that explain the UI.
-  A short hint only where a choice could go wrong (the booking fee, the hold countdown).
+  A short hint only where a choice could go wrong (cash or online, the hold countdown, the reminder).
 - **Fold the rest.** Hours, reviews, notes, history and policies sit in `.disclosure` rows (open in
   place, no modals).
-- **Lists are rows, not card grids** (`.rows` + `.row-link`): search results, services (grouped by
-  department), upcoming appointments, departments. Photos are the one grid.
+- **Lists are rows, not card grids** (`.rows` + `.row-link`): search results, departments with their
+  consultation prices, upcoming appointments, services. Photos are the one grid.
 - **Show state only when it matters.** A badge when something needs attention (unpaid, awaiting,
   rejected), not for the normal case.
 
 ## Components (`input.css`)
 - `.card` (surface, hairline, soft offset shadow); a linked card lifts 2px and takes a brass edge.
-- `.glow-card` / `.ticket`: a card with the brass light at the top; `.ticket__num` is the big display
+- `.glow-card` / `.ticket`: a card with the blue light at the top; `.ticket__num` is the big display
   time. Used for the next appointment, the appointment page and sign-in forms.
-- `.stepper` (booking steps): `li.is-done` (a check, links back), `.is-current` (brass dot with a glow),
+- `.stepper` (booking steps): `li.is-done` (a check, links back), `.is-current` (blue dot with a glow),
   `.is-next`; labels of other steps hide under 380px.
 - `.meta-row` under a public title.
 - Search page: `.x-search` (the pill search box), `.x-cat` category chips (a scrolling strip on
@@ -86,21 +92,30 @@ Every screen answers "what does this person want to do here?" and puts that firs
 - Company profile: `.p-cover` + `.p-avatar` (logo or the name's first letter), `.p-stats` (bookings,
   rating, next free time), `.p-contacts` pills, `.p-tab` tabs (Alpine `profileTabs`, links without
   script), `.p-photo` grid.
-- Maps: `.map-frame` (rounded, hairline, ground-2 behind the tiles). OpenStreetMap tiles are turned to
-  night with one filter on the tile pane (`invert hue-rotate(180deg)` then muted), so streets read as
-  faint ink on green-black. Pins are CSS brass drops (`.map-pin`), teal when their row is pointed at;
-  popups are surface-2 cards. Prices in a sentence use `fmt.moneyInText` so "$1" never flips to "1$".
+- Maps: `.map-frame` (rounded, hairline, ground-2 behind the tiles). Google Maps when a key is set
+  (SVG blue drop pins, teal when hot), otherwise OpenStreetMap tiles, slightly muted
+  (`saturate(.85) contrast(.98)`). Leaflet pins are CSS blue drops (`.map-pin`), teal when their row is
+  pointed at; popups are surface cards. The patient's position is `.map-me__dot` (blue dot, white ring,
+  soft halo); `.map-locate` ("موقعي") floats on the map's start corner. Prices in a sentence use
+  `fmt.moneyInText` so "$1" never flips to "1$".
 - `.facts`: label/value pairs in a row split by hairlines. Use it instead of boxes inside boxes.
 - `.rows` / `.row-link`: a list inside one surface, one tap per row, chevron at the end.
 - `.disclosure` (+ `.disclosure__body`, a `chev` icon in the summary): fold-away information.
-- `.btn` + `-primary` (brass) / `-secondary` (hairline) / `-danger` / `-warning` / `-ghost`, sizes
+- `.btn` + `-primary` (blue) / `-secondary` (hairline) / `-danger` / `-warning` / `-ghost`, sizes
   `-sm` `-lg` `-icon`: one pill shape, hover up 1px, press to .985.
-- `.input` (inset on ground-2, brass focus), `.prefix-field`, `.file-input`, `.checkbox`, `.label`, `.hint`.
+- `.input` (inset on ground-2, blue focus; 16px under 768px so iOS never zooms on focus), `.prefix-field`, `.file-input`, `.checkbox`, `.label`, `.hint`.
 - `.badge-*`, `.alert-*` (tint + matching edge; the icon carries the colour), `.chip` (days), `.slot`
   (a time drawn as a radio tile), `.step`.
 - `.table` (number cells align with the headers), `.stat`, `.nav-link`, `.back-link`, `.link`.
-- Staff shell: `.staff-shell` = sidebar (`.staff-side`, ground-2) on wide screens, a top bar with a
-  scrolling strip (`.staff-top`, `.staff-strip`) below 1024px.
+- Staff shell: `.staff-shell` = sidebar (`.staff-side`, ground-2) on wide screens, grouped
+  (`.nav-group__title`: the owner's المواعيد / التقارير / العيادة); below 1024px a top bar with a ☰
+  `<details class="staff-menu">` holding the same groups, the language switch and logout. Count badges
+  (`data-live-count`) and the menu's `.nav-dot` follow `/owner/live` every 30 s; a new booking shows the
+  `.live-notice` toast.
+- Public header (`site-nav`): links and the language switch on wide screens (`.l-nav__wide`); below
+  768px the brand, one primary button and a ☰ `<details class="site-menu">`. The header must never be
+  wider than the screen (that was the "page zooms out on phones" bug); `html, body { overflow-x: clip }`
+  is only the safety net.
 - Empty states: `include('empty', { message, iconName, action })`.
 
 ## Motion
@@ -132,4 +147,5 @@ its last stage, no cross-fade.
 ## Skills used
 Built with the `impeccable`, `design-taste-frontend` (taste) and `ui-ux-pro-max` skills (installed in
 `~/.claude/skills`). Their CLIs/binaries were not run; their rules were applied by hand and the result
-was checked in headless Chrome at 1440×900 and 390×844 (and with reduced motion on the landing page).
+was checked in headless Chrome at 1440×900 and 390×844 (and with reduced motion on the landing page),
+with a probe that reports any element wider than the screen.

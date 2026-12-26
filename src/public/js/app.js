@@ -79,6 +79,53 @@ document.addEventListener('submit', (event) => {
   if (button) setTimeout(() => (button.disabled = true), 0);
 });
 
+// New bookings for the clinic (client item: a badge in the menu). Badges marked data-live-count ask
+// /owner/live every 30 s while the page is visible; a rise shows a short notice that links to the
+// overview. No push or SMS: the owner sees it while working in the dashboard.
+function startLiveCounts() {
+  const badges = document.querySelectorAll('[data-live-count]');
+  if (!badges.length) return;
+  let last = Math.max(...[...badges].map((b) => Number(b.textContent) || 0));
+  const show = (count) => {
+    badges.forEach((b) => {
+      b.textContent = String(count);
+      b.hidden = count < 1;
+    });
+    document.querySelectorAll('[data-live-dot]').forEach((dot) => (dot.hidden = count < 1));
+  };
+  const notice = () => {
+    let box = document.getElementById('live-notice');
+    if (!box) {
+      box = document.createElement('a');
+      box.id = 'live-notice';
+      box.href = '/owner';
+      box.className = 'live-notice';
+      box.setAttribute('role', 'status');
+      document.body.append(box);
+    }
+    box.textContent = t('newBooking');
+    box.hidden = false;
+    clearTimeout(box.timer);
+    box.timer = setTimeout(() => (box.hidden = true), 8000);
+  };
+  const poll = async () => {
+    if (document.hidden) return;
+    try {
+      const res = await fetch('/owner/live', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (!res.ok) return;
+      const { pending } = await res.json();
+      if (pending > last) notice();
+      last = pending;
+      show(pending);
+    } catch {
+      /* offline: try again next time */
+    }
+  };
+  setInterval(poll, 30_000);
+  document.addEventListener('visibilitychange', () => !document.hidden && poll());
+}
+startLiveCounts();
+
 // Subtle entrance animation (skipped for users who prefer reduced motion).
 window.addEventListener('DOMContentLoaded', () => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

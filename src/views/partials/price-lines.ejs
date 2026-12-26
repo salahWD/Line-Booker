@@ -1,14 +1,21 @@
 <%#
-  What a booking costs, line by line (the client's layout):
-    Consultation fee  $5
-    Site fee          $1
-    Total             $6
-  locals: price { servicePrice, platformFee, total }, currency (default USD),
-          label (first line; default "consultation fee"), live (optional: Alpine servicePrice ids)
+  What a booking costs.
+  • For the patient (default): one line, the price they pay (consultation or service). The platform's
+    commission is never added to it.
+  • For the clinic (forOwner): the price, the platform's commission and what the clinic keeps.
+  locals: price { servicePrice, platformFee, total, companyShare? }, currency (default USD),
+          label (first line; default "consultation fee"), forOwner
 %>
-<% const cur = locals.currency || 'USD'; %>
+<%
+  const cur = locals.currency || 'USD';
+  const share = price.companyShare ?? (Number(price.servicePrice) - Number(price.platformFee)).toFixed(2);
+%>
 <dl class="price-lines">
-  <div><dt><%= locals.label || t('price.consultation') %></dt><dd class="num"><%= fmt.money(price.servicePrice, cur) %></dd></div>
-  <div><dt><%= t('price.siteFee') %></dt><dd class="num"><%= fmt.money(price.platformFee, cur) %></dd></div>
-  <div class="price-lines__total"><dt><%= t('price.total') %></dt><dd class="num"><%= fmt.money(price.total, cur) %></dd></div>
+  <% if (locals.forOwner) { %>
+    <div><dt><%= locals.label || t('price.consultation') %></dt><dd class="num"><%= fmt.money(price.servicePrice, cur) %></dd></div>
+    <div><dt><%= t('price.commission') %></dt><dd class="num">−<%= fmt.money(price.platformFee, cur) %></dd></div>
+    <div class="price-lines__total"><dt><%= t('price.yourShare') %></dt><dd class="num"><%= fmt.money(share, cur) %></dd></div>
+  <% } else { %>
+    <div class="price-lines__total"><dt><%= locals.label || t('price.consultation') %></dt><dd class="num"><%= fmt.money(price.total, cur) %></dd></div>
+  <% } %>
 </dl>

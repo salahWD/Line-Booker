@@ -4,7 +4,7 @@ import { procedureOffers, appointments, businesses, departments, branches } from
 import { exec, one, insertOne, updateOne } from './db-helpers.js';
 
 /** Bookings of an offer that count as "the procedure is booked": waiting for payment, booked or done. */
-export const BOOKED_STATUSES = ['held', 'confirmed', 'completed', 'no_show'];
+export const BOOKED_STATUSES = ['held', 'pending', 'confirmed', 'completed', 'no_show'];
 
 export async function create(data, tx) {
   return insertOne(procedureOffers, data, tx);

@@ -20,9 +20,6 @@ export const COMPANY_CATEGORIES = [
 ];
 export const MAX_PROFILE_PHOTOS = 12;
 
-// ── Plans (businesses subscribe; the platform admin approves after checking the payment) ──
-export const PLAN_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
-
 // Company links live at the site root (site.com/<slug>), so a slug must never shadow a page.
 export const RESERVED_SLUGS = new Set([
   'admin', 'owner', 'operator', 'staff', 'login', 'logout', 'register', 'signup', 'welcome', 'me', 'book',
@@ -34,12 +31,17 @@ export const RESERVED_SLUGS = new Set([
 ]);
 
 // ── Appointments ──────────────────────────────────────
-export const APPOINTMENT_STATUSES = ['held', 'confirmed', 'completed', 'cancelled', 'no_show', 'expired'];
+// held: time reserved, the customer is choosing how to pay (or the transfer is being checked).
+// pending: paid online (checked by the admin) or paying cash at the clinic; waits for the clinic to accept.
+export const APPOINTMENT_STATUSES = ['held', 'pending', 'confirmed', 'completed', 'cancelled', 'no_show', 'expired'];
 // Statuses that occupy a slot (count against capacity).
-export const ACTIVE_APPOINTMENT_STATUSES = ['held', 'confirmed'];
+export const ACTIVE_APPOINTMENT_STATUSES = ['held', 'pending', 'confirmed'];
+// online: a Whish transfer to the platform, checked by the platform admin. cash: paid at the clinic.
+export const PAYMENT_METHODS = ['online', 'cash'];
 // refund_due: a paid booking was cancelled, the platform owes the customer the whole amount.
 // refunded:   the admin sent it back (Whish transfer number recorded on the appointment).
-export const PAYMENT_STATUSES = ['not_required', 'unpaid', 'awaiting_verification', 'confirmed', 'rejected', 'refund_due', 'refunded'];
+// at_clinic:  the customer pays cash at the clinic (nothing for the platform to check).
+export const PAYMENT_STATUSES = ['not_required', 'unpaid', 'awaiting_verification', 'confirmed', 'rejected', 'refund_due', 'refunded', 'at_clinic'];
 export const SUBMISSION_STATUSES = ['pending', 'confirmed', 'rejected'];
 
 // consultation: public, customers book it themselves (the diagnostic visit).
@@ -66,6 +68,7 @@ export const NOTIFICATION_KINDS = [
   'offer_created',
   'change_decided',
   'refund_sent',
+  'appointment_pending',
 ];
 export const NOTIFICATION_STATUSES = ['queued', 'sending', 'sent', 'delivered', 'failed'];
 

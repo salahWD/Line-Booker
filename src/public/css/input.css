@@ -1,6 +1,6 @@
 /* Tailwind v4 entry. Build: npm run css:build (or css:watch during development).
-   One visual world for the whole app (see DESIGN.md): a deep green-black ground, brass for action
-   and selection, teal for live, amber for attention, Cairo for text and titles (Arabic and English). */
+   One visual world for the whole app (see DESIGN.md): a light, clinical white-and-blue ground, blue for
+   action and selection, teal for success, amber for attention, Cairo for text and titles (AR and EN). */
 @import "tailwindcss";
 @import "./landing.css";
 @import "./pages.css";
@@ -35,41 +35,41 @@
   --text-sm--line-height: 1.6;
 
   /* Grounds and surfaces, darkest to lightest. */
-  --color-ground: #0b1311;
-  --color-ground-2: #0e1815;
-  --color-surface: #13201c;
-  --color-surface-2: #1a2a25;
-  --color-surface-3: #22352f;
-  --color-line: rgb(236 231 214 / 0.1);
-  --color-line-strong: rgb(236 231 214 / 0.2);
+  --color-ground: #f5f8fc;
+  --color-ground-2: #edf3fa;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f6fc;
+  --color-surface-3: #e2ebf6;
+  --color-line: rgb(16 42 84 / 0.11);
+  --color-line-strong: rgb(16 42 84 / 0.2);
 
   /* Text: ink 15:1, ink-2 12:1, muted 7:1, faint 4.6:1 on the surface. */
-  --color-ink: #f1efe6;
-  --color-ink-2: #d6d8cf;
-  --color-muted: #a5b0aa;
-  --color-faint: #808c86;
+  --color-ink: #0d1b30;
+  --color-ink-2: #24354f;
+  --color-muted: #4f5f77;
+  --color-faint: #5f6e85;
 
   /* Brass: primary action, current selection, the brand's highlights. */
-  --color-gold: #d2b16f;
-  --color-gold-hi: #e2c78d;
-  --color-gold-ink: #17120a;
+  --color-gold: #1a62d6;
+  --color-gold-hi: #124fb5;
+  --color-gold-ink: #ffffff;
 
   /* States. Teal also means success (a confirmed booking or payment). */
-  --color-teal: #62c6b6;
-  --color-ok: #62c6b6;
-  --color-warn: #e7b24a;
-  --color-danger: #ec8b7c;
-  --color-info: #93b7dc;
+  --color-teal: #0b8577;
+  --color-ok: #0b8577;
+  --color-warn: #a86200;
+  --color-danger: #c2362b;
+  --color-info: #1f5fc4;
 
   /* Bone: the light band of the landing page, and the backing of QR codes. */
-  --color-bone: #f1eee5;
-  --color-bone-2: #e7e2d5;
-  --color-bone-ink: #13201c;
-  --color-bone-muted: #53605a;
+  --color-bone: #e8f1fc;
+  --color-bone-2: #d9e7f8;
+  --color-bone-ink: #0d1b30;
+  --color-bone-muted: #41526b;
 
   --radius-card: 1.25rem;
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 40px -26px rgb(0 0 0 / 0.75);
-  --shadow-pop: 0 24px 60px -28px rgb(0 0 0 / 0.85);
+  --shadow-card: 0 1px 2px rgb(16 42 84 / 0.06), 0 14px 32px -20px rgb(16 42 84 / 0.28);
+  --shadow-pop: 0 24px 56px -24px rgb(16 42 84 / 0.38);
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -104,9 +104,18 @@
 
 /* ── Base ───────────────────────────────────────────────────── */
 @layer base {
+  /* Phones: iOS zooms into any field under 16px when it gets focus, and the page stays zoomed.
+     Every field is at least 16px on small screens (client feedback round 2: "the zoom problem"). */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea { font-size: max(1rem, 16px) !important; }
+  }
+  /* Nothing may push a page sideways on a phone; wide tables scroll inside their own frame. */
+  html, body { overflow-x: clip; }
   html {
     -webkit-text-size-adjust: 100%;
-    color-scheme: dark;
+    color-scheme: light;
     background: var(--color-ground);
   }
   *,
@@ -200,7 +209,7 @@
     a.card:hover,
     .card-link:hover {
       transform: translateY(-2px);
-      border-color: rgb(210 177 111 / 0.45);
+      border-color: rgb(26 98 214 / 0.45);
     }
   }
   .panel {
@@ -241,7 +250,7 @@
     text-decoration-line: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.35em;
-    text-decoration-color: rgb(210 177 111 / 0.4);
+    text-decoration-color: rgb(26 98 214 / 0.4);
     transition: color 150ms var(--ease-soft), text-decoration-color 150ms var(--ease-soft);
   }
   .link:hover {
@@ -302,23 +311,23 @@
   }
   .btn-secondary:not(:disabled):hover {
     border-color: var(--color-gold);
-    background: rgb(210 177 111 / 0.1);
+    background: rgb(26 98 214 / 0.1);
   }
   .btn-danger {
-    border-color: rgb(236 139 124 / 0.45);
-    background: rgb(236 139 124 / 0.12);
+    border-color: rgb(194 54 43 / 0.45);
+    background: rgb(194 54 43 / 0.12);
     color: var(--color-danger);
   }
-  .btn-danger:not(:disabled):hover { background: rgb(236 139 124 / 0.2); }
+  .btn-danger:not(:disabled):hover { background: rgb(194 54 43 / 0.2); }
   .btn-warning {
     background: var(--color-warn);
     color: var(--color-gold-ink);
   }
-  .btn-warning:not(:disabled):hover { background: #efc36a; }
+  .btn-warning:not(:disabled):hover { background: #8f5300; }
   .btn-ghost {
     color: var(--color-gold);
   }
-  .btn-ghost:not(:disabled):hover { background: rgb(210 177 111 / 0.1); }
+  .btn-ghost:not(:disabled):hover { background: rgb(26 98 214 / 0.1); }
   .btn-sm {
     min-height: 2.25rem;
     padding: 0.3rem 0.95rem;
@@ -357,11 +366,11 @@
     transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
   }
   .input::placeholder { color: var(--color-faint); }
-  .input:hover { border-color: rgb(236 231 214 / 0.3); }
+  .input:hover { border-color: rgb(16 42 84 / 0.3); }
   .input:focus {
     outline: none;
     border-color: var(--color-gold);
-    box-shadow: 0 0 0 3px rgb(210 177 111 / 0.18);
+    box-shadow: 0 0 0 3px rgb(26 98 214 / 0.18);
   }
   .input[aria-invalid="true"] { border-color: var(--color-danger); }
   .input:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -413,7 +422,7 @@
     cursor: pointer;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
   }
-  .file-input::file-selector-button:hover { border-color: var(--color-gold); background: rgb(210 177 111 / 0.1); }
+  .file-input::file-selector-button:hover { border-color: var(--color-gold); background: rgb(26 98 214 / 0.1); }
 
   /* Status badges: a tint, its own colour for the text, a quiet edge. */
   .badge {
@@ -472,7 +481,7 @@
     font-size: 0.875rem;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), transform 150ms var(--ease-soft);
   }
-  .chip:hover { border-color: rgb(210 177 111 / 0.6); }
+  .chip:hover { border-color: rgb(26 98 214 / 0.6); }
   .chip-active,
   .chip-active:hover {
     border-color: var(--color-gold);
@@ -488,7 +497,7 @@
     flex: none;
     place-items: center;
     border-radius: 999px;
-    border: 1px solid rgb(210 177 111 / 0.5);
+    border: 1px solid rgb(26 98 214 / 0.5);
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--color-gold);
@@ -516,7 +525,7 @@
     background: var(--color-line-strong);
   }
   .stepper > li.is-done + li::before,
-  .stepper > li.is-current + li.is-done::before { background: rgb(210 177 111 / 0.5); }
+  .stepper > li.is-current + li.is-done::before { background: rgb(26 98 214 / 0.5); }
   .stepper__item {
     display: flex;
     align-items: center;
@@ -537,7 +546,7 @@
   }
   .stepper__dot .l-icon { width: 0.95rem; height: 0.95rem; }
   .is-done .stepper__item { color: var(--color-muted); }
-  .is-done .stepper__dot { border-color: rgb(210 177 111 / 0.5); color: var(--color-gold); }
+  .is-done .stepper__dot { border-color: rgb(26 98 214 / 0.5); color: var(--color-gold); }
   a.stepper__item { transition: color 150ms var(--ease-soft); }
   a.stepper__item:hover { color: var(--color-gold-hi); }
   .is-current .stepper__item { font-weight: 600; color: var(--color-ink); }
@@ -545,7 +554,7 @@
     border-color: var(--color-gold);
     background: var(--color-gold);
     color: var(--color-gold-ink);
-    box-shadow: 0 0 0 4px rgb(210 177 111 / 0.14);
+    box-shadow: 0 0 0 4px rgb(26 98 214 / 0.14);
   }
   @media (max-width: 379px) {
     .stepper > li:not(.is-current) .stepper__label { display: none; }
@@ -564,7 +573,7 @@
     padding: 0.4rem 0.5rem;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
   }
-  .slot:hover { border-color: rgb(210 177 111 / 0.6); }
+  .slot:hover { border-color: rgb(26 98 214 / 0.6); }
   .peer:checked + .slot {
     border-color: var(--color-gold);
     background: var(--color-gold);
@@ -606,7 +615,7 @@
   [dir="ltr"] .table th.num { text-align: left; }
   .table tbody tr:last-child td { border-bottom-color: transparent; }
   .table tbody tr { transition: background-color 150ms var(--ease-soft); }
-  .table tbody tr:hover { background: rgb(236 231 214 / 0.025); }
+  .table tbody tr:hover { background: rgb(16 42 84 / 0.025); }
 
   .stat {
     display: flex;
@@ -639,7 +648,7 @@
     height: 0.5rem;
     border-radius: 999px;
     background: var(--color-teal);
-    box-shadow: 0 0 0 3px rgb(98 198 182 / 0.16);
+    box-shadow: 0 0 0 3px rgb(11 133 119 / 0.16);
   }
 
   /* Staff navigation (sidebar on wide screens, a scrolling strip on phones). */
@@ -659,7 +668,7 @@
   .nav-link:hover { background: var(--color-surface-2); color: var(--color-ink); }
   .nav-link-active,
   .nav-link-active:hover {
-    background: rgb(210 177 111 / 0.12);
+    background: rgb(26 98 214 / 0.12);
     color: var(--color-gold-hi);
   }
   .nav-link-active .l-icon { color: var(--color-gold); }
@@ -668,20 +677,62 @@
   .staff-side { display: none; }
   .staff-top {
     position: sticky;
+    isolation: isolate;
     top: 0;
     z-index: 30;
     border-bottom: 1px solid var(--color-line);
     background: var(--color-ground);
   }
-  .staff-strip {
-    display: flex;
-    gap: 0.25rem;
-    overflow-x: auto;
-    padding: 0 1rem 0.6rem;
-    scrollbar-width: none;
+  /* Menu groups ("Appointments", "Reports"…): a small heading over its links. */
+  .nav-group__title {
+    padding: 0 0.8rem 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-faint);
   }
-  .staff-strip::-webkit-scrollbar { display: none; }
-  .staff-strip .nav-link { padding: 0.45rem 0.75rem; font-size: 0.875rem; }
+  /* Phones: the ☰ button opens a panel under the bar with the same groups. */
+  .staff-menu > summary { list-style: none; position: relative; cursor: pointer; }
+  .staff-menu > summary::-webkit-details-marker { display: none; }
+  .staff-menu__panel {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    max-height: calc(100dvh - 3.5rem);
+    overflow-y: auto;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-ground);
+    box-shadow: 0 18px 40px -18px rgb(15 35 70 / 0.35);
+    padding: 1rem;
+  }
+  .staff-menu__panel .nav-link { padding: 0.7rem 0.8rem; }
+  .nav-dot {
+    position: absolute;
+    top: -0.15rem;
+    inset-inline-end: -0.15rem;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 999px;
+    background: var(--color-danger);
+    box-shadow: 0 0 0 2px var(--color-ground);
+  }
+  .nav-dot[hidden], .nav-count[hidden] { display: none; }
+  /* "New booking" notice (js/app.js startLiveCounts). */
+  .live-notice {
+    position: fixed;
+    z-index: 60;
+    inset-inline: 1rem;
+    bottom: 1rem;
+    margin-inline: auto;
+    max-width: 22rem;
+    border-radius: 999px;
+    background: var(--color-gold);
+    padding: 0.8rem 1.2rem;
+    text-align: center;
+    font-weight: 700;
+    color: var(--color-gold-ink);
+    box-shadow: 0 16px 40px -16px rgb(15 35 70 / 0.5);
+  }
+  .live-notice[hidden] { display: none; }
   @media (min-width: 1024px) {
     .staff-shell {
       display: grid;
@@ -738,7 +789,7 @@
     color: var(--color-ink);
     box-shadow: var(--shadow-pop);
   }
-  .confirm-dialog::backdrop { background: rgb(4 8 7 / 0.72); backdrop-filter: blur(2px); }
+  .confirm-dialog::backdrop { background: rgb(13 27 48 / 0.45); backdrop-filter: blur(2px); }
   .confirm-dialog[open] { animation: confirm-in 160ms ease-out; }
   .confirm-dialog__body { display: grid; gap: 1.25rem; padding: 1.4rem 1.4rem 1.2rem; }
   .confirm-dialog__text { font-size: 1.0625rem; line-height: 1.75; }
@@ -772,7 +823,7 @@
     color: var(--color-ink-2);
     transition: color 160ms ease, background-color 160ms ease;
   }
-  .lang-switch:hover { background: rgb(236 231 214 / 0.06); color: var(--color-gold-hi); }
+  .lang-switch:hover { background: rgb(16 42 84 / 0.06); color: var(--color-gold-hi); }
   .lang-switch:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
 
   /* How many things wait behind a menu link. */
@@ -802,8 +853,8 @@
     transition: border-color 160ms ease, background-color 160ms ease;
   }
   .choice:hover { border-color: var(--color-line-strong); }
-  .choice:has(input:checked) { border-color: var(--color-gold); background: rgb(210 177 111 / 0.07); }
-  .choice:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(210 177 111 / 0.25); }
+  .choice:has(input:checked) { border-color: var(--color-gold); background: rgb(26 98 214 / 0.07); }
+  .choice:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(26 98 214 / 0.25); }
   .choice > input { margin-top: 0.3rem; accent-color: var(--color-gold); }
 
   /* What a booking costs: service line, site fee, then the total in brass (partials/price-lines). */
@@ -837,7 +888,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(28rem 16rem at 88% -30%, rgb(210 177 111 / 0.17), transparent 65%);
+    background: radial-gradient(28rem 16rem at 88% -30%, rgb(26 98 214 / 0.17), transparent 65%);
   }
   .ticket__num {
     font-family: var(--font-display);
@@ -856,7 +907,7 @@
     background: var(--color-ground-2);
     transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
   }
-  .prefix-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(210 177 111 / 0.18); }
+  .prefix-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(26 98 214 / 0.18); }
   .prefix-field > span { display: flex; align-items: center; padding-inline: 0.85rem; background: var(--color-surface-2); font-size: 0.875rem; color: var(--color-muted); }
   .prefix-field > input { min-width: 0; flex: 1; border: 0; background: transparent; padding: 0.55rem 0.85rem; color: var(--color-ink); outline: none; }
 
@@ -895,7 +946,7 @@
   @media (min-width: 640px) {
     .row-link { padding: 1.15rem 1.4rem; }
   }
-  .row-link:hover { background: rgb(236 231 214 / 0.03); }
+  .row-link:hover { background: rgb(16 42 84 / 0.03); }
   .row-link > .l-icon:last-child { color: var(--color-faint); transition: transform 150ms var(--ease-soft), color 150ms var(--ease-soft); }
   .row-link:hover > .l-icon:last-child { color: var(--color-gold); transform: translateX(-3px); }
 

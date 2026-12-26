@@ -1,7 +1,7 @@
 <%
   const tz = view.timezone;
   const latestSubmission = view.submissions[0]?.submission;
-  const showPayBadge = ['unpaid', 'awaiting_verification', 'rejected', 'refund_due', 'refunded'].includes(a.paymentStatus) && a.status !== 'expired';
+  const showPayBadge = ['unpaid', 'awaiting_verification', 'rejected', 'refund_due', 'refunded', 'at_clinic'].includes(a.paymentStatus) && a.status !== 'expired';
   const isProcedure = Boolean(a.offerId);
 %>
 <%# One appointment: when, its state, the one thing to do next, then everything else folded. %>
@@ -38,6 +38,11 @@
     </div>
   <% } else if (a.paymentStatus === 'awaiting_verification') { %>
     <p class="alert alert-info"><%- icon('search') %><span><%= t('payment.awaitingNote') %></span></p>
+  <% } else if (a.status === 'pending') { %>
+    <div class="space-y-2">
+      <p class="alert alert-info"><%- icon('hourglass') %><span><%= t('appointment.pendingNote') %></span></p>
+      <p class="flex items-center gap-2 text-sm text-muted"><%- icon('bell', 'text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
+    </div>
   <% } else if (a.paymentStatus === 'rejected') { %>
     <p class="alert alert-error"><%- icon('alert') %><span><%= t('payment.rejectedNote', { reason: latestSubmission?.reviewNote || '' }) %></span></p>
   <% } else if (a.status === 'expired') { %>
@@ -89,14 +94,14 @@
         <% if (canCancel) { %>
           <%# Confirmed: the company decides (the reason goes with the request). Not paid yet: cancelled at once. %>
           <form method="post" action="/me/appointments/<%= a.reference %>/cancel" class="<%= canReschedule ? '' : 'col-span-2' %>"
-                data-confirm="<%= asksCompany ? t('requests.cancelAskConfirm') + (a.paymentStatus === 'confirmed' && Number(a.amountDue) > 0 ? ' ' + t('requests.cancelRefundNote', { amount: fmt.moneyInText(a.amountDue, a.currency) }) : '') : t('appointment.cancelConfirm') %>"
+                data-confirm="<%= (asksCompany ? t('requests.cancelAskConfirm') : t('appointment.cancelConfirm')) + (a.paymentStatus === 'confirmed' && Number(a.amountDue) > 0 ? ' ' + t('requests.cancelRefundNote', { amount: fmt.moneyInText(a.amountDue, a.currency) }) : '') %>"
                 data-confirm-yes="<%= asksCompany ? t('requests.cancelAskYes') : t('appointment.cancelYes') %>" data-confirm-tone="danger">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="btn btn-danger w-full"><%= t(asksCompany ? 'requests.askCancel' : 'appointment.cancel') %></button>
           </form>
         <% } %>
       </div>
-      <p class="hint"><%= t(asksCompany ? 'requests.needsApproval' : 'requests.unpaidDirect') %></p>
+      <p class="hint"><%= t(asksCompany ? 'requests.needsApproval' : (a.status === 'pending' ? 'requests.notAcceptedDirect' : 'requests.unpaidDirect')) %></p>
     </div>
   <% } else if (waitingForPayment) { %>
     <p class="hint"><%= t('requests.waitForPayment') %></p>
@@ -105,7 +110,7 @@
   <% if (Number(a.amountDue) > 0) { %>
     <details class="disclosure border-y border-line">
       <summary><span class="flex items-center gap-2"><%- icon('wallet', 'text-gold') %><%= t('price.title') %> <span class="num font-normal text-muted"><%= fmt.money(a.amountDue, a.currency) %></span></span><%- icon('chevron-fwd', 'chev') %></summary>
-      <div class="disclosure__body"><%- include('../../partials/price-lines', { price, currency: a.currency, label: t(isProcedure ? 'price.procedure' : 'price.consultation') }) %></div>
+      <div class="disclosure__body"><%- include('../../partials/price-lines', { price, currency: a.currency, label: t(isProcedure ? 'price.service' : 'price.consultation') }) %></div>
     </details>
   <% } %>
 

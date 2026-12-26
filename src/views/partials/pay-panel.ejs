@@ -1,7 +1,6 @@
 <%#
   Whish Money payment panel. The link is shown exactly as the platform admin saved it.
   Opening it does NOT mark anything as paid — the platform admin verifies manually.
-  Used for appointment fees and for plan subscriptions (panel.action).
   Minimal on purpose: the amount, the reference, one line of instruction, the link, the form.
 %>
 <% const action = panel.action || `/me/appointments/${panel.reference}/payment`; %>
@@ -20,10 +19,6 @@
       </p>
     </div>
   </div>
-
-  <% if (panel.price) { %>
-    <div class="rounded-xl border border-line bg-surface-2/60 px-4 py-3"><%- include('price-lines', { price: panel.price, label: panel.priceLabel }) %></div>
-  <% } %>
 
   <p class="text-sm leading-7 text-ink-2"><%= t('payment.howTo') %></p>
   <% if (panel.extraInstructions) { %><p class="whitespace-pre-line text-sm leading-7 text-muted"><%= panel.extraInstructions %></p><% } %>

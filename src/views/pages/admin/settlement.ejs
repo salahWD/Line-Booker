@@ -10,10 +10,17 @@
   <%- include('../../partials/empty', { message: t('reports.noData'), iconName: 'banknote' }) %>
 <% } else { %>
   <div class="card table-wrap"><table class="table">
-    <thead><tr><th><%= t('common.business') %></th><th class="num"><%= t('settlement.count') %></th><th class="num"><%= t('settlement.paid') %></th><th class="num"><%= t('settlement.platformFees') %></th><th class="num"><%= t('settlement.companyShare') %></th></tr></thead>
+    <thead><tr><th><%= t('common.business') %></th><th class="num"><%= t('settlement.count') %></th><th class="num"><%= t('settlement.onlineTotal') %></th><th class="num"><%= t('settlement.cashCount') %></th><th class="num"><%= t('settlement.commission') %></th><th class="num"><%= t('settlement.net') %></th></tr></thead>
     <tbody>
-      <% report.rows.forEach((r) => { %>
-        <tr><td class="font-semibold"><%= r.business_name %></td><td class="num"><%= r.count %></td><td class="num"><%= fmt.money(r.total, r.currency) %></td><td class="num text-teal"><%= fmt.money(r.platform_fees, r.currency) %></td><td class="num font-semibold"><%= fmt.money(r.company_share, r.currency) %></td></tr>
+      <% report.rows.forEach((r) => { const owes = r.net < 0; %>
+        <tr>
+          <td dir="auto" class="font-semibold"><%= r.business_name %></td>
+          <td class="num"><%= r.count %></td>
+          <td class="num"><%= fmt.money(r.online_total, r.currency) %> <span class="text-xs text-muted">(<%= r.online_count %>)</span></td>
+          <td class="num"><%= r.cash_count %></td>
+          <td class="num text-teal"><%= fmt.money(r.commission, r.currency) %></td>
+          <td class="num font-semibold <%= owes ? 'text-warn' : '' %>"><%= fmt.money(Math.abs(r.net), r.currency) %><span class="block text-xs font-normal text-muted"><%= t(owes ? 'settlement.clinicOwes' : 'settlement.platformPays') %></span></td>
+        </tr>
       <% }) %>
     </tbody>
   </table></div>

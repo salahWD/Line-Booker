@@ -1,14 +1,12 @@
 // Public pages:
 //   /                 the search engine: find a company (words, category, sort) + a map of all of them
-//   /business         for companies: what the service does, the plans, sign up
+//   /business         for companies: what the service does, the commission, sign up
 //   /<company>        the company's profile (Instagram-like): services to book, photos, reviews,
 //                     hours and location
 import * as branchModel from '../models/branch.model.js';
 import * as businessModel from '../models/business.model.js';
 import * as departmentModel from '../models/department.model.js';
 import * as reviewService from '../services/review.service.js';
-import * as planService from '../services/plan.service.js';
-import * as catalog from '../services/catalog.service.js';
 import * as settings from '../services/settings.service.js';
 import * as availability from '../services/availability.service.js';
 import { mediaUrl } from '../middleware/media.js';
@@ -64,10 +62,9 @@ const feeNote = (fee) => (Number(fee) > 0 ? moneyInText(fee, SERVICE_CURRENCY) :
 export async function home(req, res) {
   const query = parse(v.search, req.query);
   const near = query.sort === 'near' && query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : null;
-  const [found, categoryCounts, fee] = await Promise.all([
+  const [found, categoryCounts] = await Promise.all([
     businessModel.searchPublic({ q: query.q, categories: categoriesMatching(query.q), category: query.category, sort: query.sort, near }),
     businessModel.liveCategoryCounts(),
-    settings.platformFee(),
   ]);
   const shown = found.slice(0, query.page * PAGE_SIZE);
   const hours = await branchModel.hoursByBranch(shown.map((r) => r.branch_id));
@@ -81,7 +78,7 @@ export async function home(req, res) {
     rating: r.rating_count ? { avg: r.rating_avg, count: r.rating_count } : null,
     bookings: r.bookings_count,
     open: todayHoursText(hours[r.branch_id], r.timezone).open,
-    fromPrice: r.min_price == null ? null : formatMoney(settings.priceOf(r.min_price, fee).total, SERVICE_CURRENCY),
+    fromPrice: r.min_price == null ? null : formatMoney(r.min_price, SERVICE_CURRENCY),
     distance: r.distance_km == null ? null : r.distance_km,
     hasPin: r.latitude != null,
   }));
@@ -111,24 +108,18 @@ export async function home(req, res) {
     moreHref: found.length > shown.length ? searchHref(query, { page: query.page + 1 }) : null,
     sortHref: (sort) => searchHref(query, { sort, page: 1 }),
     categoryHref: (category) => searchHref(query, { category, page: 1 }),
-    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION },
+    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION, googleKey: env.GOOGLE_MAPS_API_KEY },
   });
 }
 
-/** For companies: the service explained, the plans, sign-up. */
+/** For companies: the service explained, the commission, sign-up. */
 export async function business(req, res) {
-  const plans = await planService.listPublic();
-  // A free plan with a duration is the page's one hard fact ("start free for N days").
-  const freePlan = plans.find((p) => Number(p.price) <= 0) ?? null;
   const fee = await settings.platformFee();
   res.render('pages/public/business', {
     layout: 'layouts/landing',
     title: t('landing.title'),
-    plans,
-    freePlan,
     platformFee: feeNote(fee),
-    // The demos show real totals: a service price plus today's booking fee.
-    demoFee: Number(fee) || 0,
+    platformFeeValue: Number(fee) || 0,
     siteHost: new URL(env.APP_URL).host,
   });
 }
@@ -153,22 +144,22 @@ export async function company(req, res, next) {
   const { business: biz, branch } = found;
 
   const departments = await departmentModel.listByBusiness(biz.id, { activeOnly: true });
-  const [nextDates, hours, reviews, services, photos] = await Promise.all([
+  const [nextDates, hours, reviews, photos] = await Promise.all([
     Promise.all(departments.map((d) => nextBookable(d, branch))),
     branchModel.listHours(branch.id),
     reviewService.listForBranch(branch.id, 12),
-    catalog.listForCustomers(biz.id),
     businessModel.listPhotos(biz.id),
   ]);
-  const nextByDepartment = Object.fromEntries(departments.map((d, i) => [d.id, nextDates[i]?.label ?? null]));
-  // The soonest free day over the departments that have a bookable service (the header's third number).
-  const bookable = new Set(services.map((s) => s.departmentId));
-  const soonest = nextDates
-    .filter((n, i) => n && bookable.has(departments[i].id))
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
-  const groups = catalog.groupByDepartment(
-    services.map((s) => ({ ...s, total: formatMoney(s.price.total, SERVICE_CURRENCY), nextDate: nextByDepartment[s.departmentId] ?? null })),
-  );
+  // Patients book a consultation in a department (client feedback round 2): each row is one
+  // department with its consultation fee and soonest free day. Services stay private.
+  const bookable = departments.map((d, i) => ({
+    id: d.id,
+    name: d.name,
+    description: d.description,
+    price: Number(d.consultationPrice) > 0 ? formatMoney(d.consultationPrice, SERVICE_CURRENCY) : null,
+    nextDate: nextDates[i]?.label ?? null,
+  }));
+  const soonest = nextDates.filter(Boolean).sort((a, b) => a.date.localeCompare(b.date))[0];
 
   res.render('pages/public/profile', {
     title: biz.name,
@@ -177,10 +168,7 @@ export async function company(req, res, next) {
     logo: mediaUrl(biz.logoPath),
     cover: mediaUrl(biz.coverPath),
     category: biz.category ? t(`categories.${biz.category}`) : null,
-    groups,
-    showDepartments: groups.length > 1,
-    serviceCount: services.length,
-    platformFee: services.length ? feeNote(services[0].price.platformFee) : null,
+    departments: bookable,
     photos: photos.map((p) => ({ id: p.id, url: mediaUrl(p.path) })),
     stats: {
       bookings: biz.bookingsCount,
@@ -192,7 +180,7 @@ export async function company(req, res, next) {
     hours,
     today: todayHoursText(hours, branch.timezone),
     pin: branch.latitude != null && branch.longitude != null ? { lat: Number(branch.latitude), lng: Number(branch.longitude) } : null,
-    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION },
+    map: { tiles: env.MAP_TILE_URL, attribution: env.MAP_ATTRIBUTION, googleKey: env.GOOGLE_MAPS_API_KEY },
     tab: ['services', 'photos', 'reviews', 'info'].includes(req.query.tab) ? req.query.tab : null,
   });
 }

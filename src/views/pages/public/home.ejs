@@ -86,7 +86,7 @@
                 </span>
               </span>
               <span class="x-result__side">
-                <% if (r.fromPrice) { %><span class="x-price"><small><%= t('home.fromPrice') %></small> <span class="num"><%= r.fromPrice %></span></span><% } %>
+                <!-- <% if (r.fromPrice) { %><span class="x-price"><small><%= t('home.fromPrice') %></small> <span class="num"><%= r.fromPrice %></span></span><% } %> -->
                 <%- icon('chevron-fwd', 'x-result__chev') %>
               </span>
             </a>
@@ -112,7 +112,8 @@
 
   <div class="x-explore__map">
     <div class="map-frame x-map" role="region" aria-label="<%= t('home.mapAria') %>"
-         data-map="explore" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
+         data-map="explore" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>" data-google-key="<%= map.googleKey %>"></div>
+    <button type="button" class="map-locate" data-locate-me hidden><%- icon('crosshair') %><span><%= t('home.myLocation') %></span></button>
   </div>
 
   <button type="button" class="x-maptoggle" data-map-toggle hidden>

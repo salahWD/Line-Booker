@@ -19,17 +19,16 @@
 
   <header class="mb-7 flex items-start justify-between gap-4">
     <div class="min-w-0">
-      <h1 class="page-title"><%= service.name %></h1>
+      <h1 dir="auto" class="page-title"><%= department.name %></h1>
       <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-        <span class="inline-flex items-center gap-1.5"><%- icon('layers', 'size-3.5') %><%= department.name %></span>
-        <% if (service.durationMinutes) { %><span class="inline-flex items-center gap-1.5"><%- icon('clock', 'size-3.5') %><%= t('services.duration', { minutes: service.durationMinutes }) %></span><% } %>
+        <span class="inline-flex items-center gap-1.5"><%- icon('stethoscope', 'size-3.5') %><%= t('price.consultation') %> · <span class="num"><%= free ? t('branch.free') : total %></span></span>
       </p>
     </div>
-    <% if (hasManyServices) { %><a href="/book/<%= business.slug %>" class="link shrink-0 text-sm"><%= t('book.changeService') %></a><% } %>
+    <% if (hasManyDepartments) { %><a href="/book/<%= business.slug %>" class="link shrink-0 text-sm"><%= t('book.changeDepartment') %></a><% } %>
   </header>
 
   <% if (!dates.length) { %>
-    <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar', action: hasManyServices ? { href: `/book/${business.slug}`, label: t('book.changeService') } : null }) %>
+    <%- include('../../partials/empty', { message: t('appointment.noDates'), iconName: 'calendar', action: hasManyDepartments ? { href: `/book/${business.slug}`, label: t('book.changeDepartment') } : null }) %>
   <% } else { %>
     <section aria-labelledby="day-title" class="mb-7">
       <h2 id="day-title" class="label"><%= t('book.dayLabel') %></h2>
@@ -43,7 +42,7 @@
       </div>
     </section>
 
-    <form method="post" action="/book/<%= business.slug %>/<%= service.id %>">
+    <form method="post" action="/book/<%= business.slug %>/<%= department.id %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="date" value="<%= selectedDate %>">
 
@@ -80,17 +79,11 @@
           </div>
         </details>
 
-        <% if (!free) { %>
-          <section class="mt-6 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-4" aria-label="<%= t('price.title') %>">
-            <%- include('../../partials/price-lines', { price }) %>
-          </section>
-        <% } %>
-
         <div class="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-ground/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:rounded-[var(--radius-card)] sm:border sm:bg-surface sm:p-5">
           <div class="flex items-center justify-between gap-4">
             <div class="min-w-0 text-sm leading-6">
               <p class="num font-display text-2xl font-semibold text-gold"><%= free ? t('branch.free') : total %></p>
-              <p class="text-muted"><%= free ? t('appointment.freeShort') : t('appointment.holdShort', { minutes: holdMinutes }) %></p>
+              <p class="text-muted"><%= free ? t('appointment.freeShort') : t('book.payChoiceShort') %></p>
             </div>
             <button type="submit" class="btn btn-primary btn-lg shrink-0" <%= isStaff ? 'disabled' : '' %>>
               <%= free ? t('book.confirmFree') : t('book.continueToPay') %><%- icon('chevron-fwd') %>

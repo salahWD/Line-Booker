@@ -1,6 +1,7 @@
 <%#
-  Owner: one booking. A customer's cancel/move request to decide, attendance after its start time,
-  the procedure after the visit, cancel, notes (internal or shared), history. Payment is read-only.
+  Owner: one booking. A new booking to accept or decline, a customer's cancel/move request to decide,
+  attendance after its start time, a service for the patient, cancel, notes (internal or shared),
+  history. Online payments are read-only (the platform admin checks them).
 %>
 <% const tz = view.timezone; const started = new Date(a.startsAt) <= new Date(); %>
 <a class="back-link" href="/owner/appointments?date=<%= a.localDate %>"><%- icon('back') %><%= t('owner.appointments') %></a>
@@ -22,7 +23,7 @@
         <div><dt class="muted"><%= t('appointment.service') %></dt><dd class="font-semibold"><%= a.serviceName || view.departmentName %><% if (a.serviceName) { %> <span class="text-sm font-normal text-muted">· <%= view.departmentName %></span><% } %></dd></div>
         <div><dt class="muted"><%= t('appointment.when') %></dt><dd class="font-semibold"><%= fmt.date(a.localDate, tz) %> · <span class="num"><%= fmt.hhmm(a.localTime) %></span></dd></div>
         <div><dt class="muted"><%= t('common.reference') %></dt><dd class="num font-semibold"><%= a.reference %></dd></div>
-        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('payment.breakdown', { label: t(a.offerId ? 'price.procedure' : 'price.consultation'), price: fmt.moneyInText(a.servicePrice, a.currency), fee: fmt.moneyInText(a.platformFee, a.currency) }) %></span><% } %></dd></div>
+        <div><dt class="muted"><%= t('common.amount') %></dt><dd><span class="num font-semibold"><%= fmt.money(a.amountDue, a.currency) %></span><% if (a.paymentMethod) { %> <span class="text-sm text-muted">· <%= t(`payment.methods.${a.paymentMethod}`) %></span><% } %><% if (Number(a.platformFee) > 0) { %><span class="block text-xs text-muted"><%= t('price.commission') %> <span class="num">−<%= fmt.money(a.platformFee, a.currency) %></span></span><% } %></dd></div>
       </dl>
       <% if (a.customerNote) { %><p class="mt-4 rounded-lg bg-surface-2 p-3"><strong><%= t('appointment.noteLabel') %>:</strong> <%= a.customerNote %></p><% } %>
       <% if (a.cancelReason) { %><p class="mt-2 text-sm text-danger"><%= t('common.reason') %>: <bdi><%= a.cancelReason %></bdi></p><% } %>
@@ -31,7 +32,7 @@
       <p class="hint mt-4"><%- icon('lock') %> <%= t('owner.paymentReadonly') %></p>
     </section>
 
-    <% if (a.status === 'completed' || offerList.length) { %>
+    <% if (canPropose || offerList.length) { %>
       <%- include('../../partials/offer-owner', { a, offerList, canPropose, procedures, departments, platformFee }) %>
     <% } %>
 
@@ -39,10 +40,26 @@
   </div>
 
   <aside class="space-y-6">
+    <% if (canDecide) { %>
+      <section class="card space-y-3 border-gold/40" aria-labelledby="decide-title">
+        <h2 id="decide-title" class="section-title flex items-center gap-2"><%- icon('inbox', 'text-gold') %><%= t('owner.newBookingTitle') %></h2>
+        <p class="hint"><%= t(a.paymentMethod === 'cash' ? 'owner.newBookingCash' : (a.paymentStatus === 'confirmed' ? 'owner.newBookingPaid' : 'owner.newBookingFree')) %></p>
+        <form method="post" action="/owner/appointments/<%= a.id %>/accept">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-primary w-full" type="submit"><%- icon('check') %><%= t('owner.accept') %></button>
+        </form>
+        <form method="post" action="/owner/appointments/<%= a.id %>/decline" class="space-y-2" data-confirm="<%= t('owner.declineConfirm') %><%= a.paymentStatus === 'confirmed' && Number(a.amountDue) > 0 ? ' ' + t('refunds.cancelWillRefund', { amount: fmt.moneyInText(a.amountDue, a.currency) }) : '' %>" data-confirm-yes="<%= t('owner.declineYes') %>" data-confirm-tone="danger">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="label" for="decline-reason"><%= t('owner.declineReason') %></label>
+          <input id="decline-reason" name="reason" class="input" maxlength="300">
+          <button class="btn btn-secondary w-full" type="submit"><%- icon('x') %><%= t('owner.decline') %></button>
+        </form>
+      </section>
+    <% } %>
     <% if (pendingRequest) { %>
       <%- include('../../partials/request-card', { item: { ...pendingRequest, appointment: a, customerName: view.customerName, timezone: tz }, back: `/owner/appointments/${a.id}`, compact: true }) %>
     <% } %>
-    <% if (canMarkAttended || canMarkNoShow || canCancel || (a.status === 'confirmed' && !started)) { %>
+    <% if (!canDecide && (canMarkAttended || canMarkNoShow || canCancel || (a.status === 'confirmed' && !started))) { %>
       <section class="card space-y-3">
         <% if (canMarkAttended || canMarkNoShow) { %>
           <div class="grid grid-cols-2 gap-2">

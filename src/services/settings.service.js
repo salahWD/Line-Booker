@@ -1,5 +1,5 @@
-// Platform-wide settings: the platform's Whish Money link (every booking is paid there), the
-// platform fee added to each booking, and the default hold time. Only the platform admin can
+// Platform-wide settings: the platform's Whish Money link (online payments go there), the
+// commission the company pays on each booking, and the default hold time. Only the platform admin can
 // change them.
 import { transaction } from '../config/db.js';
 import * as misc from '../models/misc.model.js';
@@ -21,20 +21,29 @@ export async function updateSettings(admin, data, ip) {
   });
 }
 
-// ── Prices: service price + the platform fee, both in USD ──────────
+// ── Prices (USD): the customer pays the price; the company pays the commission ──────────
 // Amounts are DECIMAL strings; adding them in cents keeps floating point out of stored values.
 const cents = (amount) => Math.round(Number(amount ?? 0) * 100);
 const fromCents = (value) => (value / 100).toFixed(2);
 
-/** The platform's fee added to every booking (Admin → Settings). */
+/** The platform's commission on every booking, paid by the company (Admin → Settings). */
 export async function platformFee() {
   const settings = await misc.getSettings();
-  return settings?.platformFee ?? '1.00';
+  return settings?.platformFee ?? '0.50';
 }
 
-/** What a customer pays for a service: { servicePrice, platformFee, total } as '12.00' strings. */
+/**
+ * A booking's money as '12.00' strings: { servicePrice, platformFee, total, companyShare }.
+ * total = what the customer pays (the price alone). platformFee = the commission the company
+ * pays the platform; companyShare = price − commission.
+ */
 export function priceOf(servicePrice, fee) {
-  return { servicePrice: fromCents(cents(servicePrice)), platformFee: fromCents(cents(fee)), total: fromCents(cents(servicePrice) + cents(fee)) };
+  return {
+    servicePrice: fromCents(cents(servicePrice)),
+    platformFee: fromCents(cents(fee)),
+    total: fromCents(cents(servicePrice)),
+    companyShare: fromCents(cents(servicePrice) - cents(fee)),
+  };
 }
 
 /** Minutes a slot is held while the customer pays (branch override → platform default). */

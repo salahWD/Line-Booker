@@ -104,7 +104,10 @@ export const profileTabs = () => ({
   },
 });
 
-/** Service form: what the customer pays (the price typed in #data-source + the booking fee). */
+/**
+ * Service and offer forms: the price typed in #data-source (what the patient pays), the platform's
+ * commission, and what the clinic keeps.
+ */
 export const servicePrice = () => ({
   price: 0,
   fee: 0,
@@ -121,7 +124,11 @@ export const servicePrice = () => ({
     return `$${this.price.toFixed(2)}`;
   },
   total() {
-    return `$${(this.price + this.fee).toFixed(2)}`;
+    return `$${this.price.toFixed(2)}`;
+  },
+  share() {
+    const share = this.price - this.fee;
+    return `${share < 0 ? '−' : ''}$${Math.abs(share).toFixed(2)}`;
   },
 });
 

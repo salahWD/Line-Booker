@@ -111,7 +111,7 @@ export async function bookingsBySlot(slotIds, tx) {
   const result = await exec(tx)
     .select({ slotId: appointments.slotId, count: sql`count(*)`.mapWith(Number) })
     .from(appointments)
-    .where(and(inArray(appointments.slotId, slotIds), inArray(appointments.status, ['held', 'confirmed'])))
+    .where(and(inArray(appointments.slotId, slotIds), inArray(appointments.status, ['held', 'pending', 'confirmed'])))
     .groupBy(appointments.slotId);
   return Object.fromEntries(result.map((r) => [r.slotId, r.count]));
 }

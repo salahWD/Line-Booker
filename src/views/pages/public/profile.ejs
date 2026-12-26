@@ -1,13 +1,14 @@
 <%#
   site.com/<company>: the company's profile, laid out like a social profile. Cover, logo, name and
   three numbers (bookings, rating, the soonest free day), the bio and contact links, the one thing a
-  visitor comes to do (book an appointment), then tabs: services, photos, reviews, info.
+  visitor comes to do (book a consultation), then tabs: departments, photos, reviews, info.
+  (The first tab keeps the "services" key so old ?tab=services links still open it.)
   Without script every tab is a link (?tab=…); with it the tabs switch in place.
 %>
 <%
   // No phone, call or WhatsApp links (client decision): patients book through the site.
   const tabs = [
-    ['services', 'tag', serviceCount],
+    ['services', 'layers', departments.length],
     ['photos', 'image', photos.length],
     ['reviews', 'star', stats.reviews],
     ['info', 'info', null],
@@ -15,6 +16,8 @@
   const active = tab || 'services';
   const place = [branch.city, branch.address].filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
   const mapsUrl = pin ? `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}` : null;
+  // Google Maps directions from where the patient is now.
+  const directionsUrl = pin ? `https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lng}` : null;
 %>
 <div x-data="profileTabs" data-initial="<%= active %>">
   <header class="p-header">
@@ -54,7 +57,7 @@
 
         <% if (business.website || business.instagram || business.facebook || mapsUrl) { %>
           <ul class="p-contacts">
-            <% if (mapsUrl) { %><li><a class="p-contact" href="<%= mapsUrl %>" rel="noopener" target="_blank"><%- icon('navigation') %><%= t('profile.directions') %></a></li><% } %>
+            <% if (mapsUrl) { %><li><a class="p-contact" href="<%= directionsUrl %>" rel="noopener" target="_blank"><%- icon('navigation') %><%= t('profile.directions') %></a></li><% } %>
             <% if (business.instagram) { %><li><a class="p-contact" href="https://instagram.com/<%= business.instagram %>" rel="noopener" target="_blank"><%- icon('instagram') %><%= t('profile.instagram') %></a></li><% } %>
             <% if (business.facebook) { %><li><a class="p-contact" href="<%= business.facebook %>" rel="noopener" target="_blank"><%- icon('facebook') %><%= t('profile.facebook') %></a></li><% } %>
             <% if (business.website) { %><li><a class="p-contact" href="<%= business.website %>" rel="noopener" target="_blank"><%- icon('globe') %><%= t('profile.website') %></a></li><% } %>
@@ -63,7 +66,7 @@
       </div>
 
       <%# The reason to be here. %>
-      <% if (serviceCount) { %>
+      <% if (departments.length) { %>
         <div class="p-actions is-single">
           <a href="/book/<%= business.slug %>" class="btn btn-primary btn-lg"><%- icon('calendar') %><%= t('profile.book') %></a>
         </div>
@@ -80,37 +83,27 @@
       <% }) %>
     </nav>
 
-    <%# ── Services: what can be booked, at what price, and the soonest free day ── %>
+    <%# ── Departments: where a consultation can be booked, its fee and the soonest free day ── %>
     <section class="p-panel" aria-label="<%= t('profile.tabs.services') %>" <%= active === 'services' ? '' : 'hidden' %> x-bind:hidden="hides('services')">
-      <% if (!serviceCount) { %>
-        <%- include('../../partials/empty', { message: t('profile.noServices'), iconName: 'tag' }) %>
+      <% if (!departments.length) { %>
+        <%- include('../../partials/empty', { message: t('profile.noServices'), iconName: 'layers' }) %>
       <% } else { %>
-        <div class="space-y-7">
-          <% groups.forEach((g) => { %>
-            <div>
-              <% if (showDepartments) { %><h2 class="mb-2.5 flex items-center gap-2 text-sm font-semibold text-muted"><%- icon('layers', 'size-4 text-gold') %><%= g.name %></h2><% } %>
-              <ul class="rows">
-                <% g.services.forEach((s) => { %>
-                  <li>
-                    <a href="/book/<%= business.slug %>/<%= s.id %>" class="row-link">
-                      <span class="min-w-0 flex-1">
-                        <span class="block font-semibold"><%= s.name %></span>
-                        <span class="mt-0.5 block text-sm text-muted">
-                          <% const parts = []; if (s.durationMinutes) parts.push(t('services.duration', { minutes: s.durationMinutes })); parts.push(s.nextDate ? t('profile.nextDate', { date: s.nextDate }) : t('profile.noDates')); %>
-                          <%= parts.join(' · ') %>
-                        </span>
-                        <% if (s.description) { %><span dir="auto" class="mt-1 block text-sm leading-6 text-ink-2"><%= s.description %></span><% } %>
-                      </span>
-                      <span class="num shrink-0 font-display text-xl font-semibold text-gold"><%= s.total %></span>
-                      <%- icon('chevron-fwd') %>
-                    </a>
-                  </li>
-                <% }) %>
-              </ul>
-            </div>
+        <ul class="rows">
+          <% departments.forEach((d) => { %>
+            <li>
+              <a href="/book/<%= business.slug %>/<%= d.id %>" class="row-link">
+                <%- icon('stethoscope', 'text-gold') %>
+                <span class="min-w-0 flex-1">
+                  <span dir="auto" class="block font-semibold"><%= d.name %></span>
+                  <span class="mt-0.5 block text-sm text-muted"><%= t('book.consultationIn') %> · <%= d.nextDate ? t('profile.nextDate', { date: d.nextDate }) : t('profile.noDates') %></span>
+                  <% if (d.description) { %><span dir="auto" class="mt-1 block text-sm leading-6 text-ink-2"><%= d.description %></span><% } %>
+                </span>
+                <span class="num shrink-0 font-display text-xl font-semibold text-gold"><%= d.price || t('book.free') %></span>
+                <%- icon('chevron-fwd') %>
+              </a>
+            </li>
           <% }) %>
-        </div>
-        <% if (platformFee) { %><p class="hint mt-3"><%= t('profile.feeIncluded', { fee: platformFee }) %></p><% } %>
+        </ul>
       <% } %>
     </section>
 
@@ -177,7 +170,7 @@
           <% if (place) { %><p class="mb-3 leading-7 text-ink-2"><%= place %></p><% } %>
           <% if (pin) { %>
             <div class="map-frame p-map" role="region" aria-label="<%= t('profile.mapAria', { name: business.name }) %>"
-                 data-map="place" data-lat="<%= pin.lat %>" data-lng="<%= pin.lng %>" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>"></div>
+                 data-map="place" data-lat="<%= pin.lat %>" data-lng="<%= pin.lng %>" data-tiles="<%= map.tiles %>" data-attribution="<%= map.attribution %>" data-google-key="<%= map.googleKey %>"></div>
             <a class="link mt-3 inline-flex items-center gap-1.5 text-sm" href="<%= mapsUrl %>" target="_blank" rel="noopener"><%- icon('external') %><%= t('profile.openInMaps') %></a>
           <% } %>
         </div>

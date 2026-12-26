@@ -46,6 +46,9 @@ const schema = z.object({
   // OpenStreetMap's tiles are fine for light use; switch to a paid provider before heavy traffic.
   MAP_TILE_URL: z.string().default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
   MAP_ATTRIBUTION: z.string().default('© OpenStreetMap'),
+  // Google Maps instead of OpenStreetMap (client feedback round 2). A browser key: restrict it to the
+  // site's address and the Maps JavaScript API in the Google Cloud console. Empty = OpenStreetMap.
+  GOOGLE_MAPS_API_KEY: z.string().trim().default(''),
 
   DEFAULT_TIMEZONE: z.string().default('Asia/Beirut'),
   DEFAULT_PHONE_COUNTRY: z.string().length(2).default('LB'),

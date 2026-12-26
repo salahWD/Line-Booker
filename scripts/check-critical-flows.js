@@ -3,18 +3,18 @@
 // the HTTP routes use, then deletes everything it created. Demo data is not touched.
 //
 //   1. Company isolation
-//   2. Simultaneous bookings (no overbooking) + time released on expiry / rejection / cancel
+//   2. Simultaneous bookings (no overbooking) + time released on expiry / rejection / cancel / decline
 //   3. Booking rules: one booking per department per day, closed or too-soon times, reschedule
 //   4. Attendance: only after the start time, corrections, the day close
 //   5. Note privacy
-//   6. Payment confirmation permissions
-//   7. Plans (company sign-up → plan request → admin approval), one place + one department per company
+//   6. Payment confirmation permissions, then the clinic accepts (cash, decline, undecided bookings)
+//   7. Approval (company sign-up → admin approval), one place + one department per company
 //   8. The booking steps over HTTP (cookies, CSRF, login in the middle, pay step, transfer)
-//   9. Services and prices: price snapshot + platform fee, owner isolation, settlement split
+//   9. Prices: consultation price per department, the clinic's commission, settlement, reports
 //  10. Search ranking: stats, most booked, top rated (Bayesian), nearest, live companies only
 //  11. The one reminder, 15 minutes before an appointment
 //  12. Payment numbers: one transfer pays once, no receipt needed, nothing confirmed without the admin
-//  13. Procedures: private (never public), offered after a visit, booked at the offer's price
+//  13. Services: private (never public), picked by the doctor, booked at the offer's price
 //  14. Cancel / move requests decided by the company, the held new time, refunds
 //  15. Translations: English has every Arabic key
 import assert from 'node:assert/strict';
@@ -32,8 +32,6 @@ import * as access from '../src/services/access.service.js';
 import * as appointments from '../src/services/appointment.service.js';
 import * as payments from '../src/services/payment.service.js';
 import * as notes from '../src/services/note.service.js';
-import * as planModel from '../src/models/plan.model.js';
-import * as planService from '../src/services/plan.service.js';
 import * as businessService from '../src/services/business.service.js';
 import * as siteService from '../src/services/site.service.js';
 import * as catalog from '../src/services/catalog.service.js';
@@ -52,7 +50,7 @@ import { app } from '../src/app.js';
 
 const TZ = 'Asia/Beirut';
 const tag = Date.now().toString(36);
-const created = { businesses: [], users: [], plans: [], sessions: [] };
+const created = { businesses: [], users: [], sessions: [] };
 let passed = 0;
 let failed = 0;
 
@@ -95,18 +93,9 @@ async function user(role, extra = {}) {
   return u;
 }
 
-// Hidden plan (inactive, so it never shows on the plans page) that makes fixture companies live.
-let fixturePlan = null;
-async function plan(fields = {}) {
-  const p = await planModel.create({ name: `check-${tag}`, price: '0', currency: 'USD', durationDays: null, isActive: false, ...fields });
-  created.plans.push(p.id);
-  return p;
-}
-
+/** A company; `live` = approved by the platform admin (it shows in search and can be booked). */
 async function business(name, { live = true, ...fields } = {}) {
-  fixturePlan ??= await plan();
-  const planFields = live ? { planId: fixturePlan.id, planStartedAt: new Date() } : {};
-  const b = await businessModel.create({ name: `${name} ${tag}`, slug: `check-${tag}-${created.businesses.length}`, ...planFields, ...fields });
+  const b = await businessModel.create({ name: `${name} ${tag}`, slug: `check-${tag}-${created.businesses.length}`, approvedAt: live ? new Date() : null, ...fields });
   created.businesses.push(b.id);
   return b;
 }
@@ -128,8 +117,9 @@ async function department(br, fields = {}) {
   return departmentModel.create({ businessId: br.businessId, branchId: br.id, name: `قسم ${tag}`, ...fields });
 }
 
+/** A private service of the clinic (picked by the doctor for a patient). */
 async function service(dep, fields = {}) {
-  return serviceModel.create({ businessId: dep.businessId, branchId: dep.branchId, departmentId: dep.id, name: `خدمة ${tag}`, price: '10.00', ...fields });
+  return serviceModel.create({ businessId: dep.businessId, branchId: dep.branchId, departmentId: dep.id, name: `خدمة ${tag}`, price: '10.00', kind: 'procedure', ...fields });
 }
 
 async function slotAt(dep, startsAt, capacity = 1) {
@@ -179,10 +169,8 @@ async function cleanup() {
   await q('delete from branch_hours where branch_id in (select id from branches where business_id in (:biz))');
   await q('delete from branches where business_id in (:biz)');
   await q('delete from otp_codes where phone in (select phone from users where id in (:users))');
-  await q('delete from plan_requests where business_id in (:biz)');
   await q('delete from users where id in (:users)');
   await q('delete from businesses where id in (:biz)');
-  if (created.plans.length) await pool.query('delete from plans where id in (?)', [created.plans]);
 }
 
 /** A tiny browser for the HTTP checks: keeps cookies, never follows redirects. */
@@ -218,7 +206,7 @@ const csrfOf = (html) => html.match(/name="csrf-token" content="([^"]+)"/)?.[1];
 
 // ─── Setup ───────────────────────────────────────────────────────────────────
 
-/** Two companies (A, B) with one place each; A has two departments with services, plus customers. */
+/** Two companies (A, B) with one place each; A has two departments (consultation prices), plus customers. */
 async function createFixtures() {
   const admin = await user('platform_admin');
   const bizA = await business('مؤسسة الفحص أ');
@@ -227,15 +215,15 @@ async function createFixtures() {
   const ownerB = await user('business_owner', { businessId: bizB.id });
   const siteA = await site(bizA);
   const siteB = await site(bizB);
-  const depA1 = await department(siteA, { name: `عيادة الأطفال ${tag}` });
-  const depA2 = await department(siteA, { name: `المختبر ${tag}`, sortOrder: 1 });
-  const depB = await department(siteB);
+  const depA1 = await department(siteA, { name: `عيادة الأطفال ${tag}`, consultationPrice: '10.00' });
+  const depA2 = await department(siteA, { name: `المختبر ${tag}`, sortOrder: 1, consultationPrice: '5.00' });
+  const depB = await department(siteB, { consultationPrice: '7.00' });
   const serviceA1 = await service(depA1, { name: `معاينة ${tag}`, price: '10.00' });
   const serviceA2 = await service(depA2, { name: `تحليل ${tag}`, price: '5.00' });
   const serviceB = await service(depB, { price: '7.00' });
 
   const customers = [];
-  for (let i = 0; i < 44; i += 1) customers.push(await user('customer', { name: `زبون ${i + 1}` }));
+  for (let i = 0; i < 46; i += 1) customers.push(await user('customer', { name: `زبون ${i + 1}` }));
 
   return { admin, bizA, bizB, ownerA, ownerB, siteA, siteB, depA1, depA2, depB, serviceA1, serviceA2, serviceB, customers };
 }
@@ -247,19 +235,22 @@ try {
   const { admin, bizA, bizB, ownerA, ownerB, siteA, siteB, depA1, depA2, depB, serviceA1, serviceA2, serviceB, customers } = fx;
   const fee = await settings.platformFee();
 
-  /** Books a time and pays: the customer sends the transfer, the platform admin confirms it. */
-  async function bookPaid(customer, svc, slotId) {
-    const held = await appointments.hold(customer, svc.id, { slotId });
-    if (held.status === 'confirmed') return held; // the admin set the platform fee to 0
-    const sent = await payments.submitTransfer(customer, held.reference, { transactionRef: `WH-${randomToken(6)}` });
-    await payments.confirmPayment(admin, sent.id);
+  const ownerOf = (dep) => (dep.businessId === bizA.id ? ownerA : ownerB);
+  /** Books a consultation and pays online: transfer → the admin confirms → the clinic accepts. */
+  async function bookPaid(customer, dep, slotId) {
+    const held = await appointments.hold(customer, dep.id, { slotId });
+    if (held.status === 'held') {
+      const sent = await payments.submitTransfer(customer, held.reference, { transactionRef: `WH-${randomToken(6)}` });
+      await payments.confirmPayment(admin, sent.id);
+    }
+    await appointments.acceptByClinic(ownerOf(dep), held.id);
     return appointmentModel.findById(held.id);
   }
 
   // ─── 1. Isolation ──────────────────────────────────────────────────────────
   console.log('1. Company isolation');
   const sampleSlot = await slotAt(depA1, dayAt(5));
-  const sample = await appointments.hold(customers[0], serviceA1.id, { slotId: sampleSlot });
+  const sample = await appointments.hold(customers[0], depA1.id, { slotId: sampleSlot });
 
   await check("another company's owner cannot load a department or its times (404)", async () => {
     await rejectsWith(access.getDepartmentForOwner(ownerB, depA1.id), 404);
@@ -289,7 +280,7 @@ try {
   console.log('2. Simultaneous bookings');
   await check('20 parallel bookings on a capacity-1 time → exactly 1 succeeds', async () => {
     const slotId = await slotAt(depA1, dayAt(1), 1);
-    const results = await Promise.allSettled(customers.slice(2, 22).map((c) => appointments.hold(c, serviceA1.id, { slotId })));
+    const results = await Promise.allSettled(customers.slice(2, 22).map((c) => appointments.hold(c, depA1.id, { slotId })));
     const ok = results.filter((r) => r.status === 'fulfilled');
     assert.equal(ok.length, 1, `${ok.length} bookings succeeded`);
     assert.ok(results.filter((r) => r.status === 'rejected').every((r) => r.reason.status === 409), 'losers get 409');
@@ -297,23 +288,23 @@ try {
   });
   await check('20 parallel bookings on a capacity-3 time → exactly 3 succeed', async () => {
     const slotId = await slotAt(depA1, dayAt(2), 3);
-    const results = await Promise.allSettled(customers.slice(2, 22).map((c) => appointments.hold(c, serviceA1.id, { slotId })));
+    const results = await Promise.allSettled(customers.slice(2, 22).map((c) => appointments.hold(c, depA1.id, { slotId })));
     assert.equal(results.filter((r) => r.status === 'fulfilled').length, 3);
     assert.equal((await slotModel.findById(slotId)).reservedCount, 3);
   });
   await check('an expired unpaid hold releases the time so someone else can book it', async () => {
     const slotId = await slotAt(depA1, dayAt(3), 1);
-    const held = await appointments.hold(customers[2], serviceA1.id, { slotId });
-    await rejectsWith(appointments.hold(customers[3], serviceA1.id, { slotId }), 409);
+    const held = await appointments.hold(customers[2], depA1.id, { slotId });
+    await rejectsWith(appointments.hold(customers[3], depA1.id, { slotId }), 409);
     await appointmentModel.update(held.id, { holdExpiresAt: new Date(Date.now() - 1000) });
     assert.equal(await appointments.expireHold(held.id), true);
     assert.equal((await appointmentModel.findById(held.id)).status, 'expired');
     assert.equal((await slotModel.findById(slotId)).reservedCount, 0);
-    assert.equal((await appointments.hold(customers[3], serviceA1.id, { slotId })).status, 'held');
+    assert.equal((await appointments.hold(customers[3], depA1.id, { slotId })).status, 'held');
   });
   await check('a rejected payment cancels the booking and releases the time', async () => {
     const slotId = await slotAt(depA1, dayAt(4), 1);
-    const held = await appointments.hold(customers[4], serviceA1.id, { slotId });
+    const held = await appointments.hold(customers[4], depA1.id, { slotId });
     const submission = await payments.submitTransfer(customers[4], held.reference, { transactionRef: 'WH-REJECT-1' });
     await payments.rejectPayment(admin, submission.id, 'لم يصل المبلغ');
     const after = await appointmentModel.findById(held.id);
@@ -323,10 +314,10 @@ try {
   });
   await check('cancelling (customer or company) releases the time', async () => {
     const slotOne = await slotAt(depA2, dayAt(4), 1);
-    const byCustomer = await appointments.hold(customers[5], serviceA2.id, { slotId: slotOne });
+    const byCustomer = await appointments.hold(customers[5], depA2.id, { slotId: slotOne });
     await appointments.cancelByCustomer(customers[5], byCustomer.reference);
     assert.equal((await slotModel.findById(slotOne)).reservedCount, 0);
-    const byCompany = await bookPaid(customers[6], serviceA2, slotOne);
+    const byCompany = await bookPaid(customers[6], depA2, slotOne);
     await appointments.cancelByStaff(ownerA, byCompany.id, 'الطبيب مسافر');
     assert.equal((await appointmentModel.findById(byCompany.id)).status, 'cancelled');
     assert.equal((await slotModel.findById(slotOne)).reservedCount, 0);
@@ -339,37 +330,36 @@ try {
     const first = await slotAt(depA1, dayAt(10, 9), 1);
     const second = await slotAt(depA1, dayAt(10, 11), 1);
     const other = await slotAt(depA2, dayAt(10, 12), 1);
-    await appointments.hold(customers[7], serviceA1.id, { slotId: first });
-    await rejectsWith(appointments.hold(customers[7], serviceA1.id, { slotId: second }), 409);
+    await appointments.hold(customers[7], depA1.id, { slotId: first });
+    await rejectsWith(appointments.hold(customers[7], depA1.id, { slotId: second }), 409);
     assert.equal((await slotModel.findById(second)).reservedCount, 0, 'the refused booking reserved nothing');
-    assert.equal((await appointments.hold(customers[7], serviceA2.id, { slotId: other })).status, 'held');
+    assert.equal((await appointments.hold(customers[7], depA2.id, { slotId: other })).status, 'held');
   });
-  await check("a time of another department or company cannot be booked for a service (404)", async () => {
+  await check("a time of another department or company cannot be booked in this department (404)", async () => {
     const lab = await slotAt(depA2, dayAt(11), 1);
-    await rejectsWith(appointments.hold(customers[8], serviceA1.id, { slotId: lab }), 404);
+    await rejectsWith(appointments.hold(customers[8], depA1.id, { slotId: lab }), 404);
     const elsewhere = await slotAt(depB, dayAt(11), 1);
-    await rejectsWith(appointments.hold(customers[8], serviceA1.id, { slotId: elsewhere }), 404);
+    await rejectsWith(appointments.hold(customers[8], depA1.id, { slotId: elsewhere }), 404);
   });
   await check('a closed time, or one inside the minimum notice, cannot be booked', async () => {
     const closed = await slotAt(depA1, dayAt(12), 1);
     await availability.setSlotOpen(ownerA, closed, false);
-    await rejectsWith(appointments.hold(customers[8], serviceA1.id, { slotId: closed }), 409);
+    await rejectsWith(appointments.hold(customers[8], depA1.id, { slotId: closed }), 409);
     await branchModel.update(siteA.id, { minNoticeMinutes: 60 * 24 * 30 });
     try {
-      await rejectsWith(appointments.hold(customers[8], serviceA1.id, { slotId: await slotAt(depA1, dayAt(13), 1) }), 400);
+      await rejectsWith(appointments.hold(customers[8], depA1.id, { slotId: await slotAt(depA1, dayAt(13), 1) }), 400);
     } finally {
       await branchModel.update(siteA.id, { minNoticeMinutes: 0 });
     }
   });
-  await check('an inactive department hides its services from booking (404)', async () => {
-    const dep = await department(siteA, { name: `موقوف ${tag}`, isActive: false });
-    const svc = await service(dep);
-    await rejectsWith(appointments.hold(customers[9], svc.id, { slotId: await slotAt(dep, dayAt(14), 1) }), 404);
+  await check('an inactive department cannot be booked (404)', async () => {
+    const dep = await department(siteA, { name: `موقوف ${tag}`, isActive: false, consultationPrice: '10.00' });
+    await rejectsWith(appointments.hold(customers[9], dep.id, { slotId: await slotAt(dep, dayAt(14), 1) }), 404);
   });
   await check('an unpaid booking is moved at once: the old time is released, the new one reserved', async () => {
     const from = await slotAt(depA1, dayAt(15, 9), 1);
     const to = await slotAt(depA1, dayAt(16, 9), 1);
-    const held = await appointments.hold(customers[10], serviceA1.id, { slotId: from });
+    const held = await appointments.hold(customers[10], depA1.id, { slotId: from });
     const moved = await appointments.reschedule(customers[10], held.reference, to);
     assert.equal(moved.slotId, to);
     assert.equal((await slotModel.findById(from)).reservedCount, 0);
@@ -378,7 +368,7 @@ try {
   await check('a paid booking is moved only through a request the company approves (the payment is kept)', async () => {
     const from = await slotAt(depA1, dayAt(15, 11), 1);
     const to = await slotAt(depA1, dayAt(16, 11), 1);
-    const booked = await bookPaid(customers[24], serviceA1, from);
+    const booked = await bookPaid(customers[24], depA1, from);
     await rejectsWith(appointments.reschedule(customers[24], booked.reference, to), 400);
     const req = await changeRequests.request(customers[24], booked.reference, { type: 'reschedule', slotId: to });
     assert.equal((await slotModel.findById(to)).reservedCount, 1, 'the new time is held for the request');
@@ -406,11 +396,11 @@ try {
   // ─── 4. Attendance ─────────────────────────────────────────────────────────
   console.log('4. Attendance');
   await check('attendance cannot be marked before the start time (400)', async () => {
-    const booked = await bookPaid(customers[11], serviceA1, await slotAt(depA1, dayAt(17), 1));
+    const booked = await bookPaid(customers[11], depA1, await slotAt(depA1, dayAt(17), 1));
     await rejectsWith(appointments.markAttendance(ownerA, booked.id, 'attended'), 400);
   });
   await check('after the start: attended → completed; it can be corrected to no-show and back', async () => {
-    const booked = await bookPaid(customers[12], serviceA1, await slotAt(depA1, dayAt(18), 1));
+    const booked = await bookPaid(customers[12], depA1, await slotAt(depA1, dayAt(18), 1));
     await appointmentModel.update(booked.id, { startsAt: new Date(Date.now() - 10 * 60_000) });
     assert.equal((await appointments.markAttendance(ownerA, booked.id, 'attended')).status, 'completed');
     assert.equal((await appointments.markAttendance(ownerA, booked.id, 'no_show')).status, 'no_show');
@@ -418,13 +408,13 @@ try {
     await rejectsWith(appointments.markAttendance(ownerA, booked.id, 'attended'), 409);
   });
   await check('an unpaid hold cannot be marked attended (409)', async () => {
-    const held = await appointments.hold(customers[13], serviceA1.id, { slotId: await slotAt(depA1, dayAt(19), 1) });
+    const held = await appointments.hold(customers[13], depA1.id, { slotId: await slotAt(depA1, dayAt(19), 1) });
     await appointmentModel.update(held.id, { startsAt: new Date(Date.now() - 10 * 60_000) });
     await rejectsWith(appointments.markAttendance(ownerA, held.id, 'attended'), 409);
   });
   await check('the day close counts unmarked confirmed bookings of past days as attended, not today\'s', async () => {
-    const past = await bookPaid(customers[14], serviceA2, await slotAt(depA2, dayAt(20), 1));
-    const today = await bookPaid(customers[15], serviceA2, await slotAt(depA2, dayAt(21), 1));
+    const past = await bookPaid(customers[14], depA2, await slotAt(depA2, dayAt(20), 1));
+    const today = await bookPaid(customers[15], depA2, await slotAt(depA2, dayAt(21), 1));
     const yesterday = DateTime.now().setZone(TZ).minus({ days: 1 });
     await appointmentModel.update(past.id, { startsAt: yesterday.toJSDate(), localDate: yesterday.toISODate() });
     await appointmentModel.update(today.id, { startsAt: new Date(Date.now() - 60_000), localDate: DateTime.now().setZone(TZ).toISODate() });
@@ -464,19 +454,67 @@ try {
   });
   await check('customer cannot confirm (403)', () => rejectsWith(payments.confirmPayment(customers[0], submission.id), 403));
   await check('company owner cannot confirm (403)', () => rejectsWith(payments.confirmPayment(ownerA, submission.id), 403));
-  await check('platform admin confirms; who and when are recorded and audited', async () => {
+  await check('platform admin confirms the payment (audited); the booking then waits for the clinic', async () => {
     await payments.confirmPayment(admin, submission.id, '127.0.0.1');
     const a = await appointmentModel.findById(sample.id);
-    assert.equal(a.status, 'confirmed');
+    assert.equal(a.status, 'pending', 'paid, not yet accepted by the clinic');
     assert.equal(a.paymentStatus, 'confirmed');
+    assert.equal(a.paymentMethod, 'online');
     assert.equal(a.paymentConfirmedById, admin.id);
     assert.ok(a.paymentConfirmedAt instanceof Date);
     const rows = await query("select count(*) as n from audit_logs where action = 'payment.confirm' and entity_id = ?", [submission.id]);
     assert.equal(Number(rows[0].n), 1);
   });
   await check('confirming twice is refused (409)', () => rejectsWith(payments.confirmPayment(admin, submission.id), 409));
+  await check("only the clinic accepts a booking; another company's owner gets 404, twice is 409", async () => {
+    await rejectsWith(appointments.acceptByClinic(ownerB, sample.id), 404);
+    assert.ok((await appointments.countAwaitingClinic(ownerA)) >= 1, 'counted for the menu badge');
+    const accepted = await appointments.acceptByClinic(ownerA, sample.id, '127.0.0.1');
+    assert.equal(accepted.status, 'confirmed');
+    assert.ok(accepted.confirmedAt instanceof Date);
+    await rejectsWith(appointments.acceptByClinic(ownerA, sample.id), 409);
+  });
+  await check('cash at the clinic: no transfer, no admin; the booking waits for the clinic', async () => {
+    const held = await appointments.hold(customers[39], depA1.id, { slotId: await slotAt(depA1, dayAt(47), 1) });
+    const cash = await appointments.chooseCash(customers[39], held.reference);
+    assert.equal(cash.status, 'pending');
+    assert.equal(cash.paymentStatus, 'at_clinic');
+    assert.equal(cash.paymentMethod, 'cash');
+    assert.equal(cash.holdExpiresAt, null, 'the time stays reserved while the clinic decides');
+    assert.equal((await appointments.acceptByClinic(ownerA, held.id)).status, 'confirmed');
+  });
+  await check('a clinic that does not take cash refuses the cash choice (400)', async () => {
+    await branchModel.update(siteA.id, { acceptCash: false });
+    try {
+      const held = await appointments.hold(customers[40], depA1.id, { slotId: await slotAt(depA1, dayAt(48), 1) });
+      await rejectsWith(appointments.chooseCash(customers[40], held.reference), 400);
+    } finally {
+      await branchModel.update(siteA.id, { acceptCash: true });
+    }
+  });
+  await check('the clinic declining a paid booking cancels it, frees the time, and the full amount is due back', async () => {
+    const slot = await slotAt(depA1, dayAt(49), 1);
+    const held = await appointments.hold(customers[41], depA1.id, { slotId: slot });
+    const sent = await payments.submitTransfer(customers[41], held.reference, { transactionRef: `WH-${randomToken(6)}` });
+    await payments.confirmPayment(admin, sent.id);
+    await rejectsWith(appointments.declineByClinic(ownerB, held.id, 'x'), 404);
+    const declined = await appointments.declineByClinic(ownerA, held.id, 'لا يوجد طبيب');
+    assert.equal(declined.status, 'cancelled');
+    assert.equal(declined.paymentStatus, 'refund_due');
+    assert.equal((await slotModel.findById(slot)).reservedCount, 0);
+  });
+  await check('a booking the clinic did not answer before its start is cancelled and its time freed', async () => {
+    const slot = await slotAt(depA2, dayAt(49), 1);
+    const held = await appointments.hold(customers[42], depA2.id, { slotId: slot });
+    await appointments.chooseCash(customers[42], held.reference);
+    await appointmentModel.update(held.id, { startsAt: new Date(Date.now() - 60_000) });
+    await appointments.expireUndecided();
+    const after = await appointmentModel.findById(held.id);
+    assert.equal(after.status, 'cancelled');
+    assert.equal((await slotModel.findById(slot)).reservedCount, 0);
+  });
   await check('the pay step offers the manual Whish transfer with the exact amount', async () => {
-    const held = await appointments.hold(customers[16], serviceA1.id, { slotId: await slotAt(depA1, dayAt(22), 1) });
+    const held = await appointments.hold(customers[16], depA1.id, { slotId: await slotAt(depA1, dayAt(22), 1) });
     const view = await appointments.customerView(customers[16], held.reference);
     const checkout = await payments.checkout(view);
     assert.equal(checkout.method.kind, 'manual');
@@ -484,9 +522,8 @@ try {
     assert.ok(checkout.amount.includes(String(Number(held.amountDue))), checkout.amount);
   });
 
-  // ─── 7. Plans, one place and one department per company ───────────────────
-  console.log('7. Plans, one place and one department per company');
-  const paidPlan = await plan({ price: '25.00', durationDays: 30, isActive: true });
+  // ─── 7. Approval, one place and one department per company ─────────────────
+  console.log('7. Approval, one place and one department per company');
   const signup = await businessService.register(
     { companyName: `شركة ${tag}`, slug: `signup-${tag}`, category: 'clinic', ownerName: 'مالك', email: `signup-${tag}@check.test`, phone: null, password: 'Check-pass-2026' },
     '127.0.0.1',
@@ -495,26 +532,17 @@ try {
   created.users.push(signup.owner.id);
   const newOwner = { ...signup.owner, businessName: signup.business.name };
 
-  await check('a newly registered company is not public until its plan is approved', async () => {
+  await check('a newly registered company is not public until the admin approves it', async () => {
     assert.equal(await businessModel.findLiveBySlug(signup.business.slug), null);
     assert.equal(businessModel.isLive(signup.business), false);
   });
-  let planRequest;
-  await check('a plan request waits for the admin; a second request is refused (409)', async () => {
-    planRequest = await planService.requestPlan(newOwner, paidPlan.id, { transactionRef: 'WH-PLAN-1' });
-    assert.equal(planRequest.status, 'pending');
-    await rejectsWith(planService.requestPlan(newOwner, paidPlan.id, { transactionRef: 'WH-PLAN-2' }), 409);
-    assert.equal(await businessModel.findLiveBySlug(signup.business.slug), null, 'still not public while pending');
-  });
-  await check('company owners cannot approve plan requests (403)', () => rejectsWith(planService.approve(newOwner, planRequest.id), 403));
-  await check('admin approval activates the plan: public, with its expiry date', async () => {
-    await planService.approve(admin, planRequest.id, '127.0.0.1');
-    const b = await businessModel.findById(signup.business.id);
-    assert.equal(b.planId, paidPlan.id);
-    const days = (new Date(b.planExpiresAt) - Date.now()) / 86_400_000;
-    assert.ok(days > 29.9 && days <= 30, `expires in ~30 days (got ${days.toFixed(2)})`);
+  await check('company owners cannot approve companies (403)', () => rejectsWith(businessService.approve(newOwner, signup.business.id), 403));
+  await check('admin approval makes the company public, audited; approving twice is 409', async () => {
+    await businessService.approve(admin, signup.business.id, '127.0.0.1');
     assert.ok(await businessModel.findLiveBySlug(signup.business.slug), 'public after approval');
-    await rejectsWith(planService.approve(admin, planRequest.id), 409);
+    const rows = await query("select count(*) as n from audit_logs where action = 'business.approve' and entity_id = ?", [signup.business.id]);
+    assert.equal(Number(rows[0].n), 1);
+    await rejectsWith(businessService.approve(admin, signup.business.id), 409);
   });
   await check('a new company gets exactly one place, named like it, with one department', async () => {
     const places = await query('select id, name from branches where business_id = ?', [signup.business.id]);
@@ -552,33 +580,34 @@ try {
     const stepDate = DateTime.fromJSDate(dayAt(23)).setZone(TZ).toISODate();
     let back;
 
-    await check('HTTP: the company page lists services by department with a booking button', async () => {
+    await check('HTTP: the company page lists its departments (no private service) with a booking button', async () => {
       const page = await visitor.request(`/${bizA.slug}`);
       assert.equal(page.status, 200);
-      assert.ok(page.html.includes(serviceA1.name) && page.html.includes(serviceA2.name), 'services listed');
-      assert.ok(page.html.includes(depA1.name) && page.html.includes(depA2.name), 'department titles shown');
+      assert.ok(page.html.includes(depA1.name) && page.html.includes(depA2.name), 'departments listed');
+      assert.ok(page.html.includes(`href="/book/${bizA.slug}/${depA1.id}"`), 'a department opens its times');
+      assert.ok(!page.html.includes(serviceA1.name), 'private services never show');
       assert.ok(page.html.includes(`href="/book/${bizA.slug}"`), 'book button');
     });
-    await check('HTTP: step 1 lists the services; step 2 shows the free times of the chosen day', async () => {
+    await check('HTTP: step 1 lists the departments; step 2 shows the free times of the chosen day', async () => {
       const step1 = await visitor.request(`/book/${bizA.slug}`);
       assert.equal(step1.status, 200);
       assert.ok(step1.html.includes('class="stepper"'));
-      assert.ok(step1.html.includes(`/book/${bizA.slug}/${serviceA1.id}`));
-      const step2 = await visitor.request(`/book/${bizA.slug}/${serviceA1.id}?date=${stepDate}`);
+      assert.ok(step1.html.includes(`/book/${bizA.slug}/${depA1.id}`));
+      const step2 = await visitor.request(`/book/${bizA.slug}/${depA1.id}?date=${stepDate}`);
       assert.equal(step2.status, 200);
       assert.ok(step2.html.includes(`name="slotId" value="${stepTime}"`), 'the free time is offered');
     });
-    await check('HTTP: a company with one service skips step 1', async () => {
+    await check('HTTP: a company with one department skips step 1', async () => {
       const res = await visitor.request(`/book/${bizB.slug}`);
       assert.equal(res.status, 302);
-      assert.equal(res.location, `/book/${bizB.slug}/${serviceB.id}`);
+      assert.equal(res.location, `/book/${bizB.slug}/${depB.id}`);
     });
     await check('HTTP: a visitor who continues is sent to the phone login, keeping the day and time', async () => {
-      const step2 = await visitor.request(`/book/${bizA.slug}/${serviceA1.id}?date=${stepDate}`);
-      const res = await visitor.request(`/book/${bizA.slug}/${serviceA1.id}`, { method: 'POST', form: { _csrf: csrfOf(step2.html), slotId: String(stepTime), date: stepDate } });
+      const step2 = await visitor.request(`/book/${bizA.slug}/${depA1.id}?date=${stepDate}`);
+      const res = await visitor.request(`/book/${bizA.slug}/${depA1.id}`, { method: 'POST', form: { _csrf: csrfOf(step2.html), slotId: String(stepTime), date: stepDate } });
       assert.equal(res.status, 302);
       const next = new URL(res.location, base).searchParams.get('next');
-      assert.equal(next, `/book/${bizA.slug}/${serviceA1.id}?date=${stepDate}&slot=${stepTime}`);
+      assert.equal(next, `/book/${bizA.slug}/${depA1.id}?date=${stepDate}&slot=${stepTime}`);
       back = next;
     });
     let payPath;
@@ -604,10 +633,11 @@ try {
       assert.equal(row.status, 'held');
       payPath = done.location;
     });
-    await check('HTTP: step 3 shows the amount and the transfer form; sending it waits for the admin', async () => {
+    await check('HTTP: step 3 offers cash at the clinic and the transfer form; sending it waits for the admin', async () => {
       const pay = await visitor.request(payPath);
       assert.equal(pay.status, 200);
       assert.ok(pay.html.includes('x-data="countdown"'), 'hold countdown');
+      assert.ok(pay.html.includes(`action="${payPath.replace(/\/pay$/, '/cash')}"`), 'cash choice');
       assert.ok(pay.html.includes('name="transactionRef"'), 'transfer form');
       const reference = payPath.split('/')[3];
       const sent = await visitor.request(`/me/appointments/${reference}/payment`, { method: 'POST', form: { _csrf: csrfOf(pay.html), transactionRef: `WH-HTTP-${tag}` } });
@@ -627,60 +657,78 @@ try {
       assert.equal(nested.status, 301);
       for (const path of ['/t/abc', '/display/abc', '/operator']) assert.equal((await visitor.request(path)).status, 404, path);
     });
-    await check('HTTP: the search page finds a company by a service or department name', async () => {
-      const byService = await visitor.request(`/?q=${encodeURIComponent(serviceA1.name)}`);
-      assert.ok(byService.html.includes(bizA.name), 'company listed');
-      assert.ok(!byService.html.includes(bizB.name), 'a company without that service is not listed');
+    await check('HTTP: the search page finds a company by a department name, never by a private service', async () => {
       const byDepartment = await visitor.request(`/?q=${encodeURIComponent(depA2.name)}`);
-      assert.ok(byDepartment.html.includes(bizA.name));
+      assert.ok(byDepartment.html.includes(bizA.name), 'company listed');
+      assert.ok(!byDepartment.html.includes(bizB.name), 'a company without that department is not listed');
+      const byService = await visitor.request(`/?q=${encodeURIComponent(serviceA1.name)}`);
+      assert.ok(!byService.html.includes(bizA.name), 'private services are not searchable');
+    });
+    await check("HTTP: the clinic's new-booking badge endpoint is for owners only", async () => {
+      const anon = await visitor.request('/owner/live');
+      assert.notEqual(anon.status, 200, 'a patient cannot read it');
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 
   // ─── 9. Services and prices ────────────────────────────────────────────────
-  console.log('9. Services, prices and the platform fee');
-  await check('a booking keeps the price it was made at: service price + platform fee', async () => {
-    const booked = await appointments.hold(customers[17], serviceA1.id, { slotId: await slotAt(depA1, dayAt(24), 1) });
+  console.log('9. Prices, the commission, settlement and reports');
+  await check('the patient pays the consultation price as is; the commission is fixed on the booking for the clinic', async () => {
+    const booked = await appointments.hold(customers[17], depA1.id, { slotId: await slotAt(depA1, dayAt(24), 1) });
     assert.equal(cents(booked.servicePrice), 1000);
+    assert.equal(cents(booked.amountDue), 1000, 'no fee on top');
     assert.equal(cents(booked.platformFee), cents(fee));
-    assert.equal(cents(booked.amountDue), 1000 + cents(fee));
-    assert.equal(booked.serviceName, serviceA1.name);
-    await catalog.update(ownerA, serviceA1.id, { name: serviceA1.name, price: '12.50', departmentId: depA1.id }, '127.0.0.1');
-    const after = await appointmentModel.findById(booked.id);
-    assert.equal(cents(after.amountDue), 1000 + cents(fee), 'a later price change does not touch the booking');
+    assert.equal(booked.serviceName, null, 'a consultation, not a service');
+    await departmentModel.update(depA1.id, { consultationPrice: '12.50' });
+    try {
+      const after = await appointmentModel.findById(booked.id);
+      assert.equal(cents(after.amountDue), 1000, 'a later price change does not touch the booking');
+    } finally {
+      await departmentModel.update(depA1.id, { consultationPrice: '10.00' });
+    }
   });
   await check("another company's owner cannot open or edit a service, nor sell in another company's department (404/400)", async () => {
     await rejectsWith(catalog.serviceForOwner(ownerB, serviceA1.id), 404);
     await rejectsWith(catalog.update(ownerB, serviceA1.id, { name: 'x', price: '1', departmentId: depA1.id }), 404);
     await rejectsWith(catalog.create(ownerB, { name: 'x', price: '1', departmentId: depA1.id }), 400);
   });
-  await check('a hidden service cannot be booked (404)', async () => {
-    const hidden = await service(depA1, { name: `مخفية ${tag}`, isActive: false });
-    await rejectsWith(appointments.hold(customers[18], hidden.id, { slotId: await slotAt(depA1, dayAt(25), 1) }), 404);
+  await check('a free consultation skips payment and goes straight to the clinic', async () => {
+    const free = await department(siteA, { name: `مجانية ${tag}`, consultationPrice: '0' });
+    const booked = await appointments.hold(customers[18], free.id, { slotId: await slotAt(free, dayAt(25), 1) });
+    assert.equal(booked.status, 'pending');
+    assert.equal(booked.paymentStatus, 'not_required');
   });
-  await check('settlement: paid = company share + platform fees; only the admin sees it', async () => {
-    // Payments are dated in UTC: a window around today covers every confirmation made by this run.
-    const period = { from: DateTime.utc().minus({ days: 1 }).toISODate(), to: DateTime.utc().plus({ days: 1 }).toISODate() };
-    const { rows } = await reports.settlementReport(admin, period);
+  // The fixtures book on days 1..60 ahead: this period covers all of them.
+  const settlementPeriod = { from: DateTime.now().setZone(TZ).minus({ days: 2 }).toISODate(), to: DateTime.now().setZone(TZ).plus({ days: 60 }).toISODate() };
+  await check('settlement: online collected − the commission on every kept booking (cash too); only the admin sees it', async () => {
+    const { rows } = await reports.settlementReport(admin, settlementPeriod);
     const row = rows.find((r) => r.business_id === bizA.id);
     assert.ok(row, 'company A is in the settlement');
     const [expected] = await query(
-      `select count(*) as n, sum(amount_due) as total, sum(platform_fee) as fees from appointments
-       where business_id = ? and payment_status = 'confirmed'`,
-      [bizA.id],
+      `select count(*) as n,
+              sum(case when payment_method = 'online' and payment_status = 'confirmed' then amount_due else 0 end) as online,
+              sum(payment_method = 'cash') as cash
+       from appointments where business_id = ? and status in ('confirmed', 'completed', 'no_show') and local_date between ? and ?`,
+      [bizA.id, settlementPeriod.from, settlementPeriod.to],
     );
     assert.equal(row.count, Number(expected.n));
-    assert.equal(cents(row.total), cents(expected.total));
-    assert.equal(cents(row.platform_fees), cents(fee) * Number(expected.n));
-    assert.equal(cents(row.company_share) + cents(row.platform_fees), cents(row.total));
-    await rejectsWith(reports.settlementReport(ownerA, period), 403);
+    assert.ok(Number(expected.cash) >= 1, 'a cash booking is part of it');
+    assert.equal(row.cash_count, Number(expected.cash));
+    assert.equal(cents(row.online_total), cents(expected.online));
+    assert.equal(cents(row.commission), cents(fee) * Number(expected.n), 'every kept booking owes the commission');
+    assert.equal(cents(row.net), cents(row.online_total) - cents(row.commission));
+    await rejectsWith(reports.settlementReport(ownerA, settlementPeriod), 403);
   });
-  await check("the owner's report counts attended, no-shows and income per service", async () => {
+  await check("the owner's report counts the work done per department and the income after commission", async () => {
     const today = DateTime.now().setZone(TZ);
-    const report = await reports.ownerReport(ownerA, { from: today.minus({ days: 2 }).toISODate(), to: today.plus({ days: 30 }).toISODate() });
+    const report = await reports.ownerReport(ownerA, { from: today.minus({ days: 2 }).toISODate(), to: today.plus({ days: 60 }).toISODate() });
     const [expected] = await query("select count(*) as n from appointments where business_id = ? and status = 'completed'", [bizA.id]);
     assert.equal(report.totals.completed, Number(expected.n));
+    const [depDone] = await query("select count(*) as n from appointments where department_id = ? and status = 'completed' and offer_id is null", [depA1.id]);
+    const row = report.appointments.find((r) => r.department_id === depA1.id);
+    assert.equal(row?.consultations_done ?? 0, Number(depDone.n));
+    for (const r of report.fees) assert.equal(cents(r.share), cents(r.online) + cents(r.cash) - cents(r.commission));
     assert.ok(report.daily.length > 0);
     // Another company asking for A's department gets its own (empty) numbers, never A's.
     const leak = await reports.ownerReport(ownerB, { departmentId: depA1.id, from: today.minus({ days: 2 }).toISODate(), to: today.plus({ days: 30 }).toISODate() });
@@ -727,17 +775,17 @@ try {
     const fromTripoli = await order({ sort: 'near', near: { lat: 34.4, lng: 35.84 } });
     assert.deepEqual(fromTripoli, [ranked.loved.id, ranked.busy.id, ranked.fresh.id]);
   });
-  await check('a company without a live plan never shows in search', async () => {
-    assert.ok(!(await order({ sort: 'popular' })).includes(hidden.id));
-    await businessModel.update(ranked.busy.id, { planExpiresAt: new Date(Date.now() - 60_000) });
-    assert.ok(!(await order({ sort: 'popular' })).includes(ranked.busy.id), 'an expired plan hides it');
+  await check('an unapproved or suspended company never shows in search', async () => {
+    assert.ok(!(await order({ sort: 'popular' })).includes(hidden.id), 'not approved yet');
+    await businessModel.update(ranked.busy.id, { isActive: false });
+    assert.ok(!(await order({ sort: 'popular' })).includes(ranked.busy.id), 'suspended');
   });
 
   // ─── 11. The one reminder, 15 minutes before ───────────────────────────────
   console.log(`11. Reminder ${env.REMINDER_MINUTES_BEFORE} minutes before`);
   await check('a confirmed appointment gets one reminder inside the window, never twice', async () => {
-    const inWindow = await bookPaid(customers[19], serviceA1, await slotAt(depA1, dayAt(26), 1));
-    const later = await bookPaid(customers[20], serviceA1, await slotAt(depA1, dayAt(27), 1));
+    const inWindow = await bookPaid(customers[19], depA1, await slotAt(depA1, dayAt(26), 1));
+    const later = await bookPaid(customers[20], depA1, await slotAt(depA1, dayAt(27), 1));
     const minutes = (m) => new Date(Date.now() + m * 60_000);
     await appointmentModel.update(inWindow.id, { startsAt: minutes(env.REMINDER_MINUTES_BEFORE - 5), confirmedAt: minutes(-120) });
     await appointmentModel.update(later.id, { startsAt: minutes(env.REMINDER_MINUTES_BEFORE + 25), confirmedAt: minutes(-120) });
@@ -752,34 +800,31 @@ try {
   console.log('12. Payment numbers');
   await check('a transfer number already used by another payment is refused (400); no receipt is needed', async () => {
     const ref = `WH-DUP-${tag}`;
-    const first = await appointments.hold(customers[25], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30), 1) });
+    const first = await appointments.hold(customers[25], depA1.id, { slotId: await slotAt(depA1, dayAt(30), 1) });
     const sent = await payments.submitTransfer(customers[25], first.reference, { transactionRef: ref }, null);
     assert.ok(sent.id, 'accepted without a receipt image');
-    const second = await appointments.hold(customers[26], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30, 11), 1) });
+    const second = await appointments.hold(customers[26], depA1.id, { slotId: await slotAt(depA1, dayAt(30, 11), 1) });
     await rejectsWith(payments.submitTransfer(customers[26], second.reference, { transactionRef: ` ${ref.toLowerCase()} ` }), 400);
     assert.equal((await appointmentModel.findById(first.id)).status, 'held', 'submitting never confirms: only the admin does');
     await payments.rejectPayment(admin, sent.id, 'not received');
-    const again = await appointments.hold(customers[27], serviceA1.id, { slotId: await slotAt(depA1, dayAt(30, 12), 1) });
+    const again = await appointments.hold(customers[27], depA1.id, { slotId: await slotAt(depA1, dayAt(30, 12), 1) });
     assert.ok(await payments.submitTransfer(customers[27], again.reference, { transactionRef: ref }), 'a rejected number may be sent again');
   });
 
   // ─── 13. Procedures after the visit ────────────────────────────────────────
-  console.log('13. Procedures after the visit');
-  const procedure = await service(depA1, { name: `عملية خاصة ${tag}`, price: '200.00', kind: 'procedure' });
-  await check('a procedure never shows to customers: not listed, not searchable, its link is 404', async () => {
-    const listed = (await catalog.listForCustomers(bizA.id)).map((s) => s.id);
-    assert.ok(!listed.includes(procedure.id));
-    assert.ok(listed.includes(serviceA1.id));
+  console.log('13. Services picked by the doctor');
+  const procedure = await service(depA1, { name: `خدمة خاصة ${tag}`, price: '200.00' });
+  await check('a service never shows to customers: not searchable', async () => {
     const found = await businessModel.searchPublic({ q: procedure.name });
-    assert.ok(!found.some((r) => r.id === bizA.id), 'search does not match a procedure name');
-    await rejectsWith(appointments.hold(customers[28], procedure.id, { slotId: await slotAt(depA1, dayAt(31), 1) }), 404);
+    assert.ok(!found.some((r) => r.id === bizA.id), 'search does not match a service name');
   });
-  const visit = await bookPaid(customers[29], serviceA1, await slotAt(depA1, dayAt(32), 1));
+  const visitHeld = await appointments.hold(customers[29], depA1.id, { slotId: await slotAt(depA1, dayAt(32), 1) });
+  await appointments.chooseCash(customers[29], visitHeld.reference);
+  const visit = await appointmentModel.findById(visitHeld.id);
   let offer;
-  await check('the procedure is set only after the visit, and only by that company (400/404)', async () => {
+  await check('the doctor picks a service once the consultation is accepted, and only that company (400/404)', async () => {
     await rejectsWith(offers.propose(ownerA, visit.id, { serviceId: procedure.id }), 400);
-    await appointmentModel.update(visit.id, { startsAt: new Date(Date.now() - 3600_000) });
-    await appointments.markAttendance(ownerA, visit.id, 'attended');
+    await appointments.acceptByClinic(ownerA, visit.id);
     await rejectsWith(offers.propose(ownerB, visit.id, { serviceId: procedure.id }), 404);
     offer = await offers.propose(ownerA, visit.id, { serviceId: procedure.id, details: 'جلستان' });
     assert.equal(offer.status, 'proposed');
@@ -805,7 +850,8 @@ try {
     const booking = ok[0].value;
     assert.equal(booking.offerId, offer.id);
     assert.equal(cents(booking.servicePrice), 20000);
-    assert.equal(cents(booking.amountDue), 20000 + cents(offer.platformFee));
+    assert.equal(cents(booking.amountDue), 20000, 'the patient pays the price as is');
+    assert.equal(cents(booking.platformFee), cents(offer.platformFee), 'the commission fixed with the offer');
     assert.equal((await offers.customerView(customers[29], offer.id)).offer.status, 'accepted');
     await rejectsWith(offers.withdraw(ownerA, offer.id), 409);
     await rejectsWith(offers.decline(customers[29], offer.id), 409);
@@ -813,6 +859,13 @@ try {
     await appointmentModel.update(booking.id, { holdExpiresAt: new Date(Date.now() - 1000) });
     assert.equal(await appointments.expireHold(booking.id), true);
     assert.equal((await offers.customerView(customers[29], offer.id)).canBook, true);
+  });
+  await check('a service booked with cash is confirmed at once (the doctor asked for it)', async () => {
+    const booking = await offers.book(customers[29], offer.id, { slotId: await slotAt(depA1, dayAt(50), 1) });
+    const cash = await appointments.chooseCash(customers[29], booking.reference);
+    assert.equal(cash.status, 'confirmed');
+    assert.equal(cash.paymentStatus, 'at_clinic');
+    await appointments.cancelByStaff(ownerA, booking.id, 'تجربة');
   });
   await check('declining closes the offer; the doctor can then set another one', async () => {
     await offers.decline(customers[29], offer.id, 'لاحقاً');
@@ -824,10 +877,13 @@ try {
 
   // ─── 14. Cancel / move requests and refunds ────────────────────────────────
   console.log('14. Cancel / move requests and refunds');
-  await check('an unpaid booking is cancelled at once; one whose payment is being checked must wait (400)', async () => {
-    const held = await appointments.hold(customers[31], serviceA1.id, { slotId: await slotAt(depA1, dayAt(37), 1) });
+  await check('an unpaid or not-yet-accepted booking is cancelled at once; one whose payment is being checked must wait (400)', async () => {
+    const held = await appointments.hold(customers[31], depA1.id, { slotId: await slotAt(depA1, dayAt(37), 1) });
     assert.equal((await appointments.cancelByCustomer(customers[31], held.reference)).status, 'cancelled');
-    const waiting = await appointments.hold(customers[32], serviceA1.id, { slotId: await slotAt(depA1, dayAt(37, 11), 1) });
+    const cash = await appointments.hold(customers[31], depA2.id, { slotId: await slotAt(depA2, dayAt(37), 1) });
+    await appointments.chooseCash(customers[31], cash.reference);
+    assert.equal((await appointments.cancelByCustomer(customers[31], cash.reference)).status, 'cancelled', 'pending cash booking');
+    const waiting = await appointments.hold(customers[32], depA1.id, { slotId: await slotAt(depA1, dayAt(37, 11), 1) });
     await payments.submitTransfer(customers[32], waiting.reference, { transactionRef: `WH-${randomToken(6)}` });
     await rejectsWith(appointments.cancelByCustomer(customers[32], waiting.reference), 400);
     await rejectsWith(changeRequests.request(customers[32], waiting.reference, { type: 'cancel' }), 400);
@@ -835,7 +891,7 @@ try {
   let refundCase;
   await check('a paid booking is cancelled only when the company approves; the whole amount becomes due back', async () => {
     const slot = await slotAt(depA1, dayAt(38), 1);
-    refundCase = await bookPaid(customers[33], serviceA1, slot);
+    refundCase = await bookPaid(customers[33], depA1, slot);
     await rejectsWith(appointments.cancelByCustomer(customers[33], refundCase.reference), 400);
     const req = await changeRequests.request(customers[33], refundCase.reference, { type: 'cancel', reason: 'سفر' });
     await rejectsWith(changeRequests.request(customers[33], refundCase.reference, { type: 'cancel' }), 409);
@@ -848,17 +904,19 @@ try {
     await rejectsWith(changeRequests.approve(ownerA, req.id), 409);
   });
   await check('a refund leaves the settlement; only the admin records it', async () => {
-    const period = { from: DateTime.utc().minus({ days: 1 }).toISODate(), to: DateTime.utc().plus({ days: 1 }).toISODate() };
-    const [expected] = await query("select count(*) as n from appointments where business_id = ? and payment_status = 'confirmed'", [bizA.id]);
-    const row = (await reports.settlementReport(admin, period)).rows.find((r) => r.business_id === bizA.id);
-    assert.equal(Number(row.count), Number(expected.n), 'refund_due is not counted');
+    const [expected] = await query(
+      "select count(*) as n from appointments where business_id = ? and status in ('confirmed', 'completed', 'no_show') and local_date between ? and ?",
+      [bizA.id, settlementPeriod.from, settlementPeriod.to],
+    );
+    const row = (await reports.settlementReport(admin, settlementPeriod)).rows.find((r) => r.business_id === bizA.id);
+    assert.equal(Number(row.count), Number(expected.n), 'the cancelled (refund_due) booking is not counted');
     await rejectsWith(payments.markRefunded(ownerA, refundCase.id, 'WH-BACK-1'), 403);
     const refunded = await payments.markRefunded(admin, refundCase.id, `WH-BACK-${tag}`);
     assert.equal(refunded.paymentStatus, 'refunded');
     await rejectsWith(payments.markRefunded(admin, refundCase.id, 'WH-BACK-2'), 409);
   });
   await check('a rejected or withdrawn move request gives its held time back', async () => {
-    const booked = await bookPaid(customers[34], serviceA1, await slotAt(depA1, dayAt(39), 1));
+    const booked = await bookPaid(customers[34], depA1, await slotAt(depA1, dayAt(39), 1));
     const target = await slotAt(depA1, dayAt(40), 1);
     const first = await changeRequests.request(customers[34], booked.reference, { type: 'reschedule', slotId: target });
     await changeRequests.reject(ownerA, first.id, 'الوقت غير مناسب');
@@ -869,8 +927,8 @@ try {
     assert.equal((await appointmentModel.findById(booked.id)).status, 'confirmed');
   });
   await check('two customers asking to move to the same last place: one gets it (409 for the other)', async () => {
-    const a = await bookPaid(customers[35], serviceA1, await slotAt(depA1, dayAt(41), 1));
-    const b = await bookPaid(customers[36], serviceA1, await slotAt(depA1, dayAt(41, 11), 1));
+    const a = await bookPaid(customers[35], depA1, await slotAt(depA1, dayAt(41), 1));
+    const b = await bookPaid(customers[36], depA1, await slotAt(depA1, dayAt(41, 11), 1));
     const target = await slotAt(depA1, dayAt(42), 1);
     const results = await Promise.allSettled([
       changeRequests.request(customers[35], a.reference, { type: 'reschedule', slotId: target }),
@@ -881,7 +939,7 @@ try {
     assert.equal((await slotModel.findById(target)).reservedCount, 1);
   });
   await check('a request not decided before the start expires and frees its time; the company cancelling closes it too', async () => {
-    const booked = await bookPaid(customers[37], serviceA1, await slotAt(depA1, dayAt(43), 1));
+    const booked = await bookPaid(customers[37], depA1, await slotAt(depA1, dayAt(43), 1));
     const target = await slotAt(depA1, dayAt(44), 1);
     const req = await changeRequests.request(customers[37], booked.reference, { type: 'reschedule', slotId: target });
     await appointmentModel.update(booked.id, { startsAt: new Date(Date.now() - 60_000) });
@@ -890,7 +948,7 @@ try {
     assert.equal(row.status, 'expired');
     assert.equal((await slotModel.findById(target)).reservedCount, 0);
 
-    const other = await bookPaid(customers[38], serviceA1, await slotAt(depA1, dayAt(45), 1));
+    const other = await bookPaid(customers[38], depA1, await slotAt(depA1, dayAt(45), 1));
     const target2 = await slotAt(depA1, dayAt(46), 1);
     const req2 = await changeRequests.request(customers[38], other.reference, { type: 'reschedule', slotId: target2 });
     const cancelled = await appointments.cancelByStaff(ownerA, other.id, 'إغلاق');

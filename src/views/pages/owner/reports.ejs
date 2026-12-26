@@ -23,12 +23,13 @@
   <button class="btn btn-primary" type="submit"><%= t('reports.apply') %></button>
 </form>
 
-<div class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+<div class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
   <div class="stat"><span class="stat-label"><%= t('reports.appointments') %></span><span class="stat-value num"><%= tot.appointments %></span></div>
+  <div class="stat"><span class="stat-label"><%= t('reports.workDone') %></span><span class="stat-value num text-teal"><%= tot.completed %></span><span class="mt-1 block text-sm text-muted"><%= t('reports.workSplit', { consultations: tot.consultationsDone, services: tot.servicesDone }) %></span></div>
   <div class="stat"><span class="stat-label"><%= t('reports.attendanceRate') %></span><span class="stat-value num"><%= pct(tot.attendanceRate) %></span></div>
   <div class="stat"><span class="stat-label"><%= t('reports.noShows') %></span><span class="stat-value num"><%= tot.noShow %></span></div>
   <div class="stat"><span class="stat-label"><%= t('reports.cancellations') %></span><span class="stat-value num"><%= tot.cancelled + tot.expired %></span></div>
-  <div class="stat col-span-2 md:col-span-1"><span class="stat-label"><%= t('reports.confirmedFees') %></span><span class="stat-value num"><%= fmt.money(tot.income, 'USD') %></span></div>
+  <div class="stat col-span-2 md:col-span-1"><span class="stat-label"><%= t('price.yourShare') %></span><span class="stat-value num"><%= fmt.money(tot.income, 'USD') %></span></div>
 </div>
 
 <%# Chart (Chart.js) — data passed as escaped JSON in a data attribute. %>
@@ -39,7 +40,7 @@
 
 <section class="card mb-6">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-    <h2 class="section-title"><%= t('reports.appointmentsByService') %></h2>
+    <h2 class="section-title"><%= t('reports.byDepartment') %></h2>
     <div class="flex gap-2">
       <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=appointments&<%= qs %>"><%- icon('download') %><%= t('common.exportCsv') %></a>
       <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=daily&<%= qs %>"><%- icon('download') %><%= t('reports.daily') %></a>
@@ -47,10 +48,10 @@
   </div>
   <% if (!report.appointments.length) { %><p class="muted"><%= t('reports.noData') %></p><% } else { %>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th><%= t('services.service') %></th><th><%= t('reports.appointments') %></th><th><%= t('reports.attended') %></th><th><%= t('reports.noShows') %></th><th><%= t('reports.cancellations') %></th><th><%= t('reports.expired') %></th><th><%= t('reports.attendanceRate') %></th></tr></thead>
+      <thead><tr><th><%= t('common.department') %></th><th><%= t('reports.appointments') %></th><th><%= t('reports.consultationsDone') %></th><th><%= t('reports.servicesDone') %></th><th><%= t('reports.noShows') %></th><th><%= t('reports.cancellations') %></th><th><%= t('reports.expired') %></th><th><%= t('reports.attendanceRate') %></th></tr></thead>
       <tbody>
         <% report.appointments.forEach((r) => { %>
-          <tr><td><%= r.service_name %></td><td class="num"><%= r.total %></td><td class="num"><%= r.completed %></td><td class="num"><%= r.no_show %></td><td class="num"><%= r.cancelled %></td><td class="num"><%= r.expired %></td><td class="num"><%= pct(r.attendanceRate) %></td></tr>
+          <tr><td dir="auto" class="font-semibold"><%= r.department_name %></td><td class="num"><%= r.total %></td><td class="num text-teal"><%= r.consultations_done %></td><td class="num text-teal"><%= r.services_done %></td><td class="num"><%= r.no_show %></td><td class="num"><%= r.cancelled %></td><td class="num"><%= r.expired %></td><td class="num"><%= pct(r.attendanceRate) %></td></tr>
         <% }) %>
       </tbody>
     </table></div>
@@ -60,17 +61,17 @@
 <section class="card">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <div>
-      <h2 class="section-title"><%= t('reports.byService') %></h2>
+      <h2 class="section-title"><%= t('reports.incomeByDepartment') %></h2>
       <p class="hint mt-0.5"><%= t('reports.incomeHint') %></p>
     </div>
     <a class="btn btn-secondary btn-sm" href="/owner/reports/export.csv?type=fees&<%= qs %>"><%- icon('download') %><%= t('common.exportCsv') %></a>
   </div>
   <% if (!report.fees.length) { %><p class="muted"><%= t('reports.noData') %></p><% } else { %>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th><%= t('services.service') %></th><th class="num"><%= t('reports.appointments') %></th><th><%= t('reports.expectedFees') %></th><th><%= t('reports.confirmedFees') %></th><th><%= t('payment.statusLabels.awaiting_verification') %></th></tr></thead>
+      <thead><tr><th><%= t('common.department') %></th><th class="num"><%= t('reports.appointments') %></th><th><%= t('reports.online') %></th><th><%= t('reports.cash') %></th><th><%= t('price.commission') %></th><th><%= t('price.yourShare') %></th></tr></thead>
       <tbody>
         <% report.fees.forEach((r) => { %>
-          <tr><td><%= r.service_name %></td><td class="num"><%= r.bookings %></td><td class="num"><%= fmt.money(r.expected, r.currency) %></td><td class="num font-semibold text-ok"><%= fmt.money(r.confirmed, r.currency) %></td><td class="num"><%= r.awaiting %></td></tr>
+          <tr><td dir="auto"><%= r.department_name %></td><td class="num"><%= r.bookings %></td><td class="num"><%= fmt.money(r.online, r.currency) %></td><td class="num"><%= fmt.money(r.cash, r.currency) %></td><td class="num text-muted">−<%= fmt.money(r.commission, r.currency) %></td><td class="num font-semibold text-ok"><%= fmt.money(r.share, r.currency) %></td></tr>
         <% }) %>
       </tbody>
     </table></div>

@@ -23,6 +23,7 @@ export async function dashboard(req, res) {
     upcoming: list.upcoming,
     past: list.past.slice(0, 20),
     openOffers,
+    reminderMinutes: env.REMINDER_MINUTES_BEFORE,
   });
 }
 
@@ -31,13 +32,14 @@ const awaitingTransfer = (a) => a.status === 'held' && a.paymentStatus === 'unpa
 
 /**
  * What the customer may do with a booking:
- *   not paid yet → cancel / move at once;  confirmed → ask the company;  payment being checked → wait.
+ *   not paid yet, or not accepted by the clinic yet → cancel / move at once;
+ *   confirmed → ask the company;  payment being checked → wait.
  */
 function changeRules(view) {
   const a = view.appointment;
   const pending = view.requests.find((r) => r.request.status === 'pending') ?? null;
   const future = new Date(a.startsAt) > new Date();
-  const direct = awaitingTransfer(a);
+  const direct = awaitingTransfer(a) || a.status === 'pending';
   const viaRequest = a.status === 'confirmed' && future && !pending;
   return {
     pendingRequest: pending,
@@ -60,6 +62,7 @@ export async function appointmentPage(req, res) {
     payHref: awaitingTransfer(a) ? `/me/appointments/${a.reference}/pay` : null,
     ...changeRules(view),
     price: { servicePrice: a.servicePrice, platformFee: a.platformFee, total: a.amountDue },
+    waitingForClinic: a.status === 'pending',
     canReview: a.status === 'completed' && !view.review,
     reminderMinutes: env.REMINDER_MINUTES_BEFORE,
     // Reminder push on this phone (Firebase web config is null in mock mode).
@@ -80,7 +83,16 @@ export async function payPage(req, res) {
     checkout: await payments.checkout(view),
     steps: bookingSteps(3),
     maxUploadMb: env.MAX_UPLOAD_MB,
+    acceptCash: view.acceptCash,
+    reminderMinutes: env.REMINDER_MINUTES_BEFORE,
   });
+}
+
+/** Step 3, the other way to pay: cash at the clinic (the booking goes to the clinic at once). */
+export async function chooseCash(req, res) {
+  const appointment = await appointments.chooseCash(req.user, req.params.ref);
+  req.flash('success', t(appointment.status === 'confirmed' ? 'appointment.confirmedTitle' : 'appointment.sentToClinic'));
+  res.redirect(`/me/appointments/${req.params.ref}`);
 }
 
 /** Not paid yet: cancelled at once. Confirmed: a request the company decides. */
@@ -168,7 +180,7 @@ export async function bookOffer(req, res) {
   const data = parse(v.offerBook, req.body);
   const appointment = await offers.book(req.user, req.params.offerId, data);
   if (appointment.status === 'held') return res.redirect(`/me/appointments/${appointment.reference}/pay`);
-  req.flash('success', t('appointment.confirmedTitle'));
+  req.flash('success', t(appointment.status === 'confirmed' ? 'appointment.confirmedTitle' : 'appointment.sentToClinic'));
   res.redirect(`/me/appointments/${appointment.reference}`);
 }
 

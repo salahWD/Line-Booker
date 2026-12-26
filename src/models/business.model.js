@@ -1,24 +1,18 @@
-// Companies (tenants). Owners register them; the platform admin approves their plan.
+// Companies (tenants). Owners register them; the platform admin approves them (no plans).
 // Each company has one place of business (its `branches` row): see branch.model findForBusiness.
-import { and, eq, desc, asc, or, isNull, isNotNull, gt, sql } from 'drizzle-orm';
-import { businesses, branches, users, plans, businessPhotos } from './schema/index.js';
+import { and, eq, desc, asc, isNotNull, sql } from 'drizzle-orm';
+import { businesses, branches, users, businessPhotos } from './schema/index.js';
 import { exec, one, insertOne, updateOne, rows, numbers } from './db-helpers.js';
 
 /**
- * SQL condition: the business is live — not suspended, with an approved plan that has not
- * expired. Public pages and bookings require it.
+ * SQL condition: the business is live — approved by the platform admin and not suspended.
+ * Public pages, search and bookings require it.
  */
-export const liveCondition = () =>
-  and(
-    eq(businesses.isActive, true),
-    isNotNull(businesses.planId),
-    or(isNull(businesses.planExpiresAt), gt(businesses.planExpiresAt, sql`now(3)`)),
-  );
+export const liveCondition = () => and(eq(businesses.isActive, true), isNotNull(businesses.approvedAt));
 
 /** Same rule in JavaScript, for a business row already loaded. */
-export function isLive(business, now = new Date()) {
-  if (!business?.isActive || !business.planId) return false;
-  return !business.planExpiresAt || new Date(business.planExpiresAt) > now;
+export function isLive(business) {
+  return Boolean(business?.isActive && business.approvedAt);
 }
 
 export async function findById(id, tx) {
@@ -33,7 +27,7 @@ export async function findLiveBySlug(slug, tx) {
   return one(await exec(tx).select().from(businesses).where(and(eq(businesses.slug, slug), liveCondition())));
 }
 
-/** Locks the business row until the end of the transaction (plan approval). */
+/** Locks the business row until the end of the transaction. */
 export async function lock(id, tx) {
   return one(await exec(tx).select().from(businesses).where(eq(businesses.id, id)).for('update'));
 }
@@ -46,7 +40,7 @@ export async function update(id, data, tx) {
   return updateOne(businesses, id, data, tx);
 }
 
-/** Admin list with plan, city and owner contact. */
+/** Admin list with approval state, city and owner contact (waiting for approval first). */
 export async function listWithStats(tx) {
   return exec(tx)
     .select({
@@ -56,9 +50,7 @@ export async function listWithStats(tx) {
       phone: businesses.phone,
       category: businesses.category,
       isActive: businesses.isActive,
-      planId: businesses.planId,
-      planName: plans.name,
-      planExpiresAt: businesses.planExpiresAt,
+      approvedAt: businesses.approvedAt,
       bookingsCount: businesses.bookingsCount,
       createdAt: businesses.createdAt,
       city: sql`(select ${branches.city} from ${branches} where ${branches.businessId} = ${businesses.id} order by ${branches.id} limit 1)`,
@@ -66,8 +58,13 @@ export async function listWithStats(tx) {
       ownerEmail: sql`(select ${users.email} from ${users} where ${users.businessId} = ${businesses.id} and ${users.role} = 'business_owner' order by ${users.id} limit 1)`,
     })
     .from(businesses)
-    .leftJoin(plans, eq(plans.id, businesses.planId))
-    .orderBy(desc(businesses.createdAt));
+    .orderBy(sql`${businesses.approvedAt} is not null`, desc(businesses.createdAt));
+}
+
+/** Companies that registered and wait for the platform admin's approval. */
+export async function countAwaitingApproval(tx) {
+  const [row] = await exec(tx).select({ n: sql`count(*)`.mapWith(Number) }).from(businesses).where(and(sql`${businesses.approvedAt} is null`, eq(businesses.isActive, true)));
+  return row.n;
 }
 
 export async function count(tx) {
@@ -98,7 +95,7 @@ const likePattern = (text) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  *   near       { lat, lng } of the visitor
  */
 export async function searchPublic({ q = '', categories = [], category = null, sort = 'popular', near = null, limit = 500 } = {}, tx) {
-  const where = [sql`bu.is_active and bu.plan_id is not null and (bu.plan_expires_at is null or bu.plan_expires_at > now(3))`];
+  const where = [sql`bu.is_active and bu.approved_at is not null`];
   if (q) {
     const p = likePattern(q);
     const matches = [
@@ -106,7 +103,6 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       sql`bu.description like ${p}`,
       sql`b.city like ${p}`,
       sql`b.address like ${p}`,
-      sql`exists (select 1 from services sv where sv.business_id = bu.id and sv.is_active and sv.kind = 'consultation' and sv.name like ${p})`,
       sql`exists (select 1 from departments d where d.business_id = bu.id and d.is_active and d.name like ${p})`,
     ];
     if (categories.length) matches.push(sql`bu.category in (${sql.join(categories.map((c) => sql`${c}`), sql`, `)})`);
@@ -128,8 +124,7 @@ export async function searchPublic({ q = '', categories = [], category = null, s
       select bu.id, bu.name, bu.slug, bu.description, bu.category, bu.logo_path,
              bu.bookings_count, bu.rating_avg, bu.rating_count,
              b.id as branch_id, b.city, b.address, b.latitude, b.longitude, b.timezone,
-             (select min(sv.price) from services sv join departments d on d.id = sv.department_id
-               where sv.business_id = bu.id and sv.is_active and sv.kind = 'consultation' and d.is_active) as min_price,
+             (select min(d.consultation_price) from departments d where d.business_id = bu.id and d.is_active) as min_price,
              ${distance} as distance_km
       from businesses bu
       join branches b on b.id = (select min(b2.id) from branches b2 where b2.business_id = bu.id and b2.is_active)

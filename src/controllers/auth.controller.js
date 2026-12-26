@@ -2,7 +2,6 @@
 import * as otp from '../services/otp.service.js';
 import * as auth from '../services/auth.service.js';
 import * as businessService from '../services/business.service.js';
-import * as planService from '../services/plan.service.js';
 import { loginSession, logoutSession } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
@@ -14,7 +13,7 @@ import { resumePendingBooking } from './booking.controller.js';
 const STAFF_HOME = { platform_admin: '/admin', business_owner: '/owner' };
 
 export function showLogin(req, res) {
-  if (req.user?.role === 'customer') return res.redirect(safeNext(req.query.next, '/me'));
+  if (req.user?.role === 'customer') return res.redirect(safeNext(req.query.next, '/'));
   res.render('pages/public/login', { title: t('auth.customerTitle'), next: safeNext(req.query.next, '') });
 }
 
@@ -52,20 +51,20 @@ export async function verifyCode(req, res) {
   await otp.verifyCode(phone, code);
   const user = await auth.customerFromVerifiedPhone(phone);
   await loginSession(req, user.id);
-  const target = safeNext(next, '/me');
+  const target = safeNext(next, '/');
   if (!user.name) return res.redirect(`/welcome?next=${encodeURIComponent(target)}`);
   // A visitor who chose a time before signing in goes straight to paying for it.
   res.redirect((await resumePendingBooking(req, user)) ?? target);
 }
 
 export function showWelcome(req, res) {
-  res.render('pages/public/welcome', { title: t('auth.welcomeTitle'), next: safeNext(req.query.next, '/me') });
+  res.render('pages/public/welcome', { title: t('auth.welcomeTitle'), next: safeNext(req.query.next, '/') });
 }
 
 export async function saveWelcome(req, res) {
   const { name, next } = parse(v.welcome, req.body);
   const user = await auth.setCustomerName(req.user.id, name);
-  res.redirect((await resumePendingBooking(req, user)) ?? safeNext(next, '/me'));
+  res.redirect((await resumePendingBooking(req, user)) ?? safeNext(next, '/'));
 }
 
 export function showStaffLogin(req, res) {
@@ -90,14 +89,11 @@ export async function logout(req, res) {
 // ── Business sign-up ─────────────────────────────────────────────
 
 export async function showRegister(req, res) {
-  if (req.user?.role === 'business_owner') return res.redirect('/owner/plan');
-  const plans = await planService.listPublic();
+  if (req.user?.role === 'business_owner') return res.redirect('/owner');
   // The landing page's "your company link" box sends ?slug=… to prefill the link field.
   const slug = String(req.query.slug ?? '').trim().toLowerCase();
   res.render('pages/public/register', {
     title: t('register.title'),
-    plans,
-    selectedPlan: String(req.query.plan ?? ''),
     categories: COMPANY_CATEGORIES.map((key) => [key, t(`categories.${key}`)]),
     prefillSlug: /^[a-z0-9-]{3,50}$/.test(slug) ? slug : '',
   });
@@ -108,5 +104,5 @@ export async function register(req, res) {
   const { owner } = await businessService.register(data, clientIp(req));
   await loginSession(req, owner.id);
   req.flash('success', t('register.welcome'));
-  res.redirect(data.plan ? `/owner/plan/${data.plan}/pay` : '/owner/plan');
+  res.redirect('/owner');
 }

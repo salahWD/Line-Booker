@@ -1,12 +1,14 @@
-// Paying for a booking (the last step of booking a date).
+// Paying for a booking online (the last step of booking a date). The other way is cash at the
+// clinic (appointment.service chooseCash), which the platform never checks.
 //
-// • Every booking (service price + the platform fee) is paid to the PLATFORM; the admin later
-//   settles each company's share (settlement report).
+// • An online payment (the consultation or service price) goes to the PLATFORM; the admin later
+//   settles each company's share minus the commission (settlement report).
 // • How the customer pays comes from the payment provider (src/integrations/payment). Until a
 //   gateway (Whish Pay) is connected it is "manual": the customer sends a Whish transfer, then
 //   "I transferred the money" records a submission → payment status awaiting_verification.
 //   Opening the link or submitting proof NEVER marks anything as paid.
-// • Only the platform admin approves or rejects, after checking the Whish account.
+// • Only the platform admin approves or rejects, after checking the Whish account. Approved, the
+//   booking goes to the clinic to accept (pending); a service the doctor offered is confirmed.
 // • A paid booking that is cancelled (by the company, or on the customer's approved request) is
 //   refund_due: the admin sends the whole amount back through Whish and records the transfer
 //   number (markRefunded). Settlement counts only confirmed payments, so it drops out by itself.
@@ -20,10 +22,10 @@ import * as slotModel from '../models/slot.model.js';
 import * as settingsService from './settings.service.js';
 import * as notifications from './notification.service.js';
 import * as audit from './audit.service.js';
+import { notifyStep } from './appointment.service.js';
 import { assertPlatformAdmin } from './access.service.js';
 import { getPaymentProvider } from '../integrations/payment/index.js';
-import { formatMoney, moneyInText } from '../utils/money.js';
-import { formatDate, hhmm } from '../utils/dates.js';
+import { formatMoney } from '../utils/money.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { t } from '../locales/index.js';
 
@@ -35,7 +37,6 @@ export async function checkout(detail) {
   return {
     method,
     amount: formatMoney(a.amountDue, a.currency),
-    // Consultation (or procedure) fee, site fee, total — under the amount.
     price: { servicePrice: a.servicePrice, platformFee: a.platformFee, total: a.amountDue },
     priceLabel: t(a.offerId ? 'price.procedure' : 'price.consultation'),
     reference: a.reference,
@@ -63,7 +64,7 @@ export async function submitTransfer(customer, reference, { transactionRef }, fi
       a.id,
       { from: ['held'], paymentFrom: ['unpaid'] },
       // From now on the slot stays reserved until the admin decides.
-      { paymentStatus: 'awaiting_verification', holdExpiresAt: null },
+      { paymentStatus: 'awaiting_verification', paymentMethod: 'online', holdExpiresAt: null },
       tx,
     );
     if (!updated) throw conflict(t('payment.cannotSubmit'));
@@ -104,10 +105,13 @@ export async function confirmPayment(admin, submissionId, ip) {
     if (!submission) throw conflict(t('payment.alreadyReviewed'));
 
     const now = new Date();
+    const current = await appointmentModel.findById(submission.appointmentId, tx);
+    // A consultation now waits for the clinic; a service the doctor offered is booked.
+    const next = current?.offerId ? 'confirmed' : 'pending';
     const appointment = await appointmentModel.transition(
       submission.appointmentId,
       { from: ['held'], paymentFrom: ['awaiting_verification'] },
-      { status: 'confirmed', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: now, confirmedAt: now },
+      { status: next, paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: now, confirmedAt: next === 'confirmed' ? now : null },
       tx,
     );
     if (!appointment) {
@@ -137,21 +141,7 @@ export async function confirmPayment(admin, submissionId, ip) {
     });
 
     const detail = await appointmentModel.findDetailById(appointment.id, tx);
-    await notifications.asRecipient(detail.customerLanguage, () => notifications.notifyCustomer(tx, {
-      userId: appointment.customerId,
-      phone: detail.customerPhone,
-      kind: 'appointment_confirmed',
-      title: t('appointment.confirmedTitle'),
-      body: notifications.message('appointmentConfirmed', {
-        ref: appointment.reference,
-        branch: detail.branchName,
-        date: formatDate(appointment.localDate, detail.timezone),
-        time: hhmm(appointment.localTime),
-        link: notifications.absoluteUrl(`/me/appointments/${appointment.reference}`),
-      }),
-      link: notifications.absoluteUrl(`/me/appointments/${appointment.reference}`),
-      appointmentId: appointment.id,
-    }));
+    await notifyStep(tx, appointment, { phone: detail.customerPhone, language: detail.customerLanguage, branchName: detail.branchName, timezone: detail.timezone });
     return appointment; // the reminder is sent later by the job sweep
   });
 }

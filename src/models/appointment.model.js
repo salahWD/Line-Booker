@@ -25,6 +25,7 @@ const detailColumns = {
   timezone: branches.timezone,
   cancellationCutoffHours: branches.cancellationCutoffHours,
   allowReschedule: branches.allowReschedule,
+  acceptCash: branches.acceptCash,
   cancellationPolicyText: branches.cancellationPolicyText,
   businessName: businesses.name,
   businessSlug: businesses.slug,
@@ -87,7 +88,7 @@ export async function update(id, data, tx) {
   return updateOne(appointments, id, data, tx);
 }
 
-/** Does the customer have another held/confirmed booking in this department on that day? */
+/** Does the customer have another active booking in this department on that day? */
 export async function hasActiveOnDay(customerId, departmentId, localDate, exceptId, tx) {
   const [row] = await exec(tx)
     .select({ n: sql`count(*)`.mapWith(Number) })
@@ -97,11 +98,30 @@ export async function hasActiveOnDay(customerId, departmentId, localDate, except
         eq(appointments.customerId, customerId),
         eq(appointments.departmentId, departmentId),
         eq(appointments.localDate, localDate),
-        inArray(appointments.status, ['held', 'confirmed']),
+        inArray(appointments.status, ['held', 'pending', 'confirmed']),
         sql`${appointments.id} <> ${exceptId}`,
       ),
     );
   return row.n > 0;
+}
+
+/** How many bookings of these places are in `status` (the clinic's "waiting for you" badge). */
+export async function countByStatus(branchIds, status, tx) {
+  if (branchIds && !branchIds.length) return 0;
+  const [row] = await exec(tx)
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(appointments)
+    .where(and(eq(appointments.status, status), branchIds ? inArray(appointments.branchId, branchIds) : undefined));
+  return row.n;
+}
+
+/** Bookings still waiting for the clinic when their time has come (the clinic never decided). */
+export async function duePending(limit, tx) {
+  return exec(tx)
+    .select({ id: appointments.id })
+    .from(appointments)
+    .where(and(eq(appointments.status, 'pending'), lte(appointments.startsAt, new Date())))
+    .limit(limit);
 }
 
 export async function countRefundsDue(tx) {

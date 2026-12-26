@@ -1,36 +1,36 @@
 import { Router } from 'express';
 import { numericIdParams } from '../middleware/params.js';
 import * as c from '../controllers/owner.controller.js';
-import * as p from '../controllers/ownerPlan.controller.js';
-import { requireRole, requireLivePlan } from '../middleware/auth.js';
-import { paymentProofUpload } from '../middleware/upload.js';
+import { requireRole } from '../middleware/auth.js';
 import { imageUpload } from '../middleware/media.js';
 import { uploadLimiter } from '../middleware/rateLimits.js';
 import { countPendingForCompany } from '../services/change-request.service.js';
+import { countAwaitingClinic } from '../services/appointment.service.js';
 
 export const ownerRoutes = numericIdParams(Router());
 ownerRoutes.use(requireRole('business_owner'));
 
-// Plan: choose → pay → wait for the platform admin. Reachable before the plan is active.
-ownerRoutes.get('/plan', p.planPage);
-ownerRoutes.get('/plan/:planId/pay', p.payPage);
-ownerRoutes.post('/plan/:planId/pay', uploadLimiter, paymentProofUpload, p.submitPayment);
-ownerRoutes.post('/plan/requests/:id/cancel', p.cancelRequest);
-ownerRoutes.get('/plan/requests/:id/proof', p.proof);
+// Old plan links (plans were removed: every company has every feature).
+ownerRoutes.get(['/plan', '/plan/*rest'], (req, res) => res.redirect(301, '/owner'));
 
-// Everything below needs an approved, unexpired plan.
-ownerRoutes.use(requireLivePlan);
-// The menu shows how many customer requests wait for a decision.
+// The menu shows the new bookings waiting for the clinic and the customers' requests.
 ownerRoutes.use(async (req, res, next) => {
-  if (req.method === 'GET') res.locals.navCounts = { '/owner/requests': await countPendingForCompany(req.user) };
+  if (req.method === 'GET' && !req.path.startsWith('/live')) {
+    const [bookings, requests] = await Promise.all([countAwaitingClinic(req.user), countPendingForCompany(req.user)]);
+    res.locals.navCounts = { '/owner': bookings, '/owner/appointments': bookings, '/owner/requests': requests };
+  }
   next();
 });
 ownerRoutes.get('/', c.dashboard);
+// What the menu badges show; the page asks every 30 s (new bookings arrive without a reload).
+ownerRoutes.get('/live', c.liveCounts);
 
 // Appointments: the day's list, attendance (after the start time), notes, cancel
 ownerRoutes.get('/appointments', c.appointmentsPage);
 ownerRoutes.get('/appointments/:id', c.appointmentPage);
 ownerRoutes.post('/appointments/:id/mark/:outcome', c.appointmentAttendance); // attended | no-show
+ownerRoutes.post('/appointments/:id/accept', c.appointmentAccept); // a new booking: the clinic accepts it
+ownerRoutes.post('/appointments/:id/decline', c.appointmentDecline); // … or turns it down
 ownerRoutes.post('/appointments/:id/cancel', c.appointmentCancel);
 ownerRoutes.post('/appointments/:id/notes', c.appointmentNote);
 ownerRoutes.post('/appointments/:id/offer', c.proposeOffer); // the procedure after the visit

@@ -1,28 +1,18 @@
-<%# New / edit service (a public consultation or a private procedure). The patient pays the price + the site fee (shown live). %>
+<%# New / edit service. Services are private: the doctor offers one to a patient from the booking page. The clinic sees its share after the commission (live). %>
 <%
   const s = service || {};
   const action = service ? `/owner/services/${service.id}` : '/owner/services';
   const price = old.price !== undefined ? old.price : (s.price ?? '');
-  const currentKind = old.kind || kind;
-  const priceLabel = t(currentKind === 'procedure' ? 'price.procedure' : 'price.consultation');
+  const priceLabel = t('price.patientPays');
 %>
 <a class="back-link" href="/owner/services"><%- icon('back') %><%= t('services.title') %></a>
-<h1 class="page-title mb-6 mt-2"><%= service ? service.name : t(currentKind === 'procedure' ? 'services.newProcedure' : 'services.newConsultation') %></h1>
+<h1 class="page-title mb-6 mt-2"><%= service ? service.name : t('services.newProcedure') %></h1>
+<p class="muted -mt-4 mb-6"><%= t('services.privateNote') %></p>
 
 <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
   <form method="post" action="<%= action %>" class="card min-w-0 space-y-4" novalidate>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <fieldset>
-      <legend class="label"><%= t('services.kind') %></legend>
-      <div class="grid gap-2 sm:grid-cols-2">
-        <% ['consultation', 'procedure'].forEach((k) => { %>
-          <label class="choice">
-            <input type="radio" name="kind" value="<%= k %>" <%= currentKind === k ? 'checked' : '' %>>
-            <span><span class="block font-semibold"><%= t(`services.kinds.${k}`) %></span><span class="block text-xs text-muted"><%= t(`services.kindHints.${k}`) %></span></span>
-          </label>
-        <% }) %>
-      </div>
-    </fieldset>
+    <input type="hidden" name="kind" value="procedure">
     <%- include('../../partials/field', { name: 'name', label: t('services.name'), required: true, value: s.name, attrs: `maxlength="120" placeholder="${t('services.namePlaceholder')}"` }) %>
     <%- include('../../partials/field', { name: 'description', label: t('services.description'), type: 'textarea', value: s.description, attrs: 'maxlength="500"' }) %>
 
@@ -59,13 +49,13 @@
   <aside class="space-y-4">
     <section class="card" aria-labelledby="pays-title">
       <h2 id="pays-title" class="section-title mb-3"><%= t('services.customerPays') %></h2>
-      <%# Same lines the patient sees when booking; updates as the price is typed. %>
+      <%# Updates as the price is typed: what the patient pays, the commission, what the clinic keeps. %>
       <dl class="price-lines" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="f-price">
         <div><dt><%= priceLabel %></dt><dd class="num" x-text="servicePart()">$<%= Number(price || 0).toFixed(2) %></dd></div>
-        <div><dt><%= t('price.siteFee') %></dt><dd class="num">$<%= platformFee.toFixed(2) %></dd></div>
-        <div class="price-lines__total"><dt><%= t('price.total') %></dt><dd class="num" x-text="total()">$<%= (Number(price || 0) + platformFee).toFixed(2) %></dd></div>
+        <div><dt><%= t('price.commission') %></dt><dd class="num">−$<%= platformFee.toFixed(2) %></dd></div>
+        <div class="price-lines__total"><dt><%= t('price.yourShare') %></dt><dd class="num" x-text="share()">$<%= (Number(price || 0) - platformFee).toFixed(2) %></dd></div>
       </dl>
-      <p class="hint mt-3"><%= t('price.siteFeeNote') %></p>
+      <p class="hint mt-3"><%= t('price.commissionNote') %></p>
     </section>
     <% if (service) { %>
       <form method="post" action="/owner/services/<%= service.id %>/delete" data-confirm="<%= t('services.deleteConfirm') %>">

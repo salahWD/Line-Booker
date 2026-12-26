@@ -14,7 +14,7 @@ import { id, ts, createdAt, updatedAt, json } from './columns.js';
 import { users, businesses, branches } from './core.js';
 import {
   appointmentStatusEnum, paymentStatusEnum, submissionStatusEnum, currencyEnum, feeTypeEnum, noteKindEnum,
-  serviceKindEnum, offerStatusEnum, changeRequestTypeEnum, changeRequestStatusEnum,
+  serviceKindEnum, offerStatusEnum, changeRequestTypeEnum, changeRequestStatusEnum, paymentMethodEnum,
 } from './enums.js';
 
 // Every row below carries businessId + branchId + departmentId. One composite FK to
@@ -44,12 +44,16 @@ export const departments = mysqlTable(
     branchId: int().notNull(),
     name: varchar({ length: 160 }).notNull(),
     description: text(),
+    // What a consultation (the diagnostic visit) costs in this department (USD). Customers book
+    // only consultations; the doctor offers services afterwards (procedure_offers).
+    consultationPrice: decimal({ precision: 12, scale: 2 }).notNull().default('0'),
     sortOrder: smallint().notNull().default(0),
     isActive: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    check('departments_price_non_negative', sql`${t.consultationPrice} >= 0`),
     foreignKey({ name: 'departments_branch_fk', columns: [t.branchId, t.businessId], foreignColumns: [branches.id, branches.businessId] }),
     unique('departments_id_branch_business_uq').on(t.id, t.branchId, t.businessId),
     index('departments_branch_idx').on(t.branchId),
@@ -142,6 +146,7 @@ export const appointments = mysqlTable(
     currency: currencyEnum().notNull(),
     feeType: feeTypeEnum().notNull(),
     paymentStatus: paymentStatusEnum().notNull(),
+    paymentMethod: paymentMethodEnum(), // null until the customer chooses (or nothing to pay)
     paymentConfirmedById: int().references(() => users.id),
     paymentConfirmedAt: ts(),
     customerNote: text(),
@@ -161,7 +166,7 @@ export const appointments = mysqlTable(
     reminderSentAt: ts(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
-    activeFlag: activeFlag(`status in ('held', 'confirmed')`),
+    activeFlag: activeFlag(`status in ('held', 'pending', 'confirmed')`),
   },
   (t) => [
     departmentRef('appointments_department_fk', t),

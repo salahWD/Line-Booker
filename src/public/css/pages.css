@@ -15,8 +15,8 @@
     inset: 0;
     z-index: -1;
     background:
-      radial-gradient(52rem 26rem at 88% -20%, rgb(210 177 111 / 0.14), transparent 62%),
-      radial-gradient(36rem 22rem at 0% 120%, rgb(98 198 182 / 0.07), transparent 60%);
+      radial-gradient(52rem 26rem at 88% -20%, rgb(26 98 214 / 0.14), transparent 62%),
+      radial-gradient(36rem 22rem at 0% 120%, rgb(11 133 119 / 0.07), transparent 60%);
   }
   @media (min-width: 1024px) {
     .x-hero { padding-block: 3.5rem 1.75rem; }
@@ -45,7 +45,7 @@
     min-height: 3.6rem;
   }
   .x-search input { font-size: 1.0625rem; }
-  .x-search input::-webkit-search-cancel-button { filter: invert(0.7); }
+  .x-search input::-webkit-search-cancel-button { filter: none; }
 
   /* Category chips: one row that scrolls on phones, wraps on wide screens. */
   .x-cats {
@@ -77,9 +77,9 @@
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
   }
   .x-cat small { font-size: 0.8125rem; font-weight: 400; color: var(--color-faint); }
-  .x-cat:hover { border-color: rgb(210 177 111 / 0.6); color: var(--color-ink); }
+  .x-cat:hover { border-color: rgb(26 98 214 / 0.6); color: var(--color-ink); }
   .x-cat[aria-current="true"] { border-color: var(--color-gold); background: var(--color-gold); color: var(--color-gold-ink); }
-  .x-cat[aria-current="true"] small { color: rgb(23 18 10 / 0.65); }
+  .x-cat[aria-current="true"] small { color: rgb(255 255 255 / 0.8); }
 
   /* List + map. The map column exists only once the script has drawn it (.has-map). */
   .x-explore {
@@ -97,7 +97,41 @@
     .x-explore.is-map .x-explore__list { display: none; }
     .x-explore.is-map .x-explore__map { display: block; }
   }
+  .x-explore__map { position: relative; }
   .x-map { height: calc(100svh - var(--l-header) - 2rem); min-height: 26rem; }
+  /* "My location": the visitor's dot with the clinics around them (js/maps.js). */
+  .map-locate {
+    position: absolute;
+    z-index: 500;
+    top: 0.75rem;
+    inset-inline-start: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.6rem;
+    padding: 0.45rem 0.95rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 999px;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .map-locate[hidden] { display: none; }
+  .map-locate .l-icon { width: 1.15rem; height: 1.15rem; color: var(--color-gold); }
+  .map-locate[aria-busy="true"] { opacity: 0.6; }
+  .map-me { background: none; border: 0; }
+  .map-me__dot {
+    display: block;
+    width: 22px;
+    height: 22px;
+    border: 3px solid #fff;
+    border-radius: 999px;
+    background: var(--color-gold);
+    box-shadow: 0 0 0 6px rgb(26 98 214 / 0.2), 0 2px 6px rgb(16 42 84 / 0.35);
+  }
   @media (max-width: 1023px) {
     .x-map { height: calc(100svh - var(--l-header) - 6.5rem); min-height: 22rem; }
   }
@@ -128,7 +162,7 @@
   }
   .x-sort .l-icon { width: 1rem; height: 1rem; }
   .x-sort:hover { color: var(--color-ink); background: var(--color-surface-2); }
-  .x-sort[aria-current="true"] { color: var(--color-gold-hi); background: rgb(210 177 111 / 0.12); }
+  .x-sort[aria-current="true"] { color: var(--color-gold-hi); background: rgb(26 98 214 / 0.12); }
   .x-sort[aria-busy="true"] { opacity: 0.6; pointer-events: none; }
 
   /* One result: logo, what it is, how it's doing, the cheapest price. */
@@ -143,7 +177,7 @@
     border-radius: 1rem;
     transition: background-color 150ms var(--ease-soft);
   }
-  .x-result:hover { background: rgb(236 231 214 / 0.035); }
+  .x-result:hover { background: rgb(16 42 84 / 0.035); }
   .x-avatar {
     display: grid;
     width: 3.5rem;
@@ -239,17 +273,17 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(to bottom, transparent 50%, rgb(11 19 17 / 0.5));
+    background: linear-gradient(to bottom, transparent 55%, rgb(13 27 48 / 0.28));
   }
   /* No cover yet: the brand's light over a dotted field (as on the landing hero). */
   .p-cover.is-empty {
     background:
-      radial-gradient(34rem 18rem at 85% -30%, rgb(210 177 111 / 0.22), transparent 62%),
-      radial-gradient(26rem 14rem at 5% 130%, rgb(98 198 182 / 0.1), transparent 60%),
+      radial-gradient(34rem 18rem at 85% -30%, rgb(26 98 214 / 0.22), transparent 62%),
+      radial-gradient(26rem 14rem at 5% 130%, rgb(11 133 119 / 0.1), transparent 60%),
       var(--color-surface);
   }
   .p-cover.is-empty::after {
-    background-image: radial-gradient(rgb(236 231 214 / 0.1) 1px, transparent 1.2px);
+    background-image: radial-gradient(rgb(16 42 84 / 0.1) 1px, transparent 1.2px);
     background-size: 20px 20px;
     mask-image: linear-gradient(to bottom, black, transparent 90%);
   }
@@ -333,7 +367,7 @@
     transition: border-color 150ms var(--ease-soft), color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
   }
   .p-contact .l-icon { width: 1.05rem; height: 1.05rem; color: var(--color-gold); }
-  .p-contact:hover { border-color: var(--color-gold); background: rgb(210 177 111 / 0.08); color: var(--color-ink); }
+  .p-contact:hover { border-color: var(--color-gold); background: rgb(26 98 214 / 0.08); color: var(--color-ink); }
   .p-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -427,7 +461,7 @@
     border-radius: 50% 50% 50% 0;
     border: 2px solid var(--color-ground);
     background: var(--color-gold);
-    box-shadow: 0 8px 18px -8px rgb(0 0 0 / 0.9);
+    box-shadow: 0 8px 18px -8px rgb(16 42 84 / 0.41);
     transform: rotate(-45deg);
     transition: transform 160ms var(--ease-soft), background-color 160ms var(--ease-soft);
   }
@@ -481,7 +515,7 @@
     min-height: 2rem;
     padding: 0.2rem 0.7rem;
     border-radius: 999px;
-    background: rgb(11 19 17 / 0.82);
+    background: rgb(255 255 255 / 0.94);
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--color-ink);
@@ -497,8 +531,8 @@
   `.map-frame.leaflet-container` so it also wins over Leaflet's own two-class selectors.
 */
 .map-frame.leaflet-container { direction: ltr; background: var(--color-ground-2); font: inherit; }
-/* OpenStreetMap's light tiles, turned into the app's night: invert, keep the hues, mute them. */
-.map-frame.leaflet-container .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.35) sepia(0.12); }
+/* OpenStreetMap's light tiles as they are, slightly cooled to sit with the blue world. */
+.map-frame.leaflet-container .leaflet-tile-pane { filter: saturate(0.85) contrast(0.98); }
 .map-frame.leaflet-container .leaflet-control-zoom { border: 1px solid var(--color-line-strong); border-radius: 0.85rem; overflow: hidden; box-shadow: var(--shadow-card); }
 .map-frame.leaflet-container .leaflet-control-zoom a {
   width: 2.25rem;
@@ -509,7 +543,7 @@
   color: var(--color-ink);
 }
 .map-frame.leaflet-container .leaflet-control-zoom a:hover { background: var(--color-surface-2); color: var(--color-gold-hi); }
-.map-frame.leaflet-container .leaflet-control-attribution { background: rgb(11 19 17 / 0.72); color: var(--color-muted); font-size: 0.6875rem; }
+.map-frame.leaflet-container .leaflet-control-attribution { background: rgb(255 255 255 / 0.85); color: var(--color-muted); font-size: 0.6875rem; }
 .map-frame.leaflet-container .leaflet-control-attribution a { color: var(--color-ink-2); }
 .map-frame.leaflet-container .leaflet-popup-content-wrapper,
 .map-frame.leaflet-container .leaflet-popup-tip {

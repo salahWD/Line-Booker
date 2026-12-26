@@ -1,8 +1,9 @@
-// Demo data (Arabic, Lebanon): subscription plans, eight fictional clinics and medical centers across
-// Lebanese cities (one place each, with departments, priced services, free times, a map pin and
-// profile details), one newly registered company waiting for plan approval, customers, 30 days of
-// past bookings (for reports and the search ranking), today's agenda at the hospital, and bookings
-// in every state. Run on an empty database: `npm run db:reset`.
+// Demo data (Arabic, Lebanon): eight fictional clinics and medical centers across Lebanese cities
+// (one place each, departments with a consultation fee, private services, free times, a map pin and
+// profile details), one newly registered clinic waiting for the admin's approval, customers, 30 days
+// of past bookings (cash and online, for reports and the settlement), today's agenda at the
+// hospital, new bookings waiting for the clinic, and bookings in every state.
+// Run on an empty database: `npm run db:reset`.
 import { DateTime } from 'luxon';
 import bcrypt from 'bcryptjs';
 import { sql, and, eq } from 'drizzle-orm';
@@ -25,7 +26,7 @@ const insert = (table, values) => insertOne(table, values);
 const TZ = 'Asia/Beirut';
 const NOW = DateTime.now().setZone(TZ);
 const TODAY = NOW.toISODate();
-const PLATFORM_FEE = '1.00'; // the platform's share added to every booking (Admin → Settings)
+const PLATFORM_FEE = '0.50'; // the platform's commission on every kept booking, paid by the clinic (Admin → Settings)
 
 // ── Deterministic randomness (same data on every run) ─────────────
 let state = 20261206;
@@ -65,23 +66,6 @@ await db.insert(s.platformSettings).values({
   updatedById: admin.id,
 });
 
-// ── Plans (companies subscribe; the admin approves after checking the Whish transfer) ──
-const plansData = {
-  trial: { name: 'تجريبية مجانية', description: 'جرّب دوري مجاناً لمدة أسبوعين.', price: '0', currency: 'USD', durationDays: 14, sortOrder: 0 },
-  basic: { name: 'العيادة', description: 'لعيادة طبيب واحد أو مختبر صغير.', price: '15.00', currency: 'USD', durationDays: 30, sortOrder: 1 },
-  growth: { name: 'المركز', description: 'للمراكز الطبية التي لديها عدة أقسام.', price: '39.00', currency: 'USD', durationDays: 30, sortOrder: 2 },
-  enterprise: { name: 'المستشفى', description: 'للمستشفيات والمراكز الكبيرة.', price: '99.00', currency: 'USD', durationDays: 30, sortOrder: 3 },
-};
-const plans = {};
-for (const [key, data] of Object.entries(plansData)) plans[key] = await insert(s.plans, data);
-
-/** Business row fields for an approved plan that started `daysAgo` days ago. */
-const planFields = (plan, daysAgo) => ({
-  planId: plan.id,
-  planStartedAt: NOW.minus({ days: daysAgo }).toJSDate(),
-  planExpiresAt: NOW.minus({ days: daysAgo }).plus({ days: plan.durationDays }).toJSDate(),
-});
-
 const weekdays = (from, to, open, close) => Array.from({ length: to - from + 1 }, (_, i) => ({ weekday: from + i, openTime: open, closeTime: close }));
 
 // ── Companies: one place each, with its departments, their free times and services ──
@@ -89,8 +73,7 @@ const weekdays = (from, to, open, close) => Array.from({ length: to - from + 1 }
 // of bookings per department per day in the history; `history: false` makes a brand-new company.
 const companiesData = [
   {
-    plan: 'enterprise',
-    planDaysAgo: 20,
+    approvedDaysAgo: 20,
     mood: 'good',
     business: {
       name: 'مستشفى الأرز التخصصي', slug: 'arz-hospital', category: 'hospital', phone: '+9611350000', whatsapp: '+96171350000',
@@ -135,8 +118,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'growth',
-    planDaysAgo: 20,
+    approvedDaysAgo: 20,
     mood: 'mixed',
     business: {
       name: 'مركز الحكمة الطبي', slug: 'hikma-center', category: 'medical_center', phone: '+9616430000', whatsapp: '+96176430000',
@@ -171,8 +153,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'basic',
-    planDaysAgo: 20,
+    approvedDaysAgo: 20,
     mood: 'great',
     business: {
       name: 'عيادة د. سمير نصر لطب الأسنان', slug: 'dr-samir', category: 'dental', phone: '+9611200300', instagram: 'dr.samir.smile',
@@ -202,8 +183,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'growth',
-    planDaysAgo: 25,
+    approvedDaysAgo: 25,
     mood: 'great',
     business: {
       name: 'مختبرات الشفاء', slug: 'shifa-lab', category: 'lab', phone: '+9619640000', whatsapp: '+96179640000', website: 'https://example.com/shifa',
@@ -228,8 +208,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'basic',
-    planDaysAgo: 18,
+    approvedDaysAgo: 18,
     mood: 'good',
     business: {
       name: 'مركز صيدا للعلاج الفيزيائي', slug: 'saida-physio', category: 'physiotherapy', phone: '+9617720000', instagram: 'saida.physio',
@@ -252,8 +231,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'growth',
-    planDaysAgo: 22,
+    approvedDaysAgo: 22,
     mood: 'mixed',
     business: {
       name: 'مركز زحلة للأشعة', slug: 'zahle-imaging', category: 'radiology', phone: '+9618810000', whatsapp: '+96171810000',
@@ -282,8 +260,7 @@ const companiesData = [
   },
   {
     // Just joined: no reviews or bookings yet, so search shows it as "new".
-    plan: 'trial',
-    planDaysAgo: 1,
+    approvedDaysAgo: 1,
     history: false,
     business: {
       name: 'عيادة ريتا للجلدية', slug: 'rita-derma', category: 'dermatology', phone: '+9619540000', instagram: 'rita.derma.jbeil',
@@ -306,8 +283,7 @@ const companiesData = [
     ],
   },
   {
-    plan: 'growth',
-    planDaysAgo: 28,
+    approvedDaysAgo: 28,
     mood: 'good',
     business: {
       name: 'عيادات الجنوب الطبية', slug: 'janoub-clinics', category: 'clinic', phone: '+9617340000',
@@ -359,24 +335,9 @@ const demoCustomer = customers[0];
 const allDepartments = []; // { department, branch, business, owner, hours, slots, services, perDay, company }
 const owners = {};
 for (const data of companiesData) {
-  const plan = plans[data.plan];
-  const business = await insert(s.businesses, { ...data.business, ...planFields(plan, data.planDaysAgo) });
+  const business = await insert(s.businesses, { ...data.business, approvedAt: NOW.minus({ days: data.approvedDaysAgo }).toJSDate(), createdAt: NOW.minus({ days: data.approvedDaysAgo, hours: 3 }).toJSDate() });
   const owner = await insert(s.users, { role: 'business_owner', ...data.owner, passwordHash: hash('Owner@2026'), businessId: business.id });
   owners[business.slug] = owner;
-  // The request that the admin approved when the plan started (shown in the owner's plan history).
-  await db.insert(s.planRequests).values({
-    businessId: business.id,
-    planId: plan.id,
-    requestedById: owner.id,
-    amount: plan.price,
-    currency: plan.currency,
-    status: 'approved',
-    transactionRef: Number(plan.price) > 0 ? `WH-${business.id}${plan.id}2026` : null,
-    reviewedById: Number(plan.price) > 0 ? admin.id : null,
-    reviewedAt: NOW.minus({ days: data.planDaysAgo }).toJSDate(),
-    createdAt: NOW.minus({ days: data.planDaysAgo, hours: 3 }).toJSDate(),
-  });
-
   // The company's one place of business (named like the company; customers never see "branch").
   const { hours, holiday, ...siteFields } = data.site;
   const branch = await insert(s.branches, { ...siteFields, businessId: business.id, name: business.name, slug: business.slug, timezone: TZ });
@@ -386,36 +347,27 @@ for (const data of companiesData) {
   let serviceOrder = 0;
   for (const [index, d] of data.departments.entries()) {
     const { slots, services: servicesData, procedures: proceduresData = [], perDay, ...fields } = d;
-    const department = await insert(s.departments, { ...fields, businessId: business.id, branchId: branch.id, sortOrder: index });
-    const services = [];
-    for (const svc of servicesData) {
-      services.push(await insert(s.services, { ...svc, businessId: business.id, branchId: branch.id, departmentId: department.id, sortOrder: serviceOrder++ }));
-    }
-    // Procedures stay off public pages: the doctor picks one for a patient after the consultation.
+    // Patients book a consultation in the department (its fee = the first listed service's price).
+    // Every other service is private: the doctor picks one for a patient after the consultation.
+    const [consultation, ...extra] = servicesData;
+    const department = await insert(s.departments, { ...fields, consultationPrice: consultation.price, businessId: business.id, branchId: branch.id, sortOrder: index });
     const procedures = [];
-    for (const svc of proceduresData) {
+    for (const svc of [...extra, ...proceduresData]) {
       procedures.push(await insert(s.services, { ...svc, kind: 'procedure', businessId: business.id, branchId: branch.id, departmentId: department.id, sortOrder: serviceOrder++ }));
     }
-    allDepartments.push({ department, branch, business, owner, hours, slots, services, procedures, perDay, company: data });
+    allDepartments.push({ department, branch, business, owner, hours, slots, procedures, perDay, company: data });
   }
 }
 
-// A company that registered today, paid, and waits for the admin to approve its plan.
+// A clinic that registered today and waits for the admin's approval (not in search yet).
 {
   const business = await insert(s.businesses, { name: 'عيادة زهرة للتغذية', slug: 'zahra-nutrition', category: 'nutrition', phone: '+9613555000' });
   const owner = await insert(s.users, { role: 'business_owner', name: 'زهرة خليل', email: 'owner@zahra.test', phone: '+9613555001', passwordHash: hash('Owner@2026'), businessId: business.id });
   const branch = await insert(s.branches, { businessId: business.id, name: business.name, slug: business.slug, city: 'بيروت', timezone: TZ });
   await db.insert(s.branchHours).values(weekdays(1, 6, '09:00', '17:00').map((h) => ({ ...h, branchId: branch.id })));
-  await insert(s.departments, { businessId: business.id, branchId: branch.id, name: 'القسم الرئيسي' });
-  await db.insert(s.planRequests).values({
-    businessId: business.id,
-    planId: plans.basic.id,
-    requestedById: owner.id,
-    amount: plans.basic.price,
-    currency: plans.basic.currency,
-    transactionRef: 'WH-55120934',
-    createdAt: NOW.minus({ minutes: 40 }).toJSDate(),
-  });
+  await insert(s.departments, { businessId: business.id, branchId: branch.id, name: 'القسم الرئيسي', consultationPrice: '20.00' });
+  await db.update(s.businesses).set({ createdAt: NOW.minus({ minutes: 40 }).toJSDate() }).where(eq(s.businesses.id, business.id));
+  void owner;
 }
 
 // ── Helpers to create rows ───────────────────────────────────────
@@ -448,8 +400,14 @@ async function reserve(slot) {
   await db.execute(sql`update appointment_slots set reserved_count = reserved_count + 1 where id = ${slot.id}`);
 }
 
-/** An appointment for one of the department's services, with the price snapshot taken at booking. */
-async function createAppointment(entry, slot, customer, fields, service = pick(entry.services)) {
+/**
+ * An appointment with the price snapshot taken at booking: a consultation (the department's fee)
+ * or, with `service`, a service the doctor picked. The patient pays the price as is; the commission
+ * (platform_fee) is the clinic's. Paid statuses record how: online (Whish) unless given.
+ */
+async function createAppointment(entry, slot, customer, fields, service = null) {
+  const price = service ? service.price : entry.department.consultationPrice;
+  const paidOnline = ['awaiting_verification', 'confirmed', 'rejected', 'refund_due', 'refunded'].includes(fields.paymentStatus);
   return insert(s.appointments, {
     reference: appointmentReference(),
     slotId: slot.id,
@@ -460,13 +418,14 @@ async function createAppointment(entry, slot, customer, fields, service = pick(e
     startsAt: slot.startsAt,
     localDate: slot.localDate,
     localTime: slot.localTime,
-    serviceId: service.id,
-    serviceName: service.name,
-    servicePrice: service.price,
+    serviceId: service?.id ?? null,
+    serviceName: service?.name ?? null,
+    servicePrice: price,
     platformFee: PLATFORM_FEE,
-    amountDue: money(Number(service.price) + Number(PLATFORM_FEE)),
+    amountDue: money(price),
     currency: 'USD',
     feeType: 'full',
+    paymentMethod: paidOnline ? 'online' : fields.paymentStatus === 'at_clinic' ? 'cash' : null,
     ...fields,
   });
 }
@@ -517,29 +476,30 @@ for (let back = 30; back >= 1; back -= 1) {
       used.set(key, (used.get(key) ?? 0) + 1);
       const slot = await ensureSlot(entry, startsAt, cfg.minutes, cfg.capacity);
       const customer = pick(customers);
-      const service = pick(entry.services);
       const roll = rand();
       const status = roll < 0.74 ? 'completed' : roll < 0.82 ? 'no_show' : roll < 0.93 ? 'cancelled' : 'expired';
-      const paid = status === 'completed' || status === 'no_show' || (status === 'cancelled' && chance(0.5));
+      // About 40% of kept visits were paid cash at the clinic (no transfer, no admin check).
+      const cash = (status === 'completed' || status === 'no_show') && chance(0.4);
+      const paid = !cash && (status === 'completed' || status === 'no_show' || (status === 'cancelled' && chance(0.5)));
       const bookedAt = startsAt.minus({ days: int(1, 6), hours: int(0, 8) });
       const confirmedAt = bookedAt.plus({ hours: int(1, 6) });
-      const doneAt = startsAt.plus({ minutes: service.durationMinutes ?? cfg.minutes });
+      const doneAt = startsAt.plus({ minutes: cfg.minutes });
       // Owners mark most visits themselves; the rest are closed by the day-close job (no actor).
       const markedBy = chance(0.6) ? entry.owner.id : null;
       const a = await createAppointment(entry, slot, customer, {
         status,
-        paymentStatus: paid ? 'confirmed' : 'unpaid',
+        paymentStatus: cash ? 'at_clinic' : paid ? 'confirmed' : 'unpaid',
         paymentConfirmedById: paid ? admin.id : null,
         paymentConfirmedAt: paid ? confirmedAt.toJSDate() : null,
-        confirmedAt: paid ? confirmedAt.toJSDate() : null,
+        confirmedAt: paid || cash ? confirmedAt.toJSDate() : null,
         completedAt: status === 'completed' ? doneAt.toJSDate() : null,
         cancelledAt: status === 'cancelled' ? confirmedAt.plus({ hours: 5 }).toJSDate() : null,
         cancelledById: status === 'cancelled' ? customer.id : null,
         expiredAt: status === 'expired' ? bookedAt.plus({ minutes: 30 }).toJSDate() : null,
         noShowAt: status === 'no_show' ? doneAt.plus({ minutes: 20 }).toJSDate() : null,
-        reminderSentAt: paid && status !== 'cancelled' ? startsAt.minus({ minutes: 15 }).toJSDate() : null,
+        reminderSentAt: (paid || cash) && status !== 'cancelled' ? startsAt.minus({ minutes: 15 }).toJSDate() : null,
         createdAt: bookedAt.toJSDate(),
-      }, service);
+      });
       if (status === 'completed' || status === 'no_show') await reserve(slot);
       if (paid) await addSubmission(a, customer, { status: 'confirmed', reviewedById: admin.id, reviewedAt: confirmedAt.toJSDate(), createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
       const events = [{ type: 'held', actorUserId: customer.id, createdAt: bookedAt.toJSDate() }];
@@ -547,6 +507,8 @@ for (let back = 30; back >= 1; back -= 1) {
         events.push({ type: 'payment_submitted', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
         events.push({ type: 'payment_confirmed', actorUserId: admin.id, createdAt: confirmedAt.toJSDate() });
       }
+      if (cash) events.push({ type: 'cash_chosen', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 3 }).toJSDate() });
+      if (paid || cash) events.push({ type: 'accepted', actorUserId: entry.owner.id, createdAt: confirmedAt.plus({ minutes: 20 }).toJSDate() });
       if (status === 'expired') events.push({ type: 'expired', createdAt: bookedAt.plus({ minutes: 30 }).toJSDate() });
       if (status === 'cancelled') events.push({ type: 'cancelled', actorUserId: customer.id, createdAt: confirmedAt.plus({ hours: 5 }).toJSDate() });
       if (status === 'no_show') events.push({ type: 'no_show', actorUserId: entry.owner.id, createdAt: doneAt.plus({ minutes: 20 }).toJSDate() });
@@ -675,6 +637,10 @@ async function upcoming(entry, customer, daysAhead, nth, kind, service) {
   let fields;
   if (kind === 'confirmed') {
     fields = { ...base, status: 'confirmed', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(), confirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
+  } else if (kind === 'pendingCash') {
+    fields = { ...base, status: 'pending', paymentStatus: 'at_clinic' };
+  } else if (kind === 'pendingPaid') {
+    fields = { ...base, status: 'pending', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
   } else if (kind === 'awaiting') {
     fields = { ...base, status: 'held', paymentStatus: 'awaiting_verification', holdExpiresAt: null };
   } else if (kind === 'rejected') {
@@ -685,35 +651,43 @@ async function upcoming(entry, customer, daysAhead, nth, kind, service) {
   const a = await createAppointment(entry, slot, customer, fields, service);
   if (kind !== 'rejected') await reserve(slot);
   const events = [{ type: 'held', actorUserId: customer.id, createdAt: fields.createdAt }];
-  if (kind !== 'held') {
+  if (kind === 'pendingCash') events.push({ type: 'cash_chosen', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 4 }).toJSDate() });
+  if (kind !== 'held' && kind !== 'pendingCash') {
     const submittedAt = bookedAt.plus({ minutes: 10 });
     const reviewedAt = kind === 'rejected' ? bookedAt.plus({ hours: 2 }) : bookedAt.plus({ hours: 1 });
     await addSubmission(a, customer, {
-      status: kind === 'confirmed' ? 'confirmed' : kind === 'rejected' ? 'rejected' : 'pending',
-      reviewedById: kind === 'confirmed' || kind === 'rejected' ? admin.id : null,
-      reviewedAt: kind === 'confirmed' || kind === 'rejected' ? reviewedAt.toJSDate() : null,
+      status: kind === 'confirmed' || kind === 'pendingPaid' ? 'confirmed' : kind === 'rejected' ? 'rejected' : 'pending',
+      reviewedById: kind === 'awaiting' ? null : admin.id,
+      reviewedAt: kind === 'awaiting' ? null : reviewedAt.toJSDate(),
       reviewNote: kind === 'rejected' ? 'لم يصل أي مبلغ برقم العملية هذا. تأكد من الرقم واحجز من جديد.' : null,
       createdAt: submittedAt.toJSDate(),
     });
     events.push({ type: 'payment_submitted', actorUserId: customer.id, createdAt: submittedAt.toJSDate() });
-    if (kind === 'confirmed') events.push({ type: 'payment_confirmed', actorUserId: admin.id, createdAt: reviewedAt.toJSDate() });
+    if (kind === 'confirmed' || kind === 'pendingPaid') events.push({ type: 'payment_confirmed', actorUserId: admin.id, createdAt: reviewedAt.toJSDate() });
     if (kind === 'rejected') events.push({ type: 'payment_rejected', actorUserId: admin.id, createdAt: reviewedAt.toJSDate() });
   }
+  if (kind === 'confirmed') events.push({ type: 'accepted', actorUserId: entry.owner.id, createdAt: bookedAt.plus({ hours: 2 }).toJSDate() });
   await addEvents(a.id, events);
   return a;
 }
 
 // Demo customer (محمد): a confirmed heart consultation, one waiting for the admin's check, a fresh
-// unpaid hold at the dentist (step 3 of booking: the pay page), and a rejected payment at the lab.
-const demoConfirmed = await upcoming(cardiology, demoCustomer, 2, 0, 'confirmed', cardiology.services[0]);
-await upcoming(pediatrics, demoCustomer, 4, 1, 'awaiting', pediatrics.services[0]);
-await upcoming(dental, demoCustomer, 3, 2, 'held', dental.services[1]);
-await upcoming(shifa, demoCustomer, 5, 0, 'rejected', shifa.services[0]);
+// unpaid hold at the dentist (step 3 of booking: cash or online), a rejected payment at the lab, and
+// a cash booking the medical centre has not accepted yet.
+const demoConfirmed = await upcoming(cardiology, demoCustomer, 2, 0, 'confirmed');
+await upcoming(pediatrics, demoCustomer, 4, 1, 'awaiting');
+await upcoming(dental, demoCustomer, 3, 2, 'held');
+await upcoming(shifa, demoCustomer, 5, 0, 'rejected');
+await upcoming(internal, demoCustomer, 6, 1, 'pendingCash');
+// New bookings waiting for the hospital to accept or decline (its overview and the menu badge).
+await upcoming(pediatrics, customers[2], 1, 1, 'pendingCash');
+await upcoming(cardiology, customers[3], 2, 2, 'pendingPaid');
+await upcoming(hospitalLab, customers[6], 1, 0, 'pendingCash');
 // Others: more holds and submissions for the admin queue.
 await upcoming(internal, customers[1], 1, 0, 'held');
 await upcoming(internal, customers[2], 3, 2, 'awaiting');
 await upcoming(shifa, customers[3], 2, 3, 'awaiting');
-await upcoming(dental, customers[4], 3, 0, 'awaiting', dental.services[2]);
+await upcoming(dental, customers[4], 3, 0, 'awaiting');
 await upcoming(physio, customers[4], 1, 1, 'confirmed');
 for (const [i, entry] of [pediatrics, cardiology, hospitalLab, shifa, internal, eyes, dental, ultrasound, general, women].entries()) {
   for (let k = 0; k < 3; k += 1) await upcoming(entry, customers[5 + ((i + k) % 7)], 1 + k, 4 + k, 'confirmed');
@@ -770,13 +744,13 @@ async function offerFor(consultation, entry, procedure, customer, { status = 'pr
 }
 
 // The demo patient saw the cardiologist 3 days ago; the doctor then set an echo. It waits for them.
-const heartVisit = await pastVisit(cardiology, demoCustomer, 3, '15:00', cardiology.services[0]);
+const heartVisit = await pastVisit(cardiology, demoCustomer, 3, '15:00');
 await offerFor(heartVisit, cardiology, cardiology.procedures[0], demoCustomer, { daysAgo: 2 });
 // At the dentist: a root canal set after a check-up, waiting for the patient.
-const toothVisit = await pastVisit(dental, customers[3], 4, '17:00', dental.services[0]);
+const toothVisit = await pastVisit(dental, customers[3], 4, '17:00');
 await offerFor(toothVisit, dental, dental.procedures[0], customers[3], { daysAgo: 3 });
 // A patient who declined a Holter at the hospital.
-const declinedVisit = await pastVisit(cardiology, customers[5], 6, '15:30', cardiology.services[0]);
+const declinedVisit = await pastVisit(cardiology, customers[5], 6, '15:30');
 await offerFor(declinedVisit, cardiology, cardiology.procedures[1], customers[5], { status: 'declined', daysAgo: 5, declineReason: 'سأجريه قرب منزلي.' });
 
 /** A pending request from the customer of a confirmed booking (a reschedule holds its new time). */
@@ -792,11 +766,11 @@ async function pendingRequest(appointment, type, reason, newSlot = null) {
 }
 // The demo patient asks to move their heart consultation; another patient asks to cancel at the paediatrics clinic.
 await pendingRequest(demoConfirmed, 'reschedule', 'عندي امتحان في هذا اليوم.', await futureSlot(cardiology, 6, 1));
-await pendingRequest(await upcoming(pediatrics, customers[10], 5, 2, 'confirmed', pediatrics.services[0]), 'cancel', 'تحسّن ابني ولم يعد بحاجة للمعاينة.');
+await pendingRequest(await upcoming(pediatrics, customers[10], 5, 2, 'confirmed'), 'cancel', 'تحسّن ابني ولم يعد بحاجة للمعاينة.');
 
 /** A paid booking the company cancelled: the platform owes the customer the whole amount (or has sent it). */
 async function cancelledPaid(entry, customer, daysAhead, nth, { refunded = false } = {}) {
-  const a = await upcoming(entry, customer, daysAhead, nth, 'confirmed', entry.services[0]);
+  const a = await upcoming(entry, customer, daysAhead, nth, 'confirmed');
   if (!a) return;
   const cancelledAt = NOW.minus({ hours: 20 });
   await db.update(s.appointments).set({
@@ -827,17 +801,17 @@ console.log(`
 
 Staff logins (/staff/login):
   Platform admin    admin@dawri.test    / Admin@2026
-  Owner (hospital)  owner@arz.test      / Owner@2026   → today's agenda, three departments, a cancel and a change request
+  Owner (hospital)  owner@arz.test      / Owner@2026   → new bookings to accept, today's agenda, a cancel and a change request
   Owner (center)    owner@hikma.test    / Owner@2026
   Owner (dentist)   owner@samir.test    / Owner@2026   → one department
   Owner (new)       owner@rita.test     / Owner@2026   → just joined, no history yet
-  Owner (pending)   owner@zahra.test    / Owner@2026   → plan request waiting in Admin → طلبات الخطط
+  Owner (pending)   owner@zahra.test    / Owner@2026   → waiting for approval in Admin → الشركات
   Other owners: owner@shifa.test, owner@saida.test, owner@zahle.test, owner@janoub.test (same password)
 
 Search + map: /     Company pages: /arz-hospital · /dr-samir · /shifa-lab · /hikma-center …
 Book: /book/arz-hospital     For businesses: /business     New company sign-up: /register
 Customer login (/login): phone 70 123 401 → the code appears on /dev/notifications
-  (a procedure from the cardiologist waits for them in حجوزاتي; their heart consultation has a change request)
+  (a service from the cardiologist waits for them in حجوزاتي; their heart consultation has a change request)
 Admin: Refunds lists two cancelled paid bookings to send back.
 `);
 await pool.end();

@@ -4,7 +4,7 @@
     ? { platform_admin: '/admin', business_owner: '/owner' }[currentUser.role]
     : null;
   const headline = t('landing.heroTitle').split(' ');
-  const price = (base) => fmt.money(base + demoFee, 'USD');
+  const price = (base) => fmt.money(base, 'USD'); // the patient pays the price as is (no fee on top)
   // Hero phone: the time step (10:30 gets picked), then the pay step, then the confirmation.
   // Step 2 lists only free times, as the real page does.
   const demoTimes = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'];
@@ -28,7 +28,6 @@
   const stateLabel = { free: 'slotFree', held: 'slotHeld', confirmed: 'slotConfirmed', released: 'slotReleased', reminded: 'slotReminded', attended: 'slotAttended' };
   const stateIcon = { held: 'clock', confirmed: 'check', reminded: 'bell', attended: 'check-circle' };
   const bars = [['h-38', 0], ['h-52', 1], ['h-64', 2], ['h-46', 3], ['h-80', 4], ['h-58', 5], ['h-30', 6]];
-  const planCols = Math.min(plans.length, 4);
 %>
 
 <%# ── Hero: the claim, the two actions and the booking steps on a phone ── %>
@@ -44,15 +43,13 @@
         <% } else { %>
           <a href="/register" class="l-btn l-btn-gold" data-hero-action><%= t('landing.ctaRegister') %><%- icon('arrow', 'l-arrow') %></a>
         <% } %>
-        <a href="#plans" class="l-btn l-btn-line"><%= t('landing.navPlans') %></a>
+        <a href="#pricing" class="l-btn l-btn-line"><%= t('landing.navPlans') %></a>
       </div>
 
-      <% if (freePlan) { %>
-        <p class="l-enter l-enter-3 mt-4 flex items-center gap-2 text-sm text-[var(--l-gold-hi)]">
-          <%- icon('check') %>
-          <span><%= freePlan.durationDays ? t('landing.freeTrial', { name: freePlan.name, days: freePlan.durationDays }) : t('landing.freeForever', { name: freePlan.name }) %></span>
-        </p>
-      <% } %>
+      <p class="l-enter l-enter-3 mt-4 flex items-center gap-2 text-sm text-[var(--l-gold-hi)]">
+        <%- icon('check') %>
+        <span><%= t('landing.freeSignup') %></span>
+      </p>
 
       <ul class="l-facts l-enter l-enter-3">
         <% t('landing.heroFacts').forEach((fact) => { %><li><%- icon('check') %><%= fact %></li><% }) %>
@@ -67,7 +64,7 @@
         </div>
 
         <ol class="l-mini-steps">
-          <li class="is-done"><i><b class="num">1</b><%- icon('check') %></i><span><%= t('book.stepService') %></span></li>
+          <li class="is-done"><i><b class="num">1</b><%- icon('check') %></i><span><%= t('book.stepDepartment') %></span></li>
           <li class="is-time"><i><b class="num">2</b><%- icon('check') %></i><span><%= t('book.stepTime') %></span></li>
           <li class="is-pay"><i><b class="num">3</b><%- icon('check') %></i><span><%= t('book.stepPay') %></span></li>
         </ol>
@@ -95,7 +92,6 @@
           <div class="l-panel l-panel-pay">
             <p class="l-panel__meta"><%= t('payment.amountLabel') %></p>
             <p class="l-pay__amount num"><%= price(20) %></p>
-            <% if (demoFee > 0) { %><p class="l-panel__meta"><%= t('payment.breakdown', { label: t('price.consultation'), price: fmt.moneyInText(20, 'USD'), fee: fmt.moneyInText(demoFee, 'USD') }) %></p><% } %>
             <div class="l-whish"><%- icon('wallet') %><span><%= t('landing.demoWhish') %></span><%- icon('external') %></div>
             <div class="l-field"><small><%= t('landing.demoRef') %></small><span class="num">WH-48213</span></div>
             <p class="l-wait"><%- icon('clock') %><span><%= t('landing.payAwaiting') %></span></p>
@@ -248,35 +244,29 @@
   </div>
 </section>
 
-<%# ── Plans (bone band) ── %>
-<section class="l-section l-bone" id="plans" aria-labelledby="plans-title">
+<%# ── Pricing (bone band): free to join, a commission per kept booking (client feedback round 2) ── %>
+<section class="l-section l-bone" id="pricing" aria-labelledby="pricing-title">
   <div class="l-wrap">
     <div class="l-section__head">
-      <h2 id="plans-title" class="l-h2"><%= t('landing.plansTitle') %></h2>
+      <h2 id="pricing-title" class="l-h2"><%= t('landing.plansTitle') %></h2>
       <p class="l-lead"><%= t('landing.plansText') %></p>
     </div>
-    <% if (!plans.length) { %>
-      <p class="l-lead mt-8"><%= t('landing.noPlans') %></p>
-    <% } else { %>
-      <div class="l-plans cols-<%= planCols %>">
-        <% plans.forEach((plan) => { const free = Number(plan.price) <= 0; %>
-          <article class="l-plan<%= free ? ' is-free' : '' %>">
-            <header>
-              <h3 class="l-plan__name"><%= plan.name %></h3>
-              <% if (plan.description) { %><p class="l-plan__desc"><%= plan.description %></p><% } %>
-            </header>
-            <p>
-              <span class="l-plan__price num"><%= free ? t('plans.free') : fmt.money(plan.price, plan.currency) %></span>
-              <span class="l-plan__per"><%= plan.durationDays ? (free ? t('plans.forDays', { days: plan.durationDays }) : t('plans.perDays', { days: plan.durationDays })) : t('plans.noExpiry') %></span>
-            </p>
-            <ul>
-              <% t('landing.planFeatures').forEach((feature) => { %><li><%- icon('check') %><span><%= feature %></span></li><% }) %>
-            </ul>
-            <a href="/register?plan=<%= plan.id %>" class="l-btn <%= free ? 'l-btn-gold' : 'l-btn-ink' %>"><%= free ? t('landing.startFree') : t('landing.choosePlan') %></a>
-          </article>
-        <% }) %>
-      </div>
-    <% } %>
+    <div class="l-plans cols-1">
+      <article class="l-plan is-free">
+        <header>
+          <h3 class="l-plan__name"><%= t('landing.pricingName') %></h3>
+          <p class="l-plan__desc"><%= t('landing.pricingDesc') %></p>
+        </header>
+        <p>
+          <span class="l-plan__price num"><%= platformFee ? fmt.money(platformFeeValue, 'USD') : t('landing.pricingFree') %></span>
+          <span class="l-plan__per"><%= platformFee ? t('landing.pricingPer') : '' %></span>
+        </p>
+        <ul>
+          <% t('landing.planFeatures').forEach((feature) => { %><li><%- icon('check') %><span><%= feature %></span></li><% }) %>
+        </ul>
+        <a href="/register" class="l-btn l-btn-gold"><%= t('landing.startFree') %></a>
+      </article>
+    </div>
     <% if (platformFee) { %><p class="l-plans__note"><%= t('landing.feeNote', { fee: platformFee }) %></p><% } %>
   </div>
 </section>
@@ -302,7 +292,7 @@
 <%# Phone action bar: hidden until the hero's button scrolls away (inert while hidden). %>
 <nav class="l-actionbar" aria-label="<%= t('nav.menu') %>" data-actionbar inert>
   <a href="/register" class="l-btn l-btn-gold l-btn-sm"><%= t('landing.ctaRegister') %></a>
-  <a href="#plans" class="l-btn l-btn-line l-btn-sm"><%= t('landing.navPlans') %></a>
+  <a href="#pricing" class="l-btn l-btn-line l-btn-sm"><%= t('landing.navPlans') %></a>
 </nav>
 
 <script type="module" src="/js/landing.js"></script>

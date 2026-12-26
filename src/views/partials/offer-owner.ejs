@@ -1,7 +1,7 @@
 <%#
-  The procedure after the visit (company side). After the patient came, the doctor sets the
-  procedure they need: one from the company's private list, or written here. The patient then
-  agrees and books a time (and pays), or declines.
+  A service for the patient (company side). Once the booking is confirmed (before or after the
+  visit), the doctor picks a service from the clinic's private list, or writes one here. The patient
+  then agrees and books a time (cash or online), or declines.
   locals: a (the visit), offerList [{ offer, price, booking }], canPropose, procedures, departments, platformFee
 %>
 <section id="procedure" class="card space-y-5" aria-labelledby="procedure-title">
@@ -19,7 +19,7 @@
         </div>
         <span class="badge <%= { proposed: 'badge-amber', accepted: 'badge-green', declined: 'badge-red', withdrawn: 'badge-gray' }[offer.status] %>"><%= t(`offers.status.${offer.status}`) %></span>
       </div>
-      <%- include('price-lines', { price, label: t('price.procedure') }) %>
+      <%- include('price-lines', { price, label: t('price.patientPays'), forOwner: true }) %>
       <% if (booking) { %>
         <p class="text-sm"><%= t('offers.bookedFor') %> <a class="link" href="/owner/appointments/<%= booking.id %>"><span class="num"><%= booking.reference %></span> · <%= fmt.date(booking.localDate) %> <span class="num"><%= fmt.hhmm(booking.localTime) %></span></a></p>
       <% } else if (offer.status === 'declined' && offer.declineReason) { %>
@@ -48,13 +48,13 @@
           </select>
         </div>
       <% } else { %>
-        <p class="hint"><%= t('offers.noList') %> <a class="link" href="/owner/services/new?kind=procedure"><%= t('services.newProcedure') %></a></p>
+        <p class="hint"><%= t('offers.noList') %> <a class="link" href="/owner/services/new"><%= t('services.newProcedure') %></a></p>
       <% } %>
 
       <%- include('field', { name: 'name', label: t('offers.name'), value: '', attrs: `maxlength="120" placeholder="${t('offers.namePlaceholder')}"` }) %>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
-          <label class="label" for="o-price"><%= t('price.procedure') %></label>
+          <label class="label" for="o-price"><%= t('price.service') %></label>
           <div class="prefix-field" dir="ltr">
             <span>$</span>
             <input id="o-price" name="price" type="number" inputmode="decimal" min="0" step="0.01" value="<%= old.price || '' %>" aria-invalid="<%= Boolean(errors.price) %>">
@@ -71,9 +71,9 @@
       <div class="rounded-xl border border-line bg-surface-2/50 px-4 py-3">
         <p class="mb-2 text-sm font-semibold"><%= t('offers.patientPays') %></p>
         <dl class="price-lines" x-data="servicePrice" data-fee="<%= platformFee %>" data-source="o-price">
-          <div><dt><%= t('price.procedure') %></dt><dd class="num" x-text="servicePart()">$0.00</dd></div>
-          <div><dt><%= t('price.siteFee') %></dt><dd class="num">$<%= platformFee.toFixed(2) %></dd></div>
-          <div class="price-lines__total"><dt><%= t('price.total') %></dt><dd class="num" x-text="total()">$<%= platformFee.toFixed(2) %></dd></div>
+          <div><dt><%= t('price.patientPays') %></dt><dd class="num" x-text="servicePart()">$0.00</dd></div>
+          <div><dt><%= t('price.commission') %></dt><dd class="num">−$<%= platformFee.toFixed(2) %></dd></div>
+          <div class="price-lines__total"><dt><%= t('price.yourShare') %></dt><dd class="num" x-text="share()">−$<%= platformFee.toFixed(2) %></dd></div>
         </dl>
       </div>
       <button type="submit" class="btn btn-primary"><%- icon('check') %><%= t('offers.send') %></button>

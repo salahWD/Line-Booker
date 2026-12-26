@@ -3,6 +3,10 @@
 // each one carries the meaning. Directions are for RTL: "arrow" points forward (left), "back" right.
 const PATHS = {
   search: '<circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/>',
+  stethoscope: '<path d="M5 3.5H4a1 1 0 0 0-1 1V9a5 5 0 0 0 10 0V4.5a1 1 0 0 0-1-1h-1"/><path d="M8 14v1.5a5.5 5.5 0 0 0 11 0V13"/><circle cx="19" cy="11" r="2"/>',
+  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+  crosshair: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5"/>',

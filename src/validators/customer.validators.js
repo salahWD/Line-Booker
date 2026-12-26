@@ -49,8 +49,6 @@ export const registerBusiness = z.object({
   email: z.string().trim().toLowerCase().email('validation.invalidEmail').max(160),
   phone: optionalPhone,
   password: z.string().min(10, 'validation.password10').max(200),
-  // Plan picked on the landing page (optional: "I'll choose later" sends an empty value).
-  plan: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{1,9}$/).optional()),
 });
 
 // Home page search: words, a category, the sort and (for "nearest") the visitor's position.

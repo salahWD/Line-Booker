@@ -1,33 +1,15 @@
-// Maps (Leaflet + OpenStreetMap tiles, darkened in CSS). Three kinds, chosen by data-map:
+// Maps. Three kinds, chosen by data-map:
 //   explore  the home page: a pin per company found, linked to the list; the phone map toggle;
-//            "nearest" asks the browser for the visitor's location
+//            "my location" shows the visitor on the map with the clinics around them, and
+//            "nearest" reloads the search sorted by distance
 //   place    one company's pin on its profile (drawn when the info tab first shows)
 //   picker   the owner's profile form: tap or drag the pin, or use the device's location
-// Pages are complete without this file; it only adds the map.
-import * as L from '/vendor/leaflet/leaflet-src.esm.js';
+// Two engines behind one small interface: Google Maps when the server has a key (data-google-key,
+// GOOGLE_MAPS_API_KEY), else Leaflet + OpenStreetMap. Pages are complete without this file.
 import { t } from './lib/i18n.js';
 
-const LEBANON = { center: [33.89, 35.62], zoom: 8 };
+const LEBANON = { lat: 33.89, lng: 35.62, zoom: 8 };
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function baseMap(el, options = {}) {
-  const map = L.map(el, { zoomControl: true, attributionControl: true, ...options });
-  // The site sends no Referer (helmet), but OpenStreetMap blocks tile requests without one: the
-  // tiles alone send the site's origin (never the page path).
-  L.tileLayer(el.dataset.tiles, { attribution: el.dataset.attribution, maxZoom: 19, referrerPolicy: 'strict-origin' }).addTo(map);
-  map.attributionControl.setPrefix(false);
-  return map;
-}
-
-// The pin: a brass drop drawn in CSS (no inline styles, no image).
-const pinIcon = (extra = '') =>
-  L.divIcon({
-    className: `map-pin${extra ? ` ${extra}` : ''}`,
-    html: '<span class="map-pin__body"><span class="map-pin__dot"></span></span>',
-    iconSize: [30, 38],
-    iconAnchor: [15, 37],
-    popupAnchor: [0, -34],
-  });
 
 function node(tag, className, text) {
   const el = document.createElement(tag);
@@ -74,40 +56,87 @@ function readPins() {
   }
 }
 
+/** Loads the engine for this map frame (the Google one only when the server gave a key). */
+async function engineFor(el) {
+  if (el.dataset.googleKey) {
+    try {
+      const google = await import('./maps-google.js');
+      return await google.engine(el.dataset.googleKey);
+    } catch {
+      /* the key is wrong or Google is unreachable: fall back to OpenStreetMap */
+    }
+  }
+  return (await import('./maps-leaflet.js')).engine();
+}
+
+/** Asks the browser where the visitor is. */
+function locate({ precise = false } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('unsupported'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      reject,
+      { enableHighAccuracy: precise, timeout: 15000, maximumAge: 300000 },
+    );
+  });
+}
+
 // ── Home: the map of companies ──────────────────────────────────
 
-function explore(el) {
+async function explore(el) {
   const root = el.closest('[data-explore]');
   root.classList.add('has-map');
   const pins = readPins();
-  const map = baseMap(el, { scrollWheelZoom: false });
+  const engine = await engineFor(el);
+  const map = engine.create(el, { center: LEBANON, scrollZoom: false });
   const markers = new Map();
+  for (const pin of pins) markers.set(String(pin.id), map.marker(pin, { title: pin.name, popup: popupFor(pin) }));
+  const fitAll = () => (pins.length ? map.fit(pins) : map.view(LEBANON, LEBANON.zoom));
+  fitAll();
 
-  for (const pin of pins) {
-    const marker = L.marker([pin.lat, pin.lng], { icon: pinIcon(), title: pin.name, riseOnHover: true })
-      .bindPopup(popupFor(pin), { closeButton: false, autoPanPadding: [24, 24] })
-      .addTo(map);
-    markers.set(String(pin.id), marker);
+  // The visitor on the map: from the "nearest" search (lat/lng in the address), or the button.
+  const message = document.querySelector('[data-near-message]');
+  const showMe = (at, { zoom = true } = {}) => {
+    map.me(at);
+    if (!zoom) return;
+    // The visitor and the closest clinics in one view.
+    const near = pins
+      .map((p) => ({ ...p, d: (p.lat - at.lat) ** 2 + ((p.lng - at.lng) * Math.cos((at.lat * Math.PI) / 180)) ** 2 }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 4);
+    if (near.length) map.fit([at, ...near]);
+    else map.view(at, 14);
+  };
+  const fromUrl = new URL(window.location.href).searchParams;
+  if (fromUrl.get('sort') === 'near' && fromUrl.get('lat') && fromUrl.get('lng')) {
+    showMe({ lat: Number(fromUrl.get('lat')), lng: Number(fromUrl.get('lng')) });
   }
-  if (pins.length) {
-    map.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng])), { padding: [36, 36], maxZoom: 15 });
-  } else {
-    map.setView(LEBANON.center, LEBANON.zoom);
+  const meButton = root.querySelector('[data-locate-me]');
+  if (meButton) {
+    meButton.hidden = !navigator.geolocation;
+    meButton.addEventListener('click', async () => {
+      meButton.setAttribute('aria-busy', 'true');
+      try {
+        showMe(await locate());
+      } catch {
+        if (message) {
+          message.textContent = t('geoDenied');
+          message.hidden = false;
+        }
+      } finally {
+        meButton.removeAttribute('aria-busy');
+      }
+    });
   }
 
   // List row ↔ pin: pointing at a company lights its pin.
-  const light = (id, on) => {
-    const marker = markers.get(id);
-    if (!marker) return;
-    marker.setIcon(pinIcon(on ? 'is-hot' : ''));
-    marker.setZIndexOffset(on ? 1000 : 0);
-  };
   root.querySelectorAll('[data-pin-id]').forEach((row) => {
-    const id = row.dataset.pinId;
-    row.addEventListener('pointerenter', () => light(id, true));
-    row.addEventListener('pointerleave', () => light(id, false));
-    row.addEventListener('focus', () => light(id, true));
-    row.addEventListener('blur', () => light(id, false));
+    const marker = markers.get(row.dataset.pinId);
+    if (!marker) return;
+    row.addEventListener('pointerenter', () => marker.hot(true));
+    row.addEventListener('pointerleave', () => marker.hot(false));
+    row.addEventListener('focus', () => marker.hot(true));
+    row.addEventListener('blur', () => marker.hot(false));
   });
 
   // Phones: one view at a time, switched by the floating button.
@@ -120,13 +149,13 @@ function explore(el) {
       label.textContent = showing ? t('showList') : t('showMap');
       toggle.classList.toggle('is-map-open', showing);
       if (showing) {
-        map.invalidateSize();
-        if (pins.length) map.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng])), { padding: [36, 36], maxZoom: 15 });
+        map.resize();
+        fitAll();
       }
       window.scrollTo({ top: root.offsetTop - 72, behavior: reduceMotion ? 'auto' : 'smooth' });
     });
   }
-  new ResizeObserver(() => map.invalidateSize()).observe(el);
+  new ResizeObserver(() => map.resize()).observe(el);
 }
 
 // "Nearest" needs the visitor's position: ask, then reload the search with it (rounded to ~100 m).
@@ -138,25 +167,22 @@ function nearLinks() {
     message.hidden = false;
   };
   document.querySelectorAll('a[data-near]').forEach((link) => {
-    link.addEventListener('click', (event) => {
+    link.addEventListener('click', async (event) => {
       event.preventDefault();
       if (!navigator.geolocation) return fail(t('geoUnsupported'));
       link.setAttribute('aria-busy', 'true');
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const url = new URL(link.href, window.location.origin);
-          url.searchParams.set('sort', 'near');
-          url.searchParams.set('lat', position.coords.latitude.toFixed(3));
-          url.searchParams.set('lng', position.coords.longitude.toFixed(3));
-          url.searchParams.delete('page');
-          window.location.assign(url);
-        },
-        () => {
-          link.removeAttribute('aria-busy');
-          fail(t('geoDenied'));
-        },
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-      );
+      try {
+        const at = await locate();
+        const url = new URL(link.href, window.location.origin);
+        url.searchParams.set('sort', 'near');
+        url.searchParams.set('lat', at.lat.toFixed(3));
+        url.searchParams.set('lng', at.lng.toFixed(3));
+        url.searchParams.delete('page');
+        window.location.assign(url);
+      } catch {
+        link.removeAttribute('aria-busy');
+        fail(t('geoDenied'));
+      }
     });
   });
 }
@@ -164,12 +190,12 @@ function nearLinks() {
 // ── Profile: the company's place (drawn the first time it is on screen) ──
 
 function place(el) {
-  const draw = () => {
-    const at = [Number(el.dataset.lat), Number(el.dataset.lng)];
-    const map = baseMap(el, { scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false });
-    map.setView(at, 16);
-    L.marker(at, { icon: pinIcon(), keyboard: false, interactive: false }).addTo(map);
-    new ResizeObserver(() => map.invalidateSize()).observe(el);
+  const draw = async () => {
+    const at = { lat: Number(el.dataset.lat), lng: Number(el.dataset.lng) };
+    const engine = await engineFor(el);
+    const map = engine.create(el, { center: { ...at, zoom: 16 }, scrollZoom: false, staticOnPhones: true });
+    map.marker(at, { interactive: false });
+    new ResizeObserver(() => map.resize()).observe(el);
   };
   const seen = new IntersectionObserver((entries) => {
     if (!entries.some((e) => e.isIntersecting)) return;
@@ -181,69 +207,57 @@ function place(el) {
 
 // ── Owner profile: the pin picker ───────────────────────────────
 
-function picker(el) {
+async function picker(el) {
   const form = el.closest('form');
   const latInput = form.querySelector('[data-lat-input]');
   const lngInput = form.querySelector('[data-lng-input]');
   const status = form.querySelector('[data-pin-status]');
-  const locate = form.querySelector('[data-locate]');
+  const locateButton = form.querySelector('[data-locate]');
   const clear = form.querySelector('[data-clear-pin]');
-  const map = baseMap(el);
+  const engine = await engineFor(el);
+  const lat = parseFloat(latInput.value);
+  const lng = parseFloat(lngInput.value);
+  const has = Number.isFinite(lat) && Number.isFinite(lng);
+  const map = engine.create(el, { center: has ? { lat, lng, zoom: 16 } : LEBANON });
   let marker = null;
 
   const show = () => {
-    const has = Boolean(marker);
-    if (clear) clear.hidden = !has;
-    if (status) status.textContent = has ? t('pinSet') : t('noPin');
+    if (clear) clear.hidden = !marker;
+    if (status) status.textContent = marker ? t('pinSet') : t('noPin');
   };
-  const put = (latlng, { pan = false } = {}) => {
-    const at = L.latLng(latlng);
-    if (!marker) {
-      marker = L.marker(at, { icon: pinIcon(), draggable: true, autoPan: true }).addTo(map);
-      marker.on('dragend', () => put(marker.getLatLng()));
-    } else {
-      marker.setLatLng(at);
-    }
+  const put = (at, { pan = false } = {}) => {
+    if (!marker) marker = map.marker(at, { draggable: true, onDrag: (moved) => put(moved) });
+    else marker.move(at);
     latInput.value = at.lat.toFixed(6);
     lngInput.value = at.lng.toFixed(6);
-    if (pan) map.setView(at, Math.max(map.getZoom(), 16));
+    if (pan) map.view(at, 16);
     show();
   };
+  if (has) put({ lat, lng });
+  else show();
+  map.onClick((at) => put(at));
 
-  const lat = parseFloat(latInput.value);
-  const lng = parseFloat(lngInput.value);
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    map.setView([lat, lng], 16);
-    put([lat, lng]);
-  } else {
-    map.setView(LEBANON.center, LEBANON.zoom);
-    show();
-  }
-  map.on('click', (event) => put(event.latlng));
-
-  if (locate) {
-    locate.hidden = !navigator.geolocation;
-    locate.addEventListener('click', () => {
+  if (locateButton) {
+    locateButton.hidden = !navigator.geolocation;
+    locateButton.addEventListener('click', async () => {
       if (status) status.textContent = t('locating');
-      navigator.geolocation.getCurrentPosition(
-        (position) => put([position.coords.latitude, position.coords.longitude], { pan: true }),
-        () => {
-          if (status) status.textContent = t('geoDenied');
-        },
-        { enableHighAccuracy: true, timeout: 15000 },
-      );
+      try {
+        put(await locate({ precise: true }), { pan: true });
+      } catch {
+        if (status) status.textContent = t('geoDenied');
+      }
     });
   }
   if (clear) {
     clear.addEventListener('click', () => {
-      if (marker) map.removeLayer(marker);
+      marker?.remove();
       marker = null;
       latInput.value = '';
       lngInput.value = '';
       show();
     });
   }
-  new ResizeObserver(() => map.invalidateSize()).observe(el);
+  new ResizeObserver(() => map.resize()).observe(el);
 }
 
 const kinds = { explore, place, picker };

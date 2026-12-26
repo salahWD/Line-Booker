@@ -1,41 +1,57 @@
 <%
-  // Links per role: [href, label, icon].
-  const roleLinks = {
+  // The menu per role, in groups: [heading or null, [[href, label, icon], …]] (client: "Appointments"
+  // holds the bookings, requests, departments and times, services; "Reports" holds reports, reviews,
+  // the activity log). Wide screens: a sidebar; phones: a ☰ menu with the same groups.
+  const roleGroups = {
     platform_admin: [
-      ['/admin', t('admin.overview'), 'grid'],
-      ['/admin/payments', t('admin.payments'), 'wallet'],
-      ['/admin/refunds', t('refunds.title'), 'banknote'],
-      ['/admin/plan-requests', t('admin.planRequests'), 'inbox'],
-      ['/admin/businesses', t('admin.businesses'), 'building'],
-      ['/admin/plans', t('admin.plans'), 'layers'],
-      ['/admin/settlement', t('admin.settlement'), 'banknote'],
-      ['/admin/settings', t('admin.settings'), 'sliders'],
-      ['/admin/notifications', t('admin.notifications'), 'bell'],
-      ['/admin/audit', t('admin.audit'), 'file'],
+      [null, [
+        ['/admin', t('admin.overview'), 'grid'],
+        ['/admin/payments', t('admin.payments'), 'wallet'],
+        ['/admin/refunds', t('refunds.title'), 'banknote'],
+        ['/admin/businesses', t('admin.businesses'), 'building'],
+      ]],
+      [t('nav.groupMoney'), [
+        ['/admin/settlement', t('admin.settlement'), 'chart'],
+        ['/admin/settings', t('admin.settings'), 'sliders'],
+      ]],
+      [t('nav.groupLogs'), [
+        ['/admin/notifications', t('admin.notifications'), 'bell'],
+        ['/admin/audit', t('admin.audit'), 'file'],
+      ]],
     ],
     business_owner: [
-      ['/owner', t('owner.overview'), 'grid'],
-      ['/owner/appointments', t('owner.appointments'), 'calendar'],
-      ['/owner/requests', t('requests.title'), 'inbox'],
-      ['/owner/departments', t('owner.navTimes'), 'clock'],
-      ['/owner/services', t('owner.services'), 'tag'],
-      ['/owner/profile', t('owner.profile'), 'building'],
-      ['/owner/reports', t('owner.reports'), 'chart'],
-      ['/owner/reviews', t('owner.reviews'), 'star'],
-      ['/owner/settings', t('owner.settings'), 'sliders'],
-      ['/owner/plan', t('owner.plan'), 'layers'],
-      ['/owner/audit', t('owner.audit'), 'file'],
+      [null, [['/owner', t('owner.overview'), 'grid']]],
+      [t('nav.groupAppointments'), [
+        ['/owner/appointments', t('owner.appointments'), 'calendar'],
+        ['/owner/requests', t('requests.title'), 'inbox'],
+        ['/owner/departments', t('owner.navTimes'), 'clock'],
+        ['/owner/services', t('owner.services'), 'tag'],
+      ]],
+      [t('nav.groupReports'), [
+        ['/owner/reports', t('owner.reports'), 'chart'],
+        ['/owner/reviews', t('owner.reviews'), 'star'],
+        ['/owner/audit', t('owner.audit'), 'file'],
+      ]],
+      [t('nav.groupClinic'), [
+        ['/owner/profile', t('owner.profile'), 'building'],
+        ['/owner/settings', t('owner.settings'), 'sliders'],
+      ]],
     ],
   }[currentUser.role] || [];
-  // Before the plan is approved an owner only has the plan page.
-  const ownerLocked = currentUser.role === 'business_owner' && !(currentUser.business && currentUser.business.planId && (!currentUser.business.planExpiresAt || new Date(currentUser.business.planExpiresAt) > new Date()) && currentUser.business.isActive);
-  const navLinks = ownerLocked ? [['/owner/plan', t('owner.plan'), 'layers']] : roleLinks;
   const isActive = (href) => href === currentPath || (href.length > 7 && currentPath.startsWith(href));
   const area = { platform_admin: t('nav.admin'), business_owner: t('nav.owner') }[currentUser.role];
-  // Things waiting for this person (requests to decide, payments to check, refunds to send).
+  // Things waiting for this person (new bookings to accept, requests, payments, refunds, companies).
+  // The owner's "new bookings" badges update by themselves (data-live-count, js/app.js liveCounts).
   const counts = locals.navCounts || {};
-  const countBadge = (href) => (counts[href] > 0 ? `<span class="nav-count num">${counts[href]}</span>` : '');
-  const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>${countBadge(href)}</a>`;
+  const liveKey = { '/owner': 'pending', '/owner/appointments': 'pending' };
+  const countBadge = (href) => {
+    const live = currentUser.role === 'business_owner' && liveKey[href] ? ` data-live-count="${liveKey[href]}"` : '';
+    return `<span class="nav-count num"${live}${counts[href] > 0 ? '' : ' hidden'}>${counts[href] || 0}</span>`;
+  };
+  const esc = (text) => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const navItem = ([href, label, name]) => `<a href="${href}" class="nav-link ${isActive(href) ? 'nav-link-active' : ''}" ${isActive(href) ? 'aria-current="page"' : ''}>${icon(name)}<span>${esc(label)}</span>${countBadge(href)}</a>`;
+  const groupList = () => roleGroups.map(([heading, links]) => `<div class="nav-group">${heading ? `<p class="nav-group__title">${esc(heading)}</p>` : ''}<ul class="grid gap-0.5">${links.map((l) => `<li>${navItem(l)}</li>`).join('')}</ul></div>`).join('');
+  const anyCount = Object.values(counts).some((n) => n > 0);
 %>
 <%# Wide screens: a sidebar on the start side (right in RTL). %>
 <aside class="staff-side" aria-label="<%= t('nav.menu') %>">
@@ -44,11 +60,7 @@
     <p class="mt-2 text-sm font-semibold text-ink-2"><%= currentUser.businessName || area %></p>
     <% if (currentUser.businessName) { %><p class="text-xs text-muted"><%= area %></p><% } %>
   </div>
-  <nav class="flex-1">
-    <ul class="grid gap-0.5">
-      <% navLinks.forEach((link) => { %><li><%- navItem(link) %></li><% }) %>
-    </ul>
-  </nav>
+  <nav class="flex-1 space-y-4" aria-label="<%= t('nav.menu') %>"><%- groupList() %></nav>
   <div class="border-t border-line px-2 pt-4">
     <%- include('lang-switch', { extraClass: 'mb-3' }) %>
     <p class="flex items-center gap-2 text-sm text-ink-2"><%- icon('user', 'size-4 text-faint') %><span class="truncate"><%= currentUser.name %></span></p>
@@ -59,25 +71,28 @@
   </div>
 </aside>
 
-<%# Phones and tablets: a bar plus a scrolling strip of the same links. %>
+<%# Phones and tablets: a bar with the ☰ menu (a <details>, so it works before any script). %>
 <header class="staff-top">
-  <div class="flex h-14 items-center justify-between gap-3 px-4">
-    <a href="/" class="l-brand min-w-0 text-xl">
+  <div class="flex h-14 items-center justify-between gap-2 px-4">
+    <a href="<%= currentUser.role === 'business_owner' ? '/owner' : '/admin' %>" class="l-brand min-w-0 text-xl">
       <img src="/images/icon.svg" alt="" width="24" height="24" class="size-6">
       <span><%= appName %></span>
       <% if (currentUser.businessName) { %><span class="font-sans text-sm text-faint" aria-hidden="true">·</span><span dir="auto" class="truncate font-sans text-sm font-medium text-muted"><%= currentUser.businessName %></span><% } %>
     </a>
-    <div class="flex shrink-0 items-center gap-2">
-      <%- include('lang-switch') %>
-      <form method="post" action="/logout">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><span class="sr-only sm:not-sr-only"><%= t('nav.logout') %></span></button>
-      </form>
-    </div>
+    <details class="staff-menu">
+      <summary class="btn btn-secondary btn-sm" aria-label="<%= t('nav.menu') %>">
+        <%- icon('menu') %><span class="nav-dot"<%= anyCount ? '' : ' hidden' %> data-live-dot></span>
+      </summary>
+      <div class="staff-menu__panel">
+        <nav class="space-y-4" aria-label="<%= t('nav.menu') %>"><%- groupList() %></nav>
+        <div class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+          <%- include('lang-switch') %>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-secondary btn-sm" type="submit"><%- icon('logout') %><%= t('nav.logout') %></button>
+          </form>
+        </div>
+      </div>
+    </details>
   </div>
-  <nav aria-label="<%= t('nav.menu') %>">
-    <ul class="staff-strip">
-      <% navLinks.forEach((link) => { %><li><%- navItem(link) %></li><% }) %>
-    </ul>
-  </nav>
 </header>
