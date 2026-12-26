@@ -53,7 +53,7 @@ export async function toggleBusiness(req, res) {
 }
 
 export async function settings(req, res) {
-  res.render('pages/admin/settings', { ...staffLayout, title: t('admin.settings'), settings: await settingsService.getSettings() });
+  res.render('pages/admin/settings', { ...staffLayout, title: t('admin.settings'), settings: await settingsService.getSettings(), gateway: payments.gatewayInfo() });
 }
 
 export async function saveSettings(req, res) {
@@ -63,24 +63,10 @@ export async function saveSettings(req, res) {
   res.redirect('/admin/settings');
 }
 
-// ── Payment verification ─────────────────────────────────────────
+// ── Online payments (read-only: Whish's status API confirms them) ──
 
 export async function paymentQueue(req, res) {
-  const [pending, history] = await Promise.all([payments.adminQueue(), payments.adminHistory()]);
-  res.render('pages/admin/payments', { ...staffLayout, title: t('admin.payments'), pending, history: history.slice(0, 50) });
-}
-
-export async function confirmPayment(req, res) {
-  await payments.confirmPayment(req.user, req.params.id, clientIp(req));
-  req.flash('success', t('admin.paymentConfirmed'));
-  res.redirect('/admin/payments');
-}
-
-export async function rejectPayment(req, res) {
-  const { reason } = parse(v.rejectPayment, req.body);
-  await payments.rejectPayment(req.user, req.params.id, reason, clientIp(req));
-  req.flash('success', t('admin.paymentRejected'));
-  res.redirect('/admin/payments');
+  res.render('pages/admin/payments', { ...staffLayout, title: t('admin.payments'), ...(await payments.adminList(req.user)) });
 }
 
 export async function refunds(req, res) {
@@ -94,12 +80,6 @@ export async function markRefunded(req, res) {
   res.redirect('/admin/refunds');
 }
 
-export async function proof(req, res) {
-  const file = await payments.proofFile(req.user, req.params.id);
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Content-Disposition', 'inline');
-  res.type(file.mime).sendFile(file.absolute);
-}
 
 // ── Reports & logs ───────────────────────────────────────────────
 

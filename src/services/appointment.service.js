@@ -6,9 +6,8 @@
 //   held + payment unpaid ── hold time runs out ──▶ expired (place released)
 //        │ 2. customer chooses how to pay
 //        ├─ cash at the clinic (chooseCash) ─────────────────────────────▶ pending (payment at_clinic)
-//        └─ Whish transfer: "I transferred the money" (payment.service) ──▶ held + awaiting_verification
-//              │ platform admin approves ──▶ pending + payment confirmed
-//              │ platform admin rejects  ──▶ cancelled + payment rejected (place released)
+//        └─ online, Whish Pay (payment.service): the patient pays on Whish's page; when Whish's
+//           status API says success ──▶ pending + payment confirmed (a failed try: pay again)
 //        ▼
 //   pending ── 3. the clinic accepts ──▶ confirmed
 //           ── the clinic declines  ──▶ cancelled (a paid booking → refund_due)
@@ -44,7 +43,7 @@ import * as changeRequests from './change-request.service.js';
 import * as changeRequestModel from '../models/change-request.model.js';
 import * as offerModel from '../models/offer.model.js';
 import { appointmentReference } from '../utils/codes.js';
-import { SERVICE_CURRENCY } from '../config/constants.js';
+import { SERVICE_CURRENCY, PAYMENT_LINK_TTL_MS } from '../config/constants.js';
 import { formatMoney, isFree } from '../utils/money.js';
 import { formatDate, hhmm, todayIn } from '../utils/dates.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
@@ -190,8 +189,9 @@ export async function notifyStep(tx, appointment, who) {
 }
 
 /**
- * The customer will pay cash at the clinic: no transfer to check. The booking goes to the clinic
- * (pending); a service the doctor offered is confirmed at once.
+ * The customer will pay cash at the clinic: nothing to check. The booking goes to the clinic
+ * (pending); a service the doctor offered is confirmed at once. Not while a Whish payment of this
+ * booking may still go through (its link is open), or the patient could pay twice.
  */
 export async function chooseCash(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
@@ -199,6 +199,8 @@ export async function chooseCash(customer, reference) {
   if (!detail.acceptCash) throw badRequest(t('payment.cashNotAccepted'));
   if (a.status !== 'held' || a.paymentStatus !== 'unpaid') throw badRequest(t('payment.cannotSubmit'));
   if (a.holdExpiresAt && new Date(a.holdExpiresAt) <= new Date()) throw badRequest(t('appointment.holdExpired'));
+  const open = await paymentModel.latestPending(a.id);
+  if (open && Date.now() - new Date(open.createdAt).getTime() < PAYMENT_LINK_TTL_MS) throw badRequest(t('payment.inProgress'));
 
   return transaction(async (tx) => {
     const next = a.offerId ? 'confirmed' : 'pending';
@@ -345,7 +347,6 @@ async function customerDetailOrThrow(customer, reference) {
 export async function cancelByCustomer(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
   const { appointment } = detail;
-  if (appointment.paymentStatus === 'awaiting_verification') throw badRequest(t('requests.waitForPayment'));
   if (!unpaidHold(appointment)) throw badRequest(t('requests.notPossible'));
 
   return transaction(async (tx) => {
@@ -405,7 +406,6 @@ export async function reschedule(customer, reference, newSlotId) {
   const detail = await customerDetailOrThrow(customer, reference);
   const { appointment } = detail;
   if (!detail.allowReschedule) throw badRequest(t('appointment.rescheduleNotAllowed'));
-  if (appointment.paymentStatus === 'awaiting_verification') throw badRequest(t('requests.waitForPayment'));
   if (!unpaidHold(appointment)) throw badRequest(t('requests.notPossible'));
   const { branch } = await loadBookableDepartment(appointment.departmentId);
 
@@ -517,7 +517,7 @@ export async function listForCustomer(customer) {
 export async function customerView(customer, reference) {
   const detail = await customerDetailOrThrow(customer, reference);
   const id = detail.appointment.id;
-  const [events, notes, submissions, review, requests, offers] = await Promise.all([
+  const [events, notes, payments, review, requests, offers] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'shared'] }),
     paymentModel.listForAppointment(id),
@@ -525,7 +525,7 @@ export async function customerView(customer, reference) {
     changeRequestModel.listForAppointment(id),
     offerModel.listForConsultation(id), // procedures the doctor set after this visit
   ]);
-  return { ...detail, events, notes, submissions, review, requests, offers: offers.filter((o) => o.status !== 'withdrawn') };
+  return { ...detail, events, notes, payments, review, requests, offers: offers.filter((o) => o.status !== 'withdrawn') };
 }
 
 export async function listForStaff(user, filters) {
@@ -539,11 +539,11 @@ export async function staffView(user, appointmentId) {
   if (!detail) throw notFound();
   await access.assertRecordAccess(user, detail.appointment);
   const id = detail.appointment.id;
-  const [events, notes, submissions, requests] = await Promise.all([
+  const [events, notes, payments, requests] = await Promise.all([
     appointmentModel.listEvents(id),
     noteModel.list({ appointmentId: id, kinds: ['customer', 'internal', 'shared'] }),
     paymentModel.listForAppointment(id),
     changeRequestModel.listForAppointment(id),
   ]);
-  return { ...detail, events, notes, submissions, requests };
+  return { ...detail, events, notes, payments, requests };
 }

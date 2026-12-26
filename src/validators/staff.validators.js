@@ -121,19 +121,10 @@ export const business = z.object({
 });
 
 export const platformSettings = z.object({
-  whishPaymentUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .transform((v) => v || null)
-    .refine((v) => !v || /^https:\/\/\S+$/.test(v), 'validation.httpsOnly'),
-  paymentInstructions: optionalText(1000),
   defaultHoldMinutes: int(5, 1440),
   platformFee: z.coerce.number().min(0).max(1000).transform((v) => v.toFixed(2)),
 });
 
-export const rejectPayment = z.object({ reason: requiredText(300) });
 
 // ── Owner: the procedure set for a patient after their visit ───
 // A procedure from the list (serviceId) fills in what is left empty; otherwise name + price.

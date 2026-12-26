@@ -1,78 +1,98 @@
-// Payment submissions ("I transferred the money") reviewed by the platform admin.
-import { and, eq, desc, asc, inArray, sql } from 'drizzle-orm';
-import { paymentSubmissions, appointments, users, branches, businesses, departments } from './schema/index.js';
-import { exec, one, insertOne, updateOne, affected } from './db-helpers.js';
+// Online payment attempts through the gateway (Whish Pay): one row per try.
+import { and, eq, desc, inArray, lt, gte, isNull, or, sql } from 'drizzle-orm';
+import { payments, appointments, users, businesses, departments } from './schema/index.js';
+import { exec, one, insertOne, updateOne } from './db-helpers.js';
 
 export async function create(data, tx) {
-  return insertOne(paymentSubmissions, data, tx);
+  return insertOne(payments, data, tx);
 }
 
 export async function findById(id, tx) {
-  return one(await exec(tx).select().from(paymentSubmissions).where(eq(paymentSubmissions.id, id)));
+  return one(await exec(tx).select().from(payments).where(eq(payments.id, id)));
+}
+
+export async function findByExternalId(externalId, tx) {
+  const n = Number(externalId);
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  return one(await exec(tx).select().from(payments).where(eq(payments.externalId, n)));
+}
+
+export async function update(id, data, tx) {
+  return updateOne(payments, id, data, tx);
+}
+
+/** pending → success/failed, once (a callback, the return page and the job may race). */
+export async function resolve(id, status, data, tx) {
+  return updateOne(payments, id, { ...data, status, resolvedAt: new Date() }, tx, eq(payments.status, 'pending'));
 }
 
 export async function listForAppointment(appointmentId, tx) {
-  return exec(tx)
-    .select({ submission: paymentSubmissions, reviewerName: users.name })
-    .from(paymentSubmissions)
-    .leftJoin(users, eq(users.id, paymentSubmissions.reviewedById))
-    .where(eq(paymentSubmissions.appointmentId, appointmentId))
-    .orderBy(desc(paymentSubmissions.createdAt));
+  return exec(tx).select().from(payments).where(eq(payments.appointmentId, appointmentId)).orderBy(desc(payments.createdAt));
 }
 
-/** Admin queue (pending first, oldest first) or history. */
-export async function listForAdmin({ statuses, limit = 100 }, tx) {
+/** The latest attempt still waiting for Whish's answer, if any. */
+export async function latestPending(appointmentId, tx) {
+  return one(
+    await exec(tx)
+      .select()
+      .from(payments)
+      .where(and(eq(payments.appointmentId, appointmentId), eq(payments.status, 'pending')))
+      .orderBy(desc(payments.createdAt))
+      .limit(1),
+  );
+}
+
+/** Job sweep: pending attempts older than `olderThan`, not asked about for `everyMs` (oldest first). */
+export async function dueForCheck({ olderThan, everyMs, limit }, tx) {
+  const checkedBefore = new Date(Date.now() - everyMs);
   return exec(tx)
-    .select({
-      submission: paymentSubmissions,
-      reference: appointments.reference,
-      appointmentStatus: appointments.status,
-      amountDue: appointments.amountDue,
-      currency: appointments.currency,
-      serviceName: appointments.serviceName,
-      servicePrice: appointments.servicePrice,
-      platformFee: appointments.platformFee,
-      startsAt: appointments.startsAt,
-      customerName: users.name,
-      customerPhone: users.phone,
-      branchName: branches.name,
-      timezone: branches.timezone,
-      businessName: businesses.name,
-      departmentName: departments.name,
-      localDate: appointments.localDate,
-      localTime: appointments.localTime,
-    })
-    .from(paymentSubmissions)
-    .innerJoin(appointments, eq(appointments.id, paymentSubmissions.appointmentId))
-    .innerJoin(users, eq(users.id, paymentSubmissions.customerId))
-    .innerJoin(branches, eq(branches.id, appointments.branchId))
-    .innerJoin(businesses, eq(businesses.id, appointments.businessId))
-    .innerJoin(departments, eq(departments.id, appointments.departmentId))
-    .where(inArray(paymentSubmissions.status, statuses))
-    .orderBy(statuses.includes('pending') ? asc(paymentSubmissions.createdAt) : desc(paymentSubmissions.createdAt))
+    .select()
+    .from(payments)
+    .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, olderThan), or(isNull(payments.checkedAt), lt(payments.checkedAt, checkedBefore))))
+    .orderBy(payments.createdAt)
     .limit(limit);
 }
 
-/** Status change guarded by the current status (another admin may have decided already). */
-export async function transition(id, fromStatus, data, tx) {
-  return updateOne(paymentSubmissions, id, data, tx, eq(paymentSubmissions.status, fromStatus));
+/** Admin: recent online payments with their booking (newest first). */
+export async function listForAdmin({ statuses, since, limit = 200 }, tx) {
+  const where = [inArray(payments.status, statuses)];
+  if (since) where.push(gte(payments.createdAt, since));
+  return exec(tx)
+    .select({
+      payment: payments,
+      reference: appointments.reference,
+      appointmentStatus: appointments.status,
+      paymentStatus: appointments.paymentStatus,
+      serviceName: appointments.serviceName,
+      customerName: users.name,
+      customerPhone: users.phone,
+      businessName: businesses.name,
+      departmentName: departments.name,
+    })
+    .from(payments)
+    .innerJoin(appointments, eq(appointments.id, payments.appointmentId))
+    .innerJoin(users, eq(users.id, payments.customerId))
+    .innerJoin(businesses, eq(businesses.id, appointments.businessId))
+    .innerJoin(departments, eq(departments.id, appointments.departmentId))
+    .where(and(...where))
+    .orderBy(desc(payments.createdAt))
+    .limit(limit);
 }
 
-/**
- * Is this Whish transaction number already used by another payment that was not rejected?
- * (every booking is paid into the same platform account). Case and spaces ignored.
- */
-export async function refInUse(transactionRef, tx) {
-  const ref = String(transactionRef).trim().toLowerCase();
-  const [row] = await exec(tx).execute(sql`
-    select exists(select 1 from payment_submissions where lower(trim(transaction_ref)) = ${ref} and status <> 'rejected') as used`);
-  return Number(row[0]?.used) === 1;
-}
-
-export async function countPending(tx) {
+/** Successful online payments since a time (admin overview). */
+export async function countSuccessSince(since, tx) {
   const [row] = await exec(tx)
     .select({ n: sql`count(*)`.mapWith(Number) })
-    .from(paymentSubmissions)
-    .where(eq(paymentSubmissions.status, 'pending'));
+    .from(payments)
+    .where(and(eq(payments.status, 'success'), gte(payments.resolvedAt, since)));
+  return row.n;
+}
+
+/** Paid twice (a second Whish payment for a booking already paid): the admin refunds it. */
+export async function countDuplicates(tx) {
+  const [row] = await exec(tx)
+    .select({ n: sql`count(*)`.mapWith(Number) })
+    .from(payments)
+    .where(and(eq(payments.status, 'success'), eq(payments.note, 'duplicate')));
   return row.n;
 }

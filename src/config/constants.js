@@ -42,7 +42,12 @@ export const PAYMENT_METHODS = ['online', 'cash'];
 // refunded:   the admin sent it back (Whish transfer number recorded on the appointment).
 // at_clinic:  the customer pays cash at the clinic (nothing for the platform to check).
 export const PAYMENT_STATUSES = ['not_required', 'unpaid', 'awaiting_verification', 'confirmed', 'rejected', 'refund_due', 'refunded', 'at_clinic'];
-export const SUBMISSION_STATUSES = ['pending', 'confirmed', 'rejected'];
+// One attempt to pay a booking through the gateway (Whish Pay). pending until Whish's status API
+// says success or failed (a Whish payment link expires a few minutes after it is created).
+export const PAYMENT_ATTEMPT_STATUSES = ['pending', 'success', 'failed'];
+// A Whish payment link allows one try and expires after about 5 minutes: a new try (or cash) is
+// allowed only once the previous link is surely dead.
+export const PAYMENT_LINK_TTL_MS = 7 * 60_000;
 
 // consultation: public, customers book it themselves (the diagnostic visit).
 // procedure:    private to the company; the doctor offers it to a patient after a visit.

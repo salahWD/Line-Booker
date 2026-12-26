@@ -82,13 +82,11 @@ export const users = mysqlTable(
   ],
 );
 
-// Exactly one row (id = 1): the platform's own Whish Money link and payment rules.
+// Exactly one row (id = 1): the platform's booking rules and commission.
 export const platformSettings = mysqlTable(
   'platform_settings',
   {
     id: int().primaryKey().default(1),
-    whishPaymentUrl: text(),
-    paymentInstructions: text(),
     defaultHoldMinutes: int().notNull().default(30),
     // The platform's commission on every confirmed booking (USD). The company pays it, not the
     // patient: it comes out of the company's share at settlement (or is owed for cash bookings).

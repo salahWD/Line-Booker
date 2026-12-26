@@ -17,6 +17,7 @@
 //  13. Services: private (never public), picked by the doctor, booked at the offer's price
 //  14. Cancel / move requests decided by the company, the held new time, refunds
 //  15. Translations: English has every Arabic key
+import './lib/use-mock-payments.js'; // first: before config/env.js reads PAYMENT_PROVIDER
 import assert from 'node:assert/strict';
 import { DateTime } from 'luxon';
 import { pool } from '../src/config/db.js';
@@ -28,6 +29,9 @@ import * as departmentModel from '../src/models/department.model.js';
 import * as slotModel from '../src/models/slot.model.js';
 import * as serviceModel from '../src/models/service.model.js';
 import * as appointmentModel from '../src/models/appointment.model.js';
+import * as paymentModel from '../src/models/payment.model.js';
+import { mockPaymentProvider as mockWhish } from '../src/integrations/payment/index.js';
+import { whishPaymentProvider } from '../src/integrations/payment/whish.provider.js';
 import * as access from '../src/services/access.service.js';
 import * as appointments from '../src/services/appointment.service.js';
 import * as payments from '../src/services/payment.service.js';
@@ -155,7 +159,7 @@ async function cleanup() {
            or appointment_id in (select id from appointments where business_id in (:biz))`);
   await q('delete from notes where business_id in (:biz) or author_id in (:users)');
   await q('delete from reviews where business_id in (:biz)');
-  await q('delete from payment_submissions where appointment_id in (select id from appointments where business_id in (:biz))');
+  await q('delete from payments where appointment_id in (select id from appointments where business_id in (:biz))');
   await q('delete from change_requests where business_id in (:biz)');
   await q('update appointments set offer_id = null where business_id in (:biz)');
   await q('delete from procedure_offers where business_id in (:biz)');
@@ -236,13 +240,17 @@ try {
   const fee = await settings.platformFee();
 
   const ownerOf = (dep) => (dep.businessId === bizA.id ? ownerA : ownerB);
-  /** Books a consultation and pays online: transfer → the admin confirms → the clinic accepts. */
+  /** Pays a held booking through the (mock) Whish page: returns { externalId, status }. */
+  async function payOnline(customer, reference, outcome = 'success') {
+    const started = await payments.startOnlinePayment(customer, reference);
+    const externalId = started.url.split('/').pop();
+    mockWhish.settle(externalId, outcome);
+    return { externalId, status: await payments.verify(await paymentModel.findByExternalId(externalId)) };
+  }
+  /** Books a consultation and pays online: Whish says success → the clinic accepts. */
   async function bookPaid(customer, dep, slotId) {
     const held = await appointments.hold(customer, dep.id, { slotId });
-    if (held.status === 'held') {
-      const sent = await payments.submitTransfer(customer, held.reference, { transactionRef: `WH-${randomToken(6)}` });
-      await payments.confirmPayment(admin, sent.id);
-    }
+    if (held.status === 'held') await payOnline(customer, held.reference);
     await appointments.acceptByClinic(ownerOf(dep), held.id);
     return appointmentModel.findById(held.id);
   }
@@ -302,15 +310,16 @@ try {
     assert.equal((await slotModel.findById(slotId)).reservedCount, 0);
     assert.equal((await appointments.hold(customers[3], depA1.id, { slotId })).status, 'held');
   });
-  await check('a rejected payment cancels the booking and releases the time', async () => {
+  await check('a failed Whish payment leaves the booking unpaid with its time held; paying again works', async () => {
     const slotId = await slotAt(depA1, dayAt(4), 1);
     const held = await appointments.hold(customers[4], depA1.id, { slotId });
-    const submission = await payments.submitTransfer(customers[4], held.reference, { transactionRef: 'WH-REJECT-1' });
-    await payments.rejectPayment(admin, submission.id, 'لم يصل المبلغ');
+    assert.equal((await payOnline(customers[4], held.reference, 'failure')).status, 'failed');
     const after = await appointmentModel.findById(held.id);
-    assert.equal(after.status, 'cancelled');
-    assert.equal(after.paymentStatus, 'rejected');
-    assert.equal((await slotModel.findById(slotId)).reservedCount, 0);
+    assert.equal(after.status, 'held');
+    assert.equal(after.paymentStatus, 'unpaid');
+    assert.equal((await slotModel.findById(slotId)).reservedCount, 1);
+    assert.equal((await payOnline(customers[4], held.reference)).status, 'success', 'a new try right after a failed one');
+    assert.equal((await appointmentModel.findById(held.id)).status, 'pending');
   });
   await check('cancelling (customer or company) releases the time', async () => {
     const slotOne = await slotAt(depA2, dayAt(4), 1);
@@ -442,30 +451,81 @@ try {
   });
   await check("customers cannot add notes to someone else's appointment", () => rejectsWith(notes.addCustomerNote(customers[1], sample.id, 'z'), 404));
 
-  // ─── 6. Payment confirmation permissions ───────────────────────────────────
-  console.log('6. Payment confirmation');
-  const submission = await payments.submitTransfer(customers[0], sample.reference, { transactionRef: 'WH-CHECK-1' });
-  await check('submitting a transfer only sets "awaiting verification"', async () => {
+  // ─── 6. Online payment (Whish Pay) ────────────────────────────────────────────
+  console.log('6. Online payment (Whish Pay)');
+  let attempt;
+  await check("starting a Whish payment only opens Whish's page: the booking stays unpaid and its hold is stretched", async () => {
+    const started = await payments.startOnlinePayment(customers[0], sample.reference);
+    assert.match(started.url, /\/dev\/whish\/\d+$/, "the (mock) gateway's page");
+    attempt = await paymentModel.findByExternalId(started.url.split('/').pop());
+    assert.equal(attempt.status, 'pending');
+    assert.equal(attempt.amount, sample.amountDue);
     const a = await appointmentModel.findById(sample.id);
     assert.equal(a.status, 'held');
-    assert.equal(a.paymentStatus, 'awaiting_verification');
-    assert.equal(a.paymentConfirmedAt, null);
-    assert.equal(a.holdExpiresAt, null, 'the time stays reserved until the admin decides');
+    assert.equal(a.paymentStatus, 'unpaid');
+    assert.ok(new Date(a.holdExpiresAt).getTime() > Date.now() + 14 * 60_000, 'time to pay on Whish');
   });
-  await check('customer cannot confirm (403)', () => rejectsWith(payments.confirmPayment(customers[0], submission.id), 403));
-  await check('company owner cannot confirm (403)', () => rejectsWith(payments.confirmPayment(ownerA, submission.id), 403));
-  await check('platform admin confirms the payment (audited); the booking then waits for the clinic', async () => {
-    await payments.confirmPayment(admin, submission.id, '127.0.0.1');
+  await check('while Whish has not answered, nothing is paid; a callback with a wrong token is refused (404)', async () => {
+    assert.equal(await payments.verify(attempt), 'pending');
+    await rejectsWith(payments.handleCallback(attempt.externalId, 'forged'), 404);
+    await rejectsWith(payments.handleCallback(attempt.externalId, payments.callbackToken(attempt.externalId + 1)), 404);
+    assert.equal((await appointmentModel.findById(sample.id)).paymentStatus, 'unpaid');
+  });
+  await check('while its Whish link is open, paying again or choosing cash is refused (400)', async () => {
+    await rejectsWith(payments.startOnlinePayment(customers[0], sample.reference), 400);
+    await rejectsWith(appointments.chooseCash(customers[0], sample.reference), 400);
+  });
+  await check("another customer can't check or pay someone else's booking (404)", async () => {
+    await rejectsWith(payments.checkForCustomer(customers[1], sample.reference), 404);
+    await rejectsWith(payments.startOnlinePayment(customers[1], sample.reference), 404);
+  });
+  await check("Whish's callback + status 'success' pays the booking once; it then waits for the clinic", async () => {
+    mockWhish.settle(attempt.externalId, 'success');
+    const token = payments.callbackToken(attempt.externalId);
+    const results = await Promise.all([payments.handleCallback(attempt.externalId, token), payments.handleCallback(attempt.externalId, token), payments.checkForCustomer(customers[0], sample.reference, attempt.externalId)]);
+    assert.ok(results.slice(0, 2).every((r) => r === 'success'));
     const a = await appointmentModel.findById(sample.id);
     assert.equal(a.status, 'pending', 'paid, not yet accepted by the clinic');
     assert.equal(a.paymentStatus, 'confirmed');
     assert.equal(a.paymentMethod, 'online');
-    assert.equal(a.paymentConfirmedById, admin.id);
     assert.ok(a.paymentConfirmedAt instanceof Date);
-    const rows = await query("select count(*) as n from audit_logs where action = 'payment.confirm' and entity_id = ?", [submission.id]);
-    assert.equal(Number(rows[0].n), 1);
+    assert.equal(a.holdExpiresAt, null);
+    const rows = await query("select count(*) as n from appointment_events where type = 'payment_confirmed' and appointment_id = ?", [sample.id]);
+    assert.equal(Number(rows[0].n), 1, 'applied once');
+    assert.equal((await paymentModel.findById(attempt.id)).status, 'success');
   });
-  await check('confirming twice is refused (409)', () => rejectsWith(payments.confirmPayment(admin, submission.id), 409));
+  await check('paid after the hold ended: the booking stays expired and the whole amount is due back', async () => {
+    const held = await appointments.hold(customers[45], depA1.id, { slotId: await slotAt(depA1, dayAt(50), 1) });
+    const started = await payments.startOnlinePayment(customers[45], held.reference);
+    await appointmentModel.update(held.id, { holdExpiresAt: new Date(Date.now() - 1000) });
+    assert.equal(await appointments.expireHold(held.id), true);
+    const externalId = started.url.split('/').pop();
+    mockWhish.settle(externalId, 'success');
+    assert.equal(await payments.verify(await paymentModel.findByExternalId(externalId)), 'success');
+    const a = await appointmentModel.findById(held.id);
+    assert.equal(a.status, 'expired');
+    assert.equal(a.paymentStatus, 'refund_due');
+    assert.equal((await paymentModel.findByExternalId(externalId)).note, 'late');
+  });
+  await check('a second Whish payment for a booking already paid is marked as a duplicate to refund', async () => {
+    const held = await appointments.hold(customers[43], depA1.id, { slotId: await slotAt(depA1, dayAt(51), 1) });
+    const first = (await payments.startOnlinePayment(customers[43], held.reference)).url.split('/').pop();
+    await query('update payments set created_at = ? where external_id = ?', [new Date(Date.now() - 8 * 60_000), first]);
+    const second = await payOnline(customers[43], held.reference); // the first link is surely dead: a new try
+    assert.equal(second.status, 'success');
+    mockWhish.settle(first, 'success'); // …but the first one went through after all
+    assert.equal(await payments.verify(await paymentModel.findByExternalId(first)), 'success');
+    assert.equal((await paymentModel.findByExternalId(first)).note, 'duplicate');
+    assert.equal((await appointmentModel.findById(held.id)).paymentStatus, 'confirmed');
+  });
+  await check('the job sweep settles payments whose callback never came', async () => {
+    const held = await appointments.hold(customers[44], depA1.id, { slotId: await slotAt(depA1, dayAt(52), 1) });
+    const externalId = (await payments.startOnlinePayment(customers[44], held.reference)).url.split('/').pop();
+    await query('update payments set created_at = ?, checked_at = null where external_id = ?', [new Date(Date.now() - 2 * 60_000), externalId]);
+    mockWhish.settle(externalId, 'success');
+    assert.ok((await payments.checkPendingPayments()) >= 1);
+    assert.equal((await appointmentModel.findById(held.id)).status, 'pending');
+  });
   await check("only the clinic accepts a booking; another company's owner gets 404, twice is 409", async () => {
     await rejectsWith(appointments.acceptByClinic(ownerB, sample.id), 404);
     assert.ok((await appointments.countAwaitingClinic(ownerA)) >= 1, 'counted for the menu badge');
@@ -474,7 +534,7 @@ try {
     assert.ok(accepted.confirmedAt instanceof Date);
     await rejectsWith(appointments.acceptByClinic(ownerA, sample.id), 409);
   });
-  await check('cash at the clinic: no transfer, no admin; the booking waits for the clinic', async () => {
+  await check('cash at the clinic: no gateway; the booking waits for the clinic', async () => {
     const held = await appointments.hold(customers[39], depA1.id, { slotId: await slotAt(depA1, dayAt(47), 1) });
     const cash = await appointments.chooseCash(customers[39], held.reference);
     assert.equal(cash.status, 'pending');
@@ -495,8 +555,7 @@ try {
   await check('the clinic declining a paid booking cancels it, frees the time, and the full amount is due back', async () => {
     const slot = await slotAt(depA1, dayAt(49), 1);
     const held = await appointments.hold(customers[41], depA1.id, { slotId: slot });
-    const sent = await payments.submitTransfer(customers[41], held.reference, { transactionRef: `WH-${randomToken(6)}` });
-    await payments.confirmPayment(admin, sent.id);
+    await payOnline(customers[41], held.reference);
     await rejectsWith(appointments.declineByClinic(ownerB, held.id, 'x'), 404);
     const declined = await appointments.declineByClinic(ownerA, held.id, 'لا يوجد طبيب');
     assert.equal(declined.status, 'cancelled');
@@ -513,11 +572,12 @@ try {
     assert.equal(after.status, 'cancelled');
     assert.equal((await slotModel.findById(slot)).reservedCount, 0);
   });
-  await check('the pay step offers the manual Whish transfer with the exact amount', async () => {
+  await check('the pay step offers the Whish gateway with the exact amount', async () => {
     const held = await appointments.hold(customers[16], depA1.id, { slotId: await slotAt(depA1, dayAt(22), 1) });
     const view = await appointments.customerView(customers[16], held.reference);
     const checkout = await payments.checkout(view);
-    assert.equal(checkout.method.kind, 'manual');
+    assert.equal(checkout.gateway.ready, true);
+    assert.equal(checkout.retryAt, null, 'no Whish link open yet');
     assert.equal(checkout.reference, held.reference);
     assert.ok(checkout.amount.includes(String(Number(held.amountDue))), checkout.amount);
   });
@@ -633,21 +693,38 @@ try {
       assert.equal(row.status, 'held');
       payPath = done.location;
     });
-    await check('HTTP: step 3 offers cash at the clinic and the transfer form; sending it waits for the admin', async () => {
+    await check("HTTP: step 3 offers cash and Whish; paying on Whish's page and coming back sends the booking to the clinic", async () => {
       const pay = await visitor.request(payPath);
       assert.equal(pay.status, 200);
       assert.ok(pay.html.includes('x-data="countdown"'), 'hold countdown');
       assert.ok(pay.html.includes(`action="${payPath.replace(/\/pay$/, '/cash')}"`), 'cash choice');
-      assert.ok(pay.html.includes('name="transactionRef"'), 'transfer form');
+      assert.ok(!pay.html.includes('transactionRef'), 'no transfer form any more');
       const reference = payPath.split('/')[3];
-      const sent = await visitor.request(`/me/appointments/${reference}/payment`, { method: 'POST', form: { _csrf: csrfOf(pay.html), transactionRef: `WH-HTTP-${tag}` } });
-      assert.equal(sent.status, 302);
-      const [row] = await query('select status, payment_status, customer_id from appointments where reference = ?', [reference]);
+      const go = await visitor.request(`${payPath}/whish`, { method: 'POST', form: { _csrf: csrfOf(pay.html) } });
+      assert.equal(go.status, 200, 'a hand-over page, not a redirect (CSP form-action)');
+      const whishUrl = go.html.match(/data-go-to="([^"]+)"/)?.[1];
+      assert.ok(whishUrl, 'Whish page link');
+      const page = await visitor.request(new URL(whishUrl).pathname);
+      assert.equal(page.status, 200);
+      const paid = await visitor.request(new URL(whishUrl).pathname, { method: 'POST', form: { _csrf: csrfOf(page.html), outcome: 'success' } });
+      assert.equal(paid.status, 303);
+      const back = new URL(paid.location);
+      assert.equal(back.pathname, `${payPath}/return`);
+      const done = await visitor.request(back.pathname + back.search);
+      assert.equal(done.status, 302);
+      assert.equal(done.location, `/me/appointments/${reference}`);
+      const [row] = await query('select status, payment_status, payment_method, customer_id from appointments where reference = ?', [reference]);
       assert.equal(row.customer_id, buyer.id);
-      assert.equal(row.status, 'held');
-      assert.equal(row.payment_status, 'awaiting_verification');
-      const again = await visitor.request(payPath);
-      assert.equal(again.status, 302, 'the pay step closes once the transfer is sent');
+      assert.equal(row.status, 'pending');
+      assert.equal(row.payment_status, 'confirmed');
+      assert.equal(row.payment_method, 'online');
+      assert.equal((await visitor.request(payPath)).status, 302, 'the pay step closes once paid');
+    });
+    await check('HTTP: the Whish callback answers OK with the right token and 404 otherwise', async () => {
+      const [p] = await query('select external_id from payments order by id desc limit 1');
+      const id = p.external_id;
+      assert.equal((await visitor.request(`/webhooks/payment/whish?ref=${id}&token=${payments.callbackToken(id)}`)).status, 200);
+      assert.equal((await visitor.request(`/webhooks/payment/whish?ref=${id}&token=nope`)).status, 404);
     });
     await check('HTTP: old links move to the company page (301) and the take-a-number pages are gone (404)', async () => {
       const old = await visitor.request(`/b/${siteA.slug}`);
@@ -796,19 +873,57 @@ try {
     const rows = await query("select count(*) as n from notifications where kind = 'reminder' and appointment_id = ?", [inWindow.id]);
     assert.equal(Number(rows[0].n), 1);
   });
-  // ─── 12. Payment numbers ───────────────────────────────────────────────────
-  console.log('12. Payment numbers');
-  await check('a transfer number already used by another payment is refused (400); no receipt is needed', async () => {
-    const ref = `WH-DUP-${tag}`;
-    const first = await appointments.hold(customers[25], depA1.id, { slotId: await slotAt(depA1, dayAt(30), 1) });
-    const sent = await payments.submitTransfer(customers[25], first.reference, { transactionRef: ref }, null);
-    assert.ok(sent.id, 'accepted without a receipt image');
-    const second = await appointments.hold(customers[26], depA1.id, { slotId: await slotAt(depA1, dayAt(30, 11), 1) });
-    await rejectsWith(payments.submitTransfer(customers[26], second.reference, { transactionRef: ` ${ref.toLowerCase()} ` }), 400);
-    assert.equal((await appointmentModel.findById(first.id)).status, 'held', 'submitting never confirms: only the admin does');
-    await payments.rejectPayment(admin, sent.id, 'not received');
-    const again = await appointments.hold(customers[27], depA1.id, { slotId: await slotAt(depA1, dayAt(30, 12), 1) });
-    assert.ok(await payments.submitTransfer(customers[27], again.reference, { transactionRef: ref }), 'a rejected number may be sent again');
+  // ─── 12. The Whish Pay adapter ─────────────────────────────────────────────
+  console.log('12. The Whish Pay adapter');
+  await check('Whish requests carry the credentials as headers and the payment fields; answers map to success/failed/pending', async () => {
+    const realFetch = globalThis.fetch;
+    const saved = { channel: env.WHISH_CHANNEL, secret: env.WHISH_SECRET };
+    const sent = [];
+    const answers = [
+      { status: true, code: null, dialog: null, data: { collectUrl: 'https://whish.example/pay/1' } },
+      { status: true, data: { collectStatus: 'success', payerPhoneNumber: 96170000000 } },
+      { status: true, data: { collectStatus: 'FAILED' } },
+      { status: true, data: { collectStatus: 'something-new' } },
+      { status: false, code: 'sales.exceeded_daily_limit', dialog: { title: 'x', message: 'limit' } },
+    ];
+    env.WHISH_CHANNEL = 'test-channel';
+    env.WHISH_SECRET = 'test-secret';
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify(answers.shift()), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const created = await whishPaymentProvider.createPayment({ externalId: 123, amount: '25.00', currency: 'USD', invoice: 'Dawri AP-1', successCallbackUrl: 'https://s/cb', failureCallbackUrl: 'https://s/cbf', successRedirectUrl: 'https://s/r', failureRedirectUrl: 'https://s/rf' });
+      assert.equal(created.url, 'https://whish.example/pay/1');
+      assert.ok(sent[0].url.endsWith('/payment/whish'));
+      assert.equal(sent[0].headers.channel, 'test-channel');
+      assert.equal(sent[0].headers.secret, 'test-secret');
+      assert.ok(sent[0].headers.websiteUrl);
+      assert.deepEqual(Object.keys(sent[0].body).sort(), ['amount', 'currency', 'externalId', 'failureCallbackUrl', 'failureRedirectUrl', 'invoice', 'successCallbackUrl', 'successRedirectUrl']);
+      assert.equal(sent[0].body.amount, 25);
+      const ok = await whishPaymentProvider.paymentStatus({ externalId: 123, currency: 'USD' });
+      assert.ok(sent[1].url.endsWith('/payment/collect/status'));
+      assert.deepEqual(sent[1].body, { currency: 'USD', externalId: 123 });
+      assert.equal(ok.status, 'success');
+      assert.equal(ok.payerPhone, '96170000000');
+      assert.equal((await whishPaymentProvider.paymentStatus({ externalId: 123, currency: 'USD' })).status, 'failed');
+      assert.equal((await whishPaymentProvider.paymentStatus({ externalId: 123, currency: 'USD' })).status, 'pending', 'unknown answers never pay');
+      await assert.rejects(whishPaymentProvider.paymentStatus({ externalId: 123, currency: 'USD' }), /limit/);
+    } finally {
+      globalThis.fetch = realFetch;
+      env.WHISH_CHANNEL = saved.channel;
+      env.WHISH_SECRET = saved.secret;
+    }
+  });
+  await check('without credentials the Whish adapter refuses to call out', async () => {
+    const saved = env.WHISH_CHANNEL;
+    env.WHISH_CHANNEL = '';
+    try {
+      assert.equal(whishPaymentProvider.configured(), false);
+      await assert.rejects(whishPaymentProvider.paymentStatus({ externalId: 1, currency: 'USD' }), /not configured/);
+    } finally {
+      env.WHISH_CHANNEL = saved;
+    }
   });
 
   // ─── 13. Procedures after the visit ────────────────────────────────────────
@@ -877,16 +992,18 @@ try {
 
   // ─── 14. Cancel / move requests and refunds ────────────────────────────────
   console.log('14. Cancel / move requests and refunds');
-  await check('an unpaid or not-yet-accepted booking is cancelled at once; one whose payment is being checked must wait (400)', async () => {
+  await check('an unpaid or not-yet-accepted booking is cancelled at once; a Whish payment that lands afterwards is due back', async () => {
     const held = await appointments.hold(customers[31], depA1.id, { slotId: await slotAt(depA1, dayAt(37), 1) });
     assert.equal((await appointments.cancelByCustomer(customers[31], held.reference)).status, 'cancelled');
     const cash = await appointments.hold(customers[31], depA2.id, { slotId: await slotAt(depA2, dayAt(37), 1) });
     await appointments.chooseCash(customers[31], cash.reference);
     assert.equal((await appointments.cancelByCustomer(customers[31], cash.reference)).status, 'cancelled', 'pending cash booking');
-    const waiting = await appointments.hold(customers[32], depA1.id, { slotId: await slotAt(depA1, dayAt(37, 11), 1) });
-    await payments.submitTransfer(customers[32], waiting.reference, { transactionRef: `WH-${randomToken(6)}` });
-    await rejectsWith(appointments.cancelByCustomer(customers[32], waiting.reference), 400);
-    await rejectsWith(changeRequests.request(customers[32], waiting.reference, { type: 'cancel' }), 400);
+    const paying = await appointments.hold(customers[32], depA1.id, { slotId: await slotAt(depA1, dayAt(37, 11), 1) });
+    const externalId = (await payments.startOnlinePayment(customers[32], paying.reference)).url.split('/').pop();
+    assert.equal((await appointments.cancelByCustomer(customers[32], paying.reference)).status, 'cancelled');
+    mockWhish.settle(externalId, 'success');
+    await payments.verify(await paymentModel.findByExternalId(externalId));
+    assert.equal((await appointmentModel.findById(paying.id)).paymentStatus, 'refund_due');
   });
   let refundCase;
   await check('a paid booking is cancelled only when the company approves; the whole amount becomes due back', async () => {

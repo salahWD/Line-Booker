@@ -1,12 +1,12 @@
-<%# Platform admin: the two queues that need a decision first, the platform's size after. %>
+<%# Platform admin: online payments, the queues that need a decision, the platform's size after. %>
 <h1 class="page-title mb-6"><%= t('admin.title') %></h1>
 
 <ul class="rows mb-8">
   <li>
     <a href="/admin/payments" class="row-link">
       <%- icon('wallet', 'text-gold') %>
-      <span class="flex-1 font-semibold"><%= t('admin.stats.pendingPayments') %></span>
-      <span class="num font-display text-3xl font-semibold <%= stats.pendingPayments ? 'text-warn' : 'text-faint' %>"><%= stats.pendingPayments %></span>
+      <span class="flex-1 font-semibold"><%= t('admin.stats.paidToday') %></span>
+      <span class="num font-display text-3xl font-semibold <%= stats.paidToday ? 'text-ok' : 'text-faint' %>"><%= stats.paidToday %></span>
       <%- icon('chevron-fwd') %>
     </a>
   </li>

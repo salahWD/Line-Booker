@@ -1,7 +1,6 @@
 <%
   const tz = view.timezone;
-  const latestSubmission = view.submissions[0]?.submission;
-  const showPayBadge = ['unpaid', 'awaiting_verification', 'rejected', 'refund_due', 'refunded', 'at_clinic'].includes(a.paymentStatus) && a.status !== 'expired';
+  const showPayBadge = ['unpaid', 'refund_due', 'refunded', 'at_clinic'].includes(a.paymentStatus) && a.status !== 'expired';
   const isProcedure = Boolean(a.offerId);
 %>
 <%# One appointment: when, its state, the one thing to do next, then everything else folded. %>
@@ -36,15 +35,11 @@
       <% } %>
       <a href="<%= payHref %>" class="btn btn-primary btn-lg w-full"><%- icon('wallet') %><%= t('me.payNow') %></a>
     </div>
-  <% } else if (a.paymentStatus === 'awaiting_verification') { %>
-    <p class="alert alert-info"><%- icon('search') %><span><%= t('payment.awaitingNote') %></span></p>
   <% } else if (a.status === 'pending') { %>
     <div class="space-y-2">
       <p class="alert alert-info"><%- icon('hourglass') %><span><%= t('appointment.pendingNote') %></span></p>
       <p class="flex items-center gap-2 text-sm text-muted"><%- icon('bell', 'text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
     </div>
-  <% } else if (a.paymentStatus === 'rejected') { %>
-    <p class="alert alert-error"><%- icon('alert') %><span><%= t('payment.rejectedNote', { reason: latestSubmission?.reviewNote || '' }) %></span></p>
   <% } else if (a.status === 'expired') { %>
     <p class="alert alert-error"><%- icon('hourglass') %><span><%= t('appointment.holdExpired') %></span></p>
   <% } else if (a.status === 'confirmed' && new Date(a.startsAt) > new Date()) { %>
@@ -103,8 +98,6 @@
       </div>
       <p class="hint"><%= t(asksCompany ? 'requests.needsApproval' : (a.status === 'pending' ? 'requests.notAcceptedDirect' : 'requests.unpaidDirect')) %></p>
     </div>
-  <% } else if (waitingForPayment) { %>
-    <p class="hint"><%= t('requests.waitForPayment') %></p>
   <% } %>
 
   <% if (Number(a.amountDue) > 0) { %>

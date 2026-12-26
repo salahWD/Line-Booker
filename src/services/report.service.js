@@ -79,13 +79,13 @@ export async function ownerDashboard(user) {
 }
 
 export async function adminOverview() {
-  const [businesses, roles, pendingPayments, bookingsToday] = await Promise.all([
+  const [businesses, roles, paidToday, bookingsToday] = await Promise.all([
     businessModel.count(),
     userModel.countByRole(),
-    paymentModel.countPending(),
+    paymentModel.countSuccessSince(new Date(Date.now() - 86400_000)),
     reportModel.bookingsToday(),
   ]);
-  return { businesses, customers: roles.customer ?? 0, pendingPayments, bookingsToday };
+  return { businesses, customers: roles.customer ?? 0, paidToday, bookingsToday };
 }
 
 export const auditLog = (filters) => misc.listAudit(filters);

@@ -46,7 +46,7 @@ export async function deleteOldOtps(tx) {
 
 export async function getSettings(tx) {
   const row = one(await exec(tx).select().from(platformSettings).where(eq(platformSettings.id, 1)));
-  return row ?? { id: 1, whishPaymentUrl: null, paymentInstructions: null, defaultHoldMinutes: 30 };
+  return row ?? { id: 1, defaultHoldMinutes: 30, platformFee: '0.50' };
 }
 
 export async function saveSettings(data, tx) {

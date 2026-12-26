@@ -1,4 +1,4 @@
-// "My area": appointments, the pay step, payment submission, notes, reviews, reschedule.
+// "My area": appointments, the pay step (Whish Pay or cash), notes, reviews, reschedule.
 import * as departmentModel from '../models/department.model.js';
 import * as appointments from '../services/appointment.service.js';
 import * as payments from '../services/payment.service.js';
@@ -9,7 +9,6 @@ import * as reviews from '../services/review.service.js';
 import * as availability from '../services/availability.service.js';
 import { bookingSteps } from './booking.controller.js';
 import { parse } from '../middleware/validate.js';
-import { discardUpload } from '../middleware/upload.js';
 import * as v from '../validators/customer.validators.js';
 import { env } from '../config/env.js';
 import { mediaUrl } from '../middleware/media.js';
@@ -27,19 +26,19 @@ export async function dashboard(req, res) {
   });
 }
 
-/** Waiting for the customer's transfer: the booking's next step is the pay page. */
-const awaitingTransfer = (a) => a.status === 'held' && a.paymentStatus === 'unpaid';
+/** Not paid yet: the booking's next step is the pay page. */
+const awaitingPayment = (a) => a.status === 'held' && a.paymentStatus === 'unpaid';
 
 /**
  * What the customer may do with a booking:
  *   not paid yet, or not accepted by the clinic yet → cancel / move at once;
- *   confirmed → ask the company;  payment being checked → wait.
+ *   confirmed → ask the company.
  */
 function changeRules(view) {
   const a = view.appointment;
   const pending = view.requests.find((r) => r.request.status === 'pending') ?? null;
   const future = new Date(a.startsAt) > new Date();
-  const direct = awaitingTransfer(a) || a.status === 'pending';
+  const direct = awaitingPayment(a) || a.status === 'pending';
   const viaRequest = a.status === 'confirmed' && future && !pending;
   return {
     pendingRequest: pending,
@@ -48,7 +47,6 @@ function changeRules(view) {
     asksCompany: a.status === 'confirmed',
     canCancel: direct || viaRequest,
     canReschedule: view.allowReschedule && (direct || viaRequest),
-    waitingForPayment: a.status === 'held' && a.paymentStatus === 'awaiting_verification',
   };
 }
 
@@ -59,7 +57,7 @@ export async function appointmentPage(req, res) {
     title: `${t('appointment.detailsTitle')} ${a.reference}`,
     view,
     a,
-    payHref: awaitingTransfer(a) ? `/me/appointments/${a.reference}/pay` : null,
+    payHref: awaitingPayment(a) ? `/me/appointments/${a.reference}/pay` : null,
     ...changeRules(view),
     price: { servicePrice: a.servicePrice, platformFee: a.platformFee, total: a.amountDue },
     waitingForClinic: a.status === 'pending',
@@ -74,7 +72,7 @@ export async function appointmentPage(req, res) {
 export async function payPage(req, res) {
   const view = await appointments.customerView(req.user, req.params.ref);
   const a = view.appointment;
-  if (!awaitingTransfer(a)) return res.redirect(`/me/appointments/${a.reference}`);
+  if (!awaitingPayment(a)) return res.redirect(`/me/appointments/${a.reference}`);
   res.render('pages/customer/pay', {
     title: t('book.payTitle'),
     view,
@@ -82,10 +80,41 @@ export async function payPage(req, res) {
     logo: mediaUrl(view.businessLogo),
     checkout: await payments.checkout(view),
     steps: bookingSteps(3),
-    maxUploadMb: env.MAX_UPLOAD_MB,
     acceptCash: view.acceptCash,
     reminderMinutes: env.REMINDER_MINUTES_BEFORE,
   });
+}
+
+/** Step 3, online: a new payment at Whish Pay, then the patient pays on Whish's page. */
+export async function payOnline(req, res) {
+  const result = await payments.startOnlinePayment(req.user, req.params.ref);
+  if (result.paid) return afterPayment(req, res, 'success');
+  // Not a redirect: the CSP's form-action would stop a form from landing on Whish's site.
+  res.render('pages/customer/pay-redirect', { title: t('payment.toWhish'), url: result.url });
+}
+
+/** Back from Whish's page (?pid=<externalId>), or "check again": Whish's status API decides. */
+export async function payReturn(req, res) {
+  const pid = typeof req.query.pid === 'string' ? req.query.pid : null;
+  const { status } = await payments.checkForCustomer(req.user, req.params.ref, pid);
+  afterPayment(req, res, status);
+}
+
+export async function payCheck(req, res) {
+  const { status } = await payments.checkForCustomer(req.user, req.params.ref);
+  afterPayment(req, res, status);
+}
+
+async function afterPayment(req, res, status) {
+  const ref = req.params.ref;
+  if (status === 'success') {
+    const view = await appointments.customerView(req.user, ref);
+    req.flash('success', t(view.appointment.status === 'confirmed' ? 'payment.paidConfirmed' : 'payment.paidSentToClinic'));
+    return res.redirect(`/me/appointments/${ref}`);
+  }
+  if (status === 'pending') req.flash('info', t('payment.stillChecking'));
+  else if (status === 'failed') req.flash('error', t('payment.failed'));
+  res.redirect(`/me/appointments/${ref}/pay`);
 }
 
 /** Step 3, the other way to pay: cash at the clinic (the booking goes to the clinic at once). */
@@ -189,26 +218,6 @@ export async function declineOffer(req, res) {
   await offers.decline(req.user, req.params.offerId, reason);
   req.flash('success', t('offers.declined'));
   res.redirect('/me');
-}
-
-/** "I transferred the money" (multipart form with optional proof file). */
-export async function submitTransfer(req, res) {
-  try {
-    const data = parse(v.transfer, req.body);
-    await payments.submitTransfer(req.user, req.params.ref, data, req.proof);
-  } catch (err) {
-    await discardUpload(req);
-    throw err;
-  }
-  req.flash('success', t('payment.submitted'));
-  res.redirect(`/me/appointments/${req.params.ref}`);
-}
-
-export async function proof(req, res) {
-  const file = await payments.proofFile(req.user, req.params.id);
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Content-Disposition', 'inline');
-  res.type(file.mime).sendFile(file.absolute);
 }
 
 export async function addNote(req, res) {

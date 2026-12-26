@@ -1,24 +1,10 @@
 <%#
   Booking, step 3: how to pay. The time is held until the countdown ends.
   • Cash at the clinic (when the clinic accepts it): one button, the booking goes to the clinic.
-  • Online: with the manual provider (until a Whish payment gateway is connected) the customer sends
-    the amount through the platform's Whish link and enters the transfer number; the platform admin
-    checks it, then the booking goes to the clinic to accept.
+  • Online: Whish Pay. The patient pays on Whish's page and comes back; Whish's status API decides
+    (payment.service). A link allows one try: while one is open, the button waits (retryAt).
 %>
-<%
-  const tz = view.timezone;
-  const method = checkout.method;
-  const panel = {
-    url: method.url,
-    qrSvg: method.qrSvg,
-    amount: checkout.amount,
-    price: checkout.price,
-    priceLabel: checkout.priceLabel,
-    reference: checkout.reference,
-    extraInstructions: method.instructions,
-    action: `/me/appointments/${a.reference}/payment`,
-  };
-%>
+<% const tz = view.timezone; const gw = checkout.gateway; %>
 <div class="mx-auto max-w-2xl">
   <%- include('../../partials/book-company', { business: { slug: view.businessSlug, name: view.businessName }, logo }) %>
   <%- include('../../partials/book-steps', { steps }) %>
@@ -68,9 +54,31 @@
     <h2 class="mb-3 flex items-center gap-3 text-sm font-semibold text-muted"><span class="h-px flex-1 bg-line"></span><%= t('book.orPayOnline') %><span class="h-px flex-1 bg-line"></span></h2>
   <% } %>
 
-  <% if (method.kind === 'manual') { %>
-    <%- include('../../partials/pay-panel', { panel }) %>
-  <% } %>
+  <section class="card space-y-5 border-gold/30 sm:p-6" aria-labelledby="online-title">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 id="online-title" class="section-title"><%= t('payment.onlineTitle') %></h2>
+        <p class="mt-1 text-sm text-muted"><%= checkout.priceLabel %></p>
+      </div>
+      <p class="num font-display text-4xl font-semibold text-gold"><%= checkout.amount %></p>
+    </div>
+    <p class="text-sm leading-7 text-ink-2"><%= t('payment.onlineHowTo') %></p>
+    <% if (!gw.ready) { %>
+      <p class="alert alert-warning"><%- icon('alert') %><span><%= t('payment.gatewayUnavailable') %></span></p>
+    <% } else if (checkout.retryAt) { %>
+      <div class="alert alert-info"><%- icon('hourglass') %><span><%= t('payment.inProgress') %></span></div>
+      <form method="post" action="/me/appointments/<%= a.reference %>/pay/check">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-secondary btn-lg w-full"><%- icon('search') %><%= t('payment.checkAgain') %></button>
+      </form>
+    <% } else { %>
+      <form method="post" action="/me/appointments/<%= a.reference %>/pay/whish">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-primary btn-lg w-full"><%- icon('wallet') %><%= t('payment.payWithWhish') %></button>
+      </form>
+    <% } %>
+    <% if (gw.test) { %><p class="hint flex items-center gap-1.5"><%- icon('flask', 'size-4') %><%= t('payment.testMode') %></p><% } %>
+  </section>
 
   <p class="mt-4 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('shield', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t(a.offerId ? 'book.afterPayService' : 'book.afterPay') %></span></p>
   <p class="mt-1 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('bell', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>

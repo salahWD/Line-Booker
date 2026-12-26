@@ -4,8 +4,7 @@ import * as me from '../controllers/customer.controller.js';
 import * as book from '../controllers/booking.controller.js';
 import * as push from '../controllers/push.controller.js';
 import { requireCustomer } from '../middleware/auth.js';
-import { paymentProofUpload } from '../middleware/upload.js';
-import { bookingLimiter, uploadLimiter, apiLimiter } from '../middleware/rateLimits.js';
+import { bookingLimiter, apiLimiter } from '../middleware/rateLimits.js';
 
 export const customerRoutes = numericIdParams(Router());
 
@@ -15,7 +14,9 @@ customerRoutes.get('/book/:slug', book.chooseService); // 1. department
 customerRoutes.get('/book/:slug/:departmentId', book.chooseSlot); // 2. date and time
 customerRoutes.post('/book/:slug/:departmentId', book.requireCustomerToBook, bookingLimiter, book.hold);
 customerRoutes.get('/me/appointments/:ref/pay', requireCustomer, me.payPage); // 3. pay
-customerRoutes.post('/me/appointments/:ref/payment', requireCustomer, uploadLimiter, paymentProofUpload, me.submitTransfer);
+customerRoutes.post('/me/appointments/:ref/pay/whish', requireCustomer, bookingLimiter, me.payOnline); // → Whish's page
+customerRoutes.get('/me/appointments/:ref/pay/return', requireCustomer, me.payReturn); // back from Whish
+customerRoutes.post('/me/appointments/:ref/pay/check', requireCustomer, me.payCheck); // "check again"
 customerRoutes.post('/me/appointments/:ref/cash', requireCustomer, me.chooseCash); // pay at the clinic instead
 
 // My area
@@ -27,7 +28,6 @@ customerRoutes.post('/me/appointments/:ref/reschedule', requireCustomer, booking
 customerRoutes.post('/me/appointments/:ref/requests/:requestId/withdraw', requireCustomer, me.withdrawRequest);
 customerRoutes.post('/me/appointments/:ref/notes', requireCustomer, me.addNote);
 customerRoutes.post('/me/appointments/:ref/review', requireCustomer, me.addReview);
-customerRoutes.get('/me/payments/:id/proof', requireCustomer, me.proof);
 
 // The procedure the doctor set after a visit: see it, book a time for it (then pay), or decline it.
 customerRoutes.get('/me/offers/:offerId', requireCustomer, me.offerPage);

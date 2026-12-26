@@ -71,6 +71,20 @@
       "when": 1798144370984,
       "tag": "0009_remove_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1798311032968,
+      "tag": "0010_remove_manual_payment",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1798311057666,
+      "tag": "0011_whish_payments",
+      "breakpoints": true
     }
   ]
 }

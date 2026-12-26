@@ -9,7 +9,7 @@ export const feeTypeEnum = () => mysqlEnum(C.FEE_TYPES);
 export const appointmentStatusEnum = () => mysqlEnum(C.APPOINTMENT_STATUSES);
 export const paymentStatusEnum = () => mysqlEnum(C.PAYMENT_STATUSES);
 export const paymentMethodEnum = () => mysqlEnum(C.PAYMENT_METHODS);
-export const submissionStatusEnum = () => mysqlEnum(C.SUBMISSION_STATUSES);
+export const paymentAttemptStatusEnum = () => mysqlEnum(C.PAYMENT_ATTEMPT_STATUSES);
 export const noteKindEnum = () => mysqlEnum(C.NOTE_KINDS);
 export const notificationChannelEnum = () => mysqlEnum(C.NOTIFICATION_CHANNELS);
 export const notificationKindEnum = () => mysqlEnum(C.NOTIFICATION_KINDS);

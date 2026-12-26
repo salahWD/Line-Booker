@@ -1,0 +1,7 @@
+<%# After "Pay with Whish": the browser leaves for Whish's payment page (js/app.js follows data-go-to). %>
+<div class="mx-auto max-w-md py-10 text-center" data-go-to="<%= url %>">
+  <span class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-gold/10 text-gold"><%- icon('wallet', 'size-7') %></span>
+  <h1 class="page-title"><%= t('payment.toWhish') %></h1>
+  <p class="mt-2 text-sm leading-6 text-muted"><%= t('payment.toWhishHint') %></p>
+  <a class="btn btn-primary btn-lg mt-6 w-full" href="<%= url %>" rel="noreferrer"><%= t('payment.openWhishPage') %><%- icon('external') %></a>
+</div>

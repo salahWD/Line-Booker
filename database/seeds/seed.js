@@ -58,9 +58,6 @@ const admin = await insert(s.users, { role: 'platform_admin', name: 'إدارة 
 
 await db.insert(s.platformSettings).values({
   id: 1,
-  // Placeholder: the platform admin must replace it with the real Whish Money link (Admin → Settings).
-  whishPaymentUrl: 'https://example.com/replace-with-platform-whish-link',
-  paymentInstructions: 'بعد إتمام التحويل احتفظ بصورة الإيصال. يتم التحقق خلال ساعات العمل (9 صباحاً – 6 مساءً).',
   defaultHoldMinutes: 30,
   platformFee: PLATFORM_FEE,
   updatedById: admin.id,
@@ -407,7 +404,7 @@ async function reserve(slot) {
  */
 async function createAppointment(entry, slot, customer, fields, service = null) {
   const price = service ? service.price : entry.department.consultationPrice;
-  const paidOnline = ['awaiting_verification', 'confirmed', 'rejected', 'refund_due', 'refunded'].includes(fields.paymentStatus);
+  const paidOnline = ['confirmed', 'refund_due', 'refunded'].includes(fields.paymentStatus);
   return insert(s.appointments, {
     reference: appointmentReference(),
     slotId: slot.id,
@@ -436,8 +433,25 @@ async function addEvents(appointmentId, events) {
   if (events.length) await db.insert(s.appointmentEvents).values(events.map((e) => ({ appointmentId, ...e })));
 }
 
-async function addSubmission(appointment, customer, fields) {
-  await db.insert(s.paymentSubmissions).values({ appointmentId: appointment.id, customerId: customer.id, transactionRef: txRef(), ...fields });
+// Online payments through Whish Pay: one row per attempt. External ids are made up (time-based like
+// the app's, far below today's so they never meet a real one). status: confirmed → success.
+let seedExternalId = 1_000_000_000_000;
+async function addPayment(appointment, customer, { status, reviewedAt, createdAt }) {
+  const result = { confirmed: 'success', rejected: 'failed', failed: 'failed' }[status] ?? 'pending';
+  await db.insert(s.payments).values({
+    appointmentId: appointment.id,
+    customerId: customer.id,
+    provider: 'whish',
+    externalId: (seedExternalId += int(1, 999)),
+    amount: appointment.amountDue,
+    currency: appointment.currency,
+    status: result,
+    gatewayStatus: result,
+    payerPhone: result === 'success' ? customer.phone.replace('+', '') : null,
+    checkedAt: reviewedAt ?? null,
+    resolvedAt: result === 'pending' ? null : (reviewedAt ?? createdAt),
+    createdAt,
+  });
 }
 
 const reviewComments = {
@@ -501,11 +515,11 @@ for (let back = 30; back >= 1; back -= 1) {
         createdAt: bookedAt.toJSDate(),
       });
       if (status === 'completed' || status === 'no_show') await reserve(slot);
-      if (paid) await addSubmission(a, customer, { status: 'confirmed', reviewedById: admin.id, reviewedAt: confirmedAt.toJSDate(), createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
+      if (paid) await addPayment(a, customer, { status: 'confirmed', reviewedAt: confirmedAt.toJSDate(), createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
       const events = [{ type: 'held', actorUserId: customer.id, createdAt: bookedAt.toJSDate() }];
       if (paid) {
-        events.push({ type: 'payment_submitted', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
-        events.push({ type: 'payment_confirmed', actorUserId: admin.id, createdAt: confirmedAt.toJSDate() });
+        events.push({ type: 'payment_started', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 12 }).toJSDate() });
+        events.push({ type: 'payment_confirmed', actorUserId: null, createdAt: confirmedAt.toJSDate() });
       }
       if (cash) events.push({ type: 'cash_chosen', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 3 }).toJSDate() });
       if (paid || cash) events.push({ type: 'accepted', actorUserId: entry.owner.id, createdAt: confirmedAt.plus({ minutes: 20 }).toJSDate() });
@@ -572,11 +586,11 @@ async function todayVisit(entry, minutesFromNow, customer, { status = 'confirmed
     createdAt: bookedAt.toJSDate(),
   }, service);
   await reserve(slot);
-  await addSubmission(a, customer, { status: 'confirmed', reviewedById: admin.id, reviewedAt: confirmedAt.toJSDate(), createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() });
+  await addPayment(a, customer, { status: 'confirmed', reviewedAt: confirmedAt.toJSDate(), createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() });
   const events = [
     { type: 'held', actorUserId: customer.id, createdAt: bookedAt.toJSDate() },
-    { type: 'payment_submitted', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() },
-    { type: 'payment_confirmed', actorUserId: admin.id, createdAt: confirmedAt.toJSDate() },
+    { type: 'payment_started', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() },
+    { type: 'payment_confirmed', actorUserId: null, createdAt: confirmedAt.toJSDate() },
   ];
   if (status === 'completed') events.push({ type: 'completed', actorUserId: entry.owner.id, createdAt: at.plus({ minutes: 20 }).toJSDate() });
   await addEvents(a.id, events);
@@ -636,58 +650,51 @@ async function upcoming(entry, customer, daysAhead, nth, kind, service) {
   const base = { createdAt: bookedAt.toJSDate() };
   let fields;
   if (kind === 'confirmed') {
-    fields = { ...base, status: 'confirmed', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(), confirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
+    fields = { ...base, status: 'confirmed', paymentStatus: 'confirmed', paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(), confirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
   } else if (kind === 'pendingCash') {
     fields = { ...base, status: 'pending', paymentStatus: 'at_clinic' };
   } else if (kind === 'pendingPaid') {
-    fields = { ...base, status: 'pending', paymentStatus: 'confirmed', paymentConfirmedById: admin.id, paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
-  } else if (kind === 'awaiting') {
-    fields = { ...base, status: 'held', paymentStatus: 'awaiting_verification', holdExpiresAt: null };
-  } else if (kind === 'rejected') {
-    fields = { ...base, status: 'cancelled', paymentStatus: 'rejected', cancelledAt: bookedAt.plus({ hours: 2 }).toJSDate(), cancelledById: admin.id, cancelReason: 'رُفضت عملية الدفع' };
+    fields = { ...base, status: 'pending', paymentStatus: 'confirmed', paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate() };
+  } else if (kind === 'unpaidExpired') {
+    // Opened Whish's page but never paid: the hold ran out.
+    fields = { ...base, status: 'expired', paymentStatus: 'unpaid', expiredAt: bookedAt.plus({ minutes: 30 }).toJSDate() };
   } else {
     fields = { ...base, createdAt: NOW.minus({ minutes: 5 }).toJSDate(), status: 'held', paymentStatus: 'unpaid', holdExpiresAt: NOW.plus({ minutes: 25 }).toJSDate() };
   }
   const a = await createAppointment(entry, slot, customer, fields, service);
-  if (kind !== 'rejected') await reserve(slot);
+  if (kind !== 'unpaidExpired') await reserve(slot);
   const events = [{ type: 'held', actorUserId: customer.id, createdAt: fields.createdAt }];
   if (kind === 'pendingCash') events.push({ type: 'cash_chosen', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 4 }).toJSDate() });
   if (kind !== 'held' && kind !== 'pendingCash') {
-    const submittedAt = bookedAt.plus({ minutes: 10 });
-    const reviewedAt = kind === 'rejected' ? bookedAt.plus({ hours: 2 }) : bookedAt.plus({ hours: 1 });
-    await addSubmission(a, customer, {
-      status: kind === 'confirmed' || kind === 'pendingPaid' ? 'confirmed' : kind === 'rejected' ? 'rejected' : 'pending',
-      reviewedById: kind === 'awaiting' ? null : admin.id,
-      reviewedAt: kind === 'awaiting' ? null : reviewedAt.toJSDate(),
-      reviewNote: kind === 'rejected' ? 'لم يصل أي مبلغ برقم العملية هذا. تأكد من الرقم واحجز من جديد.' : null,
-      createdAt: submittedAt.toJSDate(),
-    });
-    events.push({ type: 'payment_submitted', actorUserId: customer.id, createdAt: submittedAt.toJSDate() });
-    if (kind === 'confirmed' || kind === 'pendingPaid') events.push({ type: 'payment_confirmed', actorUserId: admin.id, createdAt: reviewedAt.toJSDate() });
-    if (kind === 'rejected') events.push({ type: 'payment_rejected', actorUserId: admin.id, createdAt: reviewedAt.toJSDate() });
+    const startedAt = bookedAt.plus({ minutes: 3 });
+    const answeredAt = bookedAt.plus({ minutes: 5 });
+    await addPayment(a, customer, { status: kind === 'unpaidExpired' ? 'failed' : 'confirmed', reviewedAt: answeredAt.toJSDate(), createdAt: startedAt.toJSDate() });
+    events.push({ type: 'payment_started', actorUserId: customer.id, createdAt: startedAt.toJSDate() });
+    if (kind === 'unpaidExpired') events.push({ type: 'expired', actorUserId: null, createdAt: fields.expiredAt });
+    else events.push({ type: 'payment_confirmed', actorUserId: null, createdAt: answeredAt.toJSDate() });
   }
   if (kind === 'confirmed') events.push({ type: 'accepted', actorUserId: entry.owner.id, createdAt: bookedAt.plus({ hours: 2 }).toJSDate() });
   await addEvents(a.id, events);
   return a;
 }
 
-// Demo customer (محمد): a confirmed heart consultation, one waiting for the admin's check, a fresh
-// unpaid hold at the dentist (step 3 of booking: cash or online), a rejected payment at the lab, and
-// a cash booking the medical centre has not accepted yet.
+// Demo customer (محمد): a confirmed heart consultation, one paid through Whish and waiting for the
+// clinic, a fresh unpaid hold at the dentist (step 3 of booking: cash or Whish), a lab booking whose
+// Whish payment was never finished, and a cash booking the medical centre has not accepted yet.
 const demoConfirmed = await upcoming(cardiology, demoCustomer, 2, 0, 'confirmed');
-await upcoming(pediatrics, demoCustomer, 4, 1, 'awaiting');
+await upcoming(pediatrics, demoCustomer, 4, 1, 'pendingPaid');
 await upcoming(dental, demoCustomer, 3, 2, 'held');
-await upcoming(shifa, demoCustomer, 5, 0, 'rejected');
+await upcoming(shifa, demoCustomer, 5, 0, 'unpaidExpired');
 await upcoming(internal, demoCustomer, 6, 1, 'pendingCash');
 // New bookings waiting for the hospital to accept or decline (its overview and the menu badge).
 await upcoming(pediatrics, customers[2], 1, 1, 'pendingCash');
 await upcoming(cardiology, customers[3], 2, 2, 'pendingPaid');
 await upcoming(hospitalLab, customers[6], 1, 0, 'pendingCash');
-// Others: more holds and submissions for the admin queue.
+// Others: more holds, Whish payments and an unfinished one.
 await upcoming(internal, customers[1], 1, 0, 'held');
-await upcoming(internal, customers[2], 3, 2, 'awaiting');
-await upcoming(shifa, customers[3], 2, 3, 'awaiting');
-await upcoming(dental, customers[4], 3, 0, 'awaiting');
+await upcoming(internal, customers[2], 3, 2, 'pendingPaid');
+await upcoming(shifa, customers[3], 2, 3, 'held');
+await upcoming(dental, customers[4], 3, 0, 'unpaidExpired');
 await upcoming(physio, customers[4], 1, 1, 'confirmed');
 for (const [i, entry] of [pediatrics, cardiology, hospitalLab, shifa, internal, eyes, dental, ultrasound, general, women].entries()) {
   for (let k = 0; k < 3; k += 1) await upcoming(entry, customers[5 + ((i + k) % 7)], 1 + k, 4 + k, 'confirmed');
@@ -718,11 +725,11 @@ async function pastVisit(entry, customer, daysAgo, hhmm, service) {
     paymentConfirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(), confirmedAt: bookedAt.plus({ hours: 1 }).toJSDate(),
     completedAt: at.plus({ minutes: 30 }).toJSDate(), reminderSentAt: at.minus({ minutes: 15 }).toJSDate(), createdAt: bookedAt.toJSDate(),
   }, service);
-  await addSubmission(a, customer, { status: 'confirmed', reviewedById: admin.id, reviewedAt: bookedAt.plus({ hours: 1 }).toJSDate(), createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() });
+  await addPayment(a, customer, { status: 'confirmed', reviewedAt: bookedAt.plus({ hours: 1 }).toJSDate(), createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() });
   await addEvents(a.id, [
     { type: 'held', actorUserId: customer.id, createdAt: bookedAt.toJSDate() },
-    { type: 'payment_submitted', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() },
-    { type: 'payment_confirmed', actorUserId: admin.id, createdAt: bookedAt.plus({ hours: 1 }).toJSDate() },
+    { type: 'payment_started', actorUserId: customer.id, createdAt: bookedAt.plus({ minutes: 10 }).toJSDate() },
+    { type: 'payment_confirmed', actorUserId: null, createdAt: bookedAt.plus({ hours: 1 }).toJSDate() },
     { type: 'completed', actorUserId: entry.owner.id, createdAt: at.plus({ minutes: 30 }).toJSDate() },
   ]);
   return a;

@@ -1,19 +1,19 @@
 // Booking a date with a company:
 //   departments → services (what is sold, with a price) and appointment_slots (free times)
-//   appointments (+ their events and the customer's payment submissions)
+//   appointments (+ their events and the customer's online payment attempts)
 // plus notes and reviews that attach to appointments.
 //
 // MySQL has no partial unique indexes, so "only one ACTIVE row" rules use a generated
 // column that is 1 while the row is active and NULL otherwise (unique indexes ignore NULLs).
 import { sql } from 'drizzle-orm';
 import {
-  mysqlTable, int, text, varchar, boolean, decimal, date, time, smallint, tinyint,
+  mysqlTable, int, bigint, text, varchar, boolean, decimal, date, time, smallint, tinyint,
   index, uniqueIndex, unique, check, foreignKey,
 } from 'drizzle-orm/mysql-core';
 import { id, ts, createdAt, updatedAt, json } from './columns.js';
 import { users, businesses, branches } from './core.js';
 import {
-  appointmentStatusEnum, paymentStatusEnum, submissionStatusEnum, currencyEnum, feeTypeEnum, noteKindEnum,
+  appointmentStatusEnum, paymentStatusEnum, paymentAttemptStatusEnum, currencyEnum, feeTypeEnum, noteKindEnum,
   serviceKindEnum, offerStatusEnum, changeRequestTypeEnum, changeRequestStatusEnum, paymentMethodEnum,
 } from './enums.js';
 
@@ -262,27 +262,38 @@ export const appointmentEvents = mysqlTable(
   (t) => [index('appointment_events_appointment_idx').on(t.appointmentId)],
 );
 
-/** "I transferred the money" submissions, reviewed manually by the platform admin. */
-export const paymentSubmissions = mysqlTable(
-  'payment_submissions',
+/**
+ * Online payments through the gateway (Whish Pay): one row per attempt (a Whish payment link
+ * allows one try and then expires, so paying again makes a new row). external_id is the id Whish
+ * knows the payment by: numeric and unique across databases (time-based), never reused.
+ * The booking is paid only when Whish's status API answers success (never on a callback or a
+ * redirect alone). note: 'late' = paid after the hold ended, 'duplicate' = the booking was already
+ * paid; either way the money is refunded (the booking shows refund_due, or the admin sees it here).
+ */
+export const payments = mysqlTable(
+  'payments',
   {
     id: id(),
     appointmentId: int().notNull().references(() => appointments.id),
     customerId: int().notNull().references(() => users.id),
-    transactionRef: varchar({ length: 80 }).notNull(),
-    proofPath: varchar({ length: 255 }),
-    proofMime: varchar({ length: 60 }),
-    proofSize: int(),
-    status: submissionStatusEnum().notNull().default('pending'),
-    reviewedById: int().references(() => users.id),
-    reviewedAt: ts(),
-    reviewNote: text(),
+    provider: varchar({ length: 20 }).notNull(),
+    externalId: bigint({ mode: 'number' }).notNull(),
+    amount: decimal({ precision: 12, scale: 2 }).notNull(),
+    currency: currencyEnum().notNull(),
+    collectUrl: text(),
+    status: paymentAttemptStatusEnum().notNull().default('pending'),
+    gatewayStatus: varchar({ length: 40 }),
+    payerPhone: varchar({ length: 40 }),
+    note: varchar({ length: 20 }),
+    lastError: varchar({ length: 255 }),
+    checkedAt: ts(),
+    resolvedAt: ts(),
     createdAt: createdAt(),
-    pendingFlag: activeFlag(`status = 'pending'`),
   },
   (t) => [
-    uniqueIndex('payment_submissions_one_pending').on(t.appointmentId, t.pendingFlag),
-    index('payment_submissions_status_idx').on(t.status, t.createdAt),
+    uniqueIndex('payments_external_id').on(t.externalId),
+    index('payments_status_idx').on(t.status, t.createdAt),
+    index('payments_appointment_idx').on(t.appointmentId),
   ],
 );
 

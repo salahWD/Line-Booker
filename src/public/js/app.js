@@ -126,6 +126,15 @@ function startLiveCounts() {
 }
 startLiveCounts();
 
+// "Pay with Whish": the server answers with a page that hands the browser over to Whish's payment
+// page (a form may not redirect to another site under the CSP's form-action).
+const goTo = document.querySelector('[data-go-to]');
+if (goTo) {
+  const url = new URL(goTo.dataset.goTo, location.href);
+  // Whish's page (https), or the local test page on this site (development).
+  if (url.protocol === 'https:' || url.origin === location.origin) location.replace(url.href);
+}
+
 // Subtle entrance animation (skipped for users who prefer reduced motion).
 window.addEventListener('DOMContentLoaded', () => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1,0 +1,26 @@
+<%# DEVELOPMENT ONLY: stands in for Whish's payment page (PAYMENT_PROVIDER=mock). %>
+<div class="mx-auto max-w-md space-y-4">
+  <div class="rounded-2xl border-2 border-dashed border-warn/60 bg-warn/10 p-4">
+    <h1 class="flex items-center gap-2 text-xl font-bold"><%- icon('flask') %><%= t('dev.whishTitle') %></h1>
+    <p class="mt-1 text-sm text-warn"><%= t('dev.whishIntro') %></p>
+  </div>
+  <section class="card space-y-4">
+    <div>
+      <p class="muted"><%= t('payment.amountLabel') %></p>
+      <p class="num font-display text-4xl font-semibold text-gold"><%= amount %></p>
+    </div>
+    <dl class="facts">
+      <div><dt><%= t('dev.whishInvoice') %></dt><dd dir="auto"><%= payment.invoice %></dd></div>
+      <div><dt>externalId</dt><dd class="num"><%= externalId %></dd></div>
+    </dl>
+    <% if (payment.status === 'pending') { %>
+      <form method="post" action="/dev/whish/<%= externalId %>" class="grid gap-2 sm:grid-cols-2">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-primary" type="submit" name="outcome" value="success"><%- icon('check') %><%= t('dev.whishPay') %></button>
+        <button class="btn btn-secondary" type="submit" name="outcome" value="failure"><%- icon('x') %><%= t('dev.whishFail') %></button>
+      </form>
+    <% } else { %>
+      <p class="alert alert-info"><%- icon('alert') %><span><%= t('dev.whishDone') %></span></p>
+    <% } %>
+  </section>
+</div>

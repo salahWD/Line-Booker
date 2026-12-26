@@ -7,7 +7,7 @@ An Arabic-first (RTL), mobile-first web app (with an English version) where pati
 2. **Day and time.** The patient picks a free day, then a free time of that department, and can add a note. A visitor is asked to log in here (phone + SMS code) and comes back with the same day and time selected.
 3. **Pay.** The time is **held** for a few minutes while the patient chooses how to pay the consultation price (the patient pays **the price only**, no site fee):
    - **Cash at the clinic** (a per-clinic setting, on by default): the booking goes straight to the clinic.
-   - **Online:** a transfer to the **platform's Whish Money account** (link + QR code), then the transfer number. The **platform admin** checks the Whish account and approves (or rejects) the payment; then the booking goes to the clinic.
+   - **Online, through the Whish Pay gateway:** "ادفع عبر Whish" sends the patient to Whish's payment page (Whish app or account + OTP); the money goes to the **platform's** Whish merchant account. When Whish's status API says the payment succeeded, the booking goes to the clinic. Nobody confirms payments by hand.
 
 **The clinic accepts each booking.** A new booking waits on the clinic's overview ("بانتظار قبولك", with a badge in the menu) until the clinic **accepts** it (confirmed) or **declines** it (cancelled; refunded in full if it was paid online). A booking nobody decided on is cancelled at its start time. A free consultation goes straight to the clinic.
 
@@ -15,7 +15,7 @@ One reminder reaches the patient **15 minutes before** the visit as a **push not
 
 **The platform's commission.** The clinic, never the patient, pays the platform **$0.50 per kept booking** (confirmed, completed or no-show; set in Admin → Settings and snapshotted on each booking). It is deducted from what the platform collected online for the clinic; for cash bookings the clinic owes it. Settlement shows the net per clinic.
 
-**Payment gateway.** The pay step goes through a payment-provider slot (`src/integrations/payment`). Today the only provider is `manual`: the Whish transfer + admin approval above. Whish Pay (Whish's merchant gateway, with a hosted checkout) needs merchant credentials and API documentation that Whish gives merchants on sign-up; once the platform has them, a gateway provider plugs into the same slot (see [Payments](#payments)).
+**Payment gateway.** The pay step goes through a payment-provider slot (`src/integrations/payment`): `whish` (Whish Pay: the sandbox first, then the live API, set by `WHISH_*`) or `mock` (a local stand-in for Whish's page, development only). See [Payments](#payments).
 
 **Departments hold the free times and the consultation price.** A company has one or more departments (for example "عيادة الأطفال", "المختبر"). The owner opens free times per department. A new company gets one department automatically.
 
@@ -71,13 +71,13 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 | Owner — nutrition clinic that just registered, waiting for the admin's approval | `owner@zahra.test` | `Owner@2026` |
 | Other owners: lab in Jounieh, physiotherapy in Saida, imaging in Zahle, clinics in Nabatieh | `owner@shifa.test`, `owner@saida.test`, `owner@zahle.test`, `owner@janoub.test` | `Owner@2026` |
 
-**Customers** log in at `/login` with a phone number and an SMS code. In development, SMS is mocked: the code appears in the server console and on **`/dev/notifications`**, which refreshes itself. The demo customer is **70 123 401** (محمد عيتاني). They have a service (an echocardiogram) set by the cardiologist after a past consultation and waiting for them, a confirmed cardiology appointment (with notes and a pending change request), a pediatrics booking waiting for the admin's payment check, an unpaid dentist booking on the pay step (cash or online), a cash booking the medical centre has not accepted yet, and a lab booking whose payment was rejected.
+**Customers** log in at `/login` with a phone number and an SMS code. In development, SMS is mocked: the code appears in the server console and on **`/dev/notifications`**, which refreshes itself. The demo customer is **70 123 401** (محمد عيتاني). They have a service (an echocardiogram) set by the cardiologist after a past consultation and waiting for them, a confirmed cardiology appointment (with notes and a pending change request), a pediatrics booking paid through Whish and waiting for the clinic, an unpaid dentist booking on the pay step (cash or Whish), a cash booking the medical centre has not accepted yet, and a lab booking that expired after an unfinished Whish payment.
 
 ### Things to try
 
 - **Search:** `/` → type "أسنان", "مستشفى" or "جونية", switch between "الأكثر حجزاً", "الأعلى تقييماً" and "الأقرب إليك" (asks for the location), filter by category, and point at a row to light its pin on the map. "موقعي" on the map shows where you are and the nearest clinics. On a phone the map is behind the "الخريطة" button.
 - **Company page:** `/arz-hospital` → departments with their consultation prices, photos, reviews and info (hours, map, directions). "احجز موعداً" starts the booking.
-- **Book a visit:** `/book/arz-hospital` → step 1 a department → step 2 a day and a time → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3: "سأدفع في العيادة" (cash), or the Whish button and QR → a transfer number → "أرسل للتحقق" (then as admin `/admin/payments` → confirm). Either way the booking then waits for the clinic.
+- **Book a visit:** `/book/arz-hospital` → step 1 a department → step 2 a day and a time → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3: "سأدفع في العيادة" (cash), or "ادفع عبر Whish" (Whish's page; locally the test page). Either way the booking then waits for the clinic.
 - **The clinic accepts:** Owner (`owner@arz.test`) → the overview lists "بانتظار قبولك" (the menu badge counts them; a toast appears when a new one arrives) → "قبول" or "رفض".
 - **Departments and times:** Owner → "الأقسام والأوقات" → a department → its consultation price, and "أنشئ الأوقات" for a date range, weekdays and hours; close a single time or a whole day. "قسم جديد" adds a department.
 - **Services:** Owner → "الخدمات": the clinic's private list the doctor picks from after a consultation.
@@ -89,6 +89,7 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 - **Service after a consultation:** Owner (`owner@arz.test`) → open a confirmed or attended visit → pick "تخطيط صدى القلب (Echo)" or type one, see the price, "أرسل للمريض". As the patient (70 123 401) → "حجوزاتي" → the service card → pick a time → accept → step 3, or decline.
 - **Reports:** Owner → "التقارير": per department, consultations and services done, online and cash income, the commission and the clinic's share.
 - **Cancel and change requests:** Owner → "طلبات الإلغاء والتغيير" (the badge counts them) → approve or reject with a reason. As the patient, a confirmed booking shows "اطلب الإلغاء" / "اطلب تغيير الموعد"; an unpaid hold is cancelled at once (after a confirmation dialog).
+- **Pay with Whish (test mode):** on step 3 → "ادفع عبر Whish" → the local Whish page → "ادفع (نجاح)" → back on the booking, paid and waiting for the clinic. Admin → "المدفوعات" lists it.
 - **Refunds:** Admin → "مبالغ للإرجاع": cancelled paid bookings, the full amount to send back through Whish, then the transfer number.
 - **English:** the globe button in any header switches the whole site (`/lang/en`, `/lang/ar`).
 
@@ -105,7 +106,7 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 | Validation | **Zod 4** with its built-in Arabic error messages |
 | Jobs | Small MySQL-backed job runner (`src/jobs`): every 15 s in the app, or from a hosting cron URL |
 | Sessions | `express-session` stored in MySQL (`src/config/sessionStore.js`) |
-| Payments | Replaceable provider (`src/integrations/payment`): `manual` = Whish transfer + admin approval |
+| Payments | **Whish Pay** gateway (`src/integrations/payment/whish.provider.js`; sandbox, then live), or a local `mock` in development |
 | Push | **Firebase Cloud Messaging** (firebase-admin + web SDK from gstatic) |
 | Maps | **Google Maps** (Maps JavaScript API) when `GOOGLE_MAPS_API_KEY` is set; otherwise **Leaflet 1.9** (served from `node_modules`) with OpenStreetMap tiles (`MAP_TILE_URL`). One interface in `public/js/maps.js` |
 | SMS | Replaceable adapter: development **mock** and **Twilio** |
@@ -152,7 +153,7 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 | `appointment.service` | Hold (with the price snapshot), cash choice, the clinic's accept / decline, expiry, cancel, reschedule, attendance, day close, the 15-minute reminder. |
 | `offer.service` | Services the doctor sets after a consultation: propose, withdraw, the patient's book / decline. |
 | `change-request.service` | Cancel and reschedule requests on confirmed bookings: request, withdraw, approve, reject, expiry at the start time. |
-| `payment.service` | The pay step (through the payment provider), transfer submission (a transaction number is used once), admin confirm/reject, the refund queue. |
+| `payment.service` | Whish Pay attempts (start, verify with Whish's status API, callback, job sweep), late and duplicate payments, the refund queue. |
 | `business.service` | Sign-up, the admin's approval, the public profile (details, logo, cover, photos, map pin), admin company management. |
 | `notification.service` | Outbox, push → SMS fallback, delivery tracking. |
 | `note.service`, `review.service`, `report.service`, `audit.service` | Notes with visibility rules, reviews, reports, audit log. |
@@ -174,11 +175,10 @@ A stepper on top shows where the patient is; done steps link back. "حجوزات
 ```
 step 2 ──hold()──▶ held + unpaid ──(hold minutes pass)──▶ expired (time released)
                       │ patient chooses cash ─────────────────────────▶ pending + at_clinic (cash)
-                      │ patient sends the transfer number (+ optional receipt)
-                      ▼
-                   held + awaiting_verification   (time stays reserved, no expiry)
-                      │ platform admin confirms ─▶ pending + payment confirmed (who/when recorded)
-                      │ platform admin rejects  ─▶ cancelled + payment rejected (time released)
+                      │ "Pay with Whish" → Whish's page (the hold is stretched to 15 min)
+                      │ Whish's status API: success ─▶ pending + payment confirmed (online)
+                      │                     failed  ─▶ still held + unpaid (pay again)
+                      │ paid after the hold ended / after a cancel ─▶ refund_due
 pending ─clinic accepts─▶ confirmed
         ─clinic declines─▶ cancelled (refund_due when paid online)
         ─start time passes undecided─▶ cancelled (refund_due when paid online)
@@ -196,7 +196,6 @@ past days ─day close─▶ unmarked confirmed visits count as completed
 - **One booking per patient per department per day** (a unique index on a generated "active" column, since MySQL has no partial indexes).
 - **Free times** are open, future, not full, and at least the company's minimum notice away; times of an inactive department or a hidden service are never offered.
 - **Reschedule** moves the reservation to another free time of the same department atomically and keeps the payment. On a confirmed booking it goes through a request: the new time is reserved when the request is sent and released if it is not approved.
-- **While the admin checks a transfer** the booking can be neither cancelled nor moved.
 - **Services after a consultation.** `procedure_offers` (one per consultation, once it is confirmed or completed) snapshot the name and price; booking one uses the same hold and pay steps as a consultation, in the department the doctor chose, and is confirmed without a second acceptance. If the hold expires, the offer stays open.
 - **Attendance** can only be marked after the start time; a hold that was never paid can't be marked.
 - **Reminder.** One reminder, `REMINDER_MINUTES_BEFORE` (15) minutes before the appointment, claimed with a conditional update so it is sent once. A booking confirmed inside that window gets none.
@@ -204,12 +203,15 @@ past days ─day close─▶ unmarked confirmed visits count as completed
 ## Payments
 
 - **Price** = the department's consultation price (or the service price for a service the doctor offered). The patient pays exactly that. The **commission** (`platform_settings.platform_fee`, $0.50 by default, Admin → Settings) is the clinic's cost. Both are **snapshotted on the appointment** (`service_name`, `service_price`, `platform_fee` = the commission, `amount_due` = the price, `payment_method` = cash or online), so later changes never touch a booking.
-- **The manual provider** (`PAYMENT_PROVIDER=manual`, the default) shows the **platform's Whish link exactly as saved**, as a button and a QR code, the exact amount, and the admin's extra instructions. The URL is never modified and the amount is never assumed to be pre-filled.
-  - Clicking the link or sending a receipt **never** marks anything as paid: only the platform admin does, at `/admin/payments`.
-  - Receipts are checked by their bytes (jpeg/png/webp/pdf, ≤ 5 MB), stored outside `public/` with random names, and visible only to the admin and the uploader.
-- **Connecting a gateway (Whish Pay).** We found no public developer documentation from Whish; its merchant gateway ("Whish Pay", a hosted checkout with a payment-status check) is set up with Whish as a merchant, which gives the credentials and the API details. Third-party plugins show it exists: a [Whish Pay app for Shopify](https://apps.shopify.com/whishpay) published by WHISH SAL, an [Odoo payment module](https://apps.odoo.com/apps/modules/19.0/payment_whish) that redirects to a Whish checkout and verifies each payment's status, and a [WooCommerce plugin](https://wordpress.org/plugins/codnloc-payment-gateway-for-whish-money/) that goes through a third-party service. With credentials in hand: add `src/integrations/payment/<name>.provider.js` whose `checkout()` returns `{ kind: 'redirect', url }`, add a return/callback route that verifies the payment with Whish and then confirms the booking, and register the provider in `integrations/payment/index.js` and `PAYMENT_PROVIDER`.
-- **A transaction number is accepted once** (unless the earlier payment was rejected). The receipt image is optional; the admin page flags payments without one.
-- **Refunds.** Cancelling a booking paid online (approved request, the company's own cancel or decline, or a booking left undecided) sets `refund_due`; Admin → "مبالغ للإرجاع" lists them, the admin sends the whole amount through Whish and records the transfer number (`refunded`). A booking cancelled while its transfer was being checked becomes `refund_due` if the admin then confirms the money. Refunded bookings are left out of the settlement.
+- **Whish Pay (`PAYMENT_PROVIDER=whish`).** Each "ادفع عبر Whish" is a row in `payments` with a new numeric `external_id` (time-based, unique across databases, never reused). The server calls `POST {WHISH_BASE_URL}/payment/whish` with the headers `channel`, `secret`, `websiteUrl` and `{ amount, currency, invoice, externalId, success/failure callback and redirect URLs }`, gets `collectUrl` (Whish's page) and sends the patient there (through a small hand-over page: the CSP's `form-action 'self'` would block a form that redirects to another site).
+  - **Only Whish's status API pays a booking** (`POST /payment/collect/status` → `collectStatus` `success | failed | pending`). Three things ask it: Whish's callback (`GET /webhooks/payment/whish?ref=<externalId>&token=<HMAC>`, sent once), the patient's return (`/me/appointments/<ref>/pay/return`, or "تحقّق من الدفع"), and the job sweep (every minute for attempts without an answer; an attempt unanswered for an hour has failed). Applying an answer is idempotent.
+  - A Whish link allows one try and expires after about 5 minutes, so while one is open (7 minutes) the patient can neither start another nor choose cash. Starting a payment stretches the hold to 15 minutes so Whish's answer arrives before the time is released.
+  - **Late or duplicate money.** Paid after the hold ended (or after the patient cancelled): the booking becomes `refund_due` and the attempt is marked `late`. Paid twice: the second attempt is marked `duplicate` (Admin → المدفوعات, counted in the menu) for the admin to refund.
+  - **Where the API comes from.** Whish publishes no public API documentation. The calls follow two independent integrations (an unofficial Whish Pay SDK and a project built on an older Whish spec) that agree on the endpoints, headers and fields; they disagree on the sandbox host (`partner.api.sbx.whish.money`, the default, vs `lb.sandbox.whish.money`). **Check them against the documents Whish gives with the merchant credentials** and set `WHISH_BASE_URL` accordingly. Whish refuses callback URLs on localhost, so the sandbox can only be tested from a public address (the preview).
+  - **Going live** = the live `WHISH_BASE_URL` and the live `WHISH_CHANNEL` / `WHISH_SECRET` (and `WHISH_WEBSITE_URL` if the registered site differs from `APP_URL`).
+- **Local test mode (`PAYMENT_PROVIDER=mock`, the default in development without credentials).** "ادفع عبر Whish" opens `/dev/whish/<externalId>` on this site with "pay" and "fail" buttons; it behaves like the gateway (one callback, then back to the site). Refused in production. `npm run check` always uses it.
+- **Admin → المدفوعات** lists the online payments of the last 30 days (read-only) and shows which gateway is in use and whether it is configured.
+- **Refunds.** Cancelling a booking paid online (approved request, the company's own cancel or decline, a booking left undecided, or money that arrived after the hold ended) sets `refund_due`; Admin → "مبالغ للإرجاع" lists them, the admin sends the whole amount through Whish and records the refund's transaction number (`refunded`). Whish's refund API is not used (it is experimental and needs server IPs registered with Whish). Refunded bookings are left out of the settlement.
 - **No wallet, balances or automatic transfers.** Refunds and the payouts to companies are done by hand.
 - **Settlement** (Admin → "تسوية الشركات"): per company over a period, the kept bookings (confirmed, completed, no-show), what the platform collected online, the cash bookings, the commission ($0.50 × kept bookings) and the **net** = online − commission. A negative net is what the clinic owes the platform. CSV export.
 
@@ -294,22 +296,22 @@ approved: the company link and bookings go live and it appears in search
 
 ## Critical-workflow checks
 
-`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **77 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
+`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **82 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
 
 - **Company isolation:** another company's owner gets 404 on a department, its times, an appointment (view, cancel, attendance) and its notes; an owner reaches only their company's one place and departments; a patient can't open someone else's booking.
 - **Simultaneous bookings:** 20 parallel bookings on a capacity-1 time → exactly 1 succeeds; on capacity 3 → exactly 3. Expired holds, rejected payments and cancellations (by the patient or the company) release the time.
 - **Booking rules:** one booking per patient per department per day; a time of another department or company is refused; closed times and times inside the minimum notice are refused; an inactive department hides its services; rescheduling moves the reservation and keeps the payment; customers are offered only open, future, not-full times.
 - **Attendance:** not before the start time; attended ↔ no-show can be corrected; an unpaid hold can't be marked; the day close completes unmarked past visits, not today's.
 - **Note privacy:** patients never receive internal notes and cannot write internal or shared ones.
-- **Payment permissions:** sending a transfer only sets "awaiting verification" and stops the hold's expiry; patient and owner cannot confirm; the admin confirms once, and who and when are recorded and audited; the pay step offers the Whish transfer with the exact amount.
+- **Online payment (Whish Pay, local test mode):** starting a payment only opens Whish's page (unpaid, hold stretched); nothing is paid while Whish has not answered; a callback with a wrong token is 404; while a link is open, a second try or cash is refused; another customer gets 404; "success" from Whish pays once (parallel callbacks) and the booking waits for the clinic; a failed try leaves the time held and paying again works; money after the hold ended is refund_due; a second payment is marked duplicate; the job sweep settles payments whose callback never came.
 - **Approval, places, departments:** a new company is not public until the admin approves it; owners can't approve, approving twice is refused, and it is audited; unapproved and suspended companies are hidden; a new company gets exactly one place (named like it) with one department, even on parallel first visits; reserved words can't be company links.
-- **Booking steps over HTTP:** the company page lists departments; step 1 and step 2 render with the stepper and the free time; one department skips step 1; the pay page offers cash; a visitor is sent to the login with the day and time kept; after the SMS code the time is still selected and the hold leads to step 3; sending the transfer leaves the booking awaiting the admin and closes step 3; old links redirect (301) and take-a-number pages are 404; search finds a company by a department name, never by a private service.
+- **Booking steps over HTTP:** the company page lists departments; step 1 and step 2 render with the stepper and the free time; one department skips step 1; the pay page offers cash; a visitor is sent to the login with the day and time kept; after the SMS code the time is still selected and the hold leads to step 3; paying on the (mock) Whish page and coming back sends the booking to the clinic and closes step 3; the callback URL answers OK with the right token and 404 otherwise; old links redirect (301) and take-a-number pages are 404; search finds a company by a department name, never by a private service.
 - **Prices and commission:** the patient pays the price only; a booking keeps its price and commission after changes; a free consultation goes to the clinic without payment; another company's owner can't open or edit a service or use someone else's department; settlement net = online − commission on kept bookings, and only the admin sees it; the owner's report is per department and never shows another company's data.
 - **The clinic's decision:** accept and decline (404 for another clinic's owner, 409 twice); declining a paid booking makes it refund_due; cash is refused when the clinic turned it off; an undecided booking is cancelled at its start; `/owner/live` is for owners only.
 - **Search ranking:** stats count paid bookings and ratings; "most booked", "top rated" (Bayesian, unrated last) and "nearest" (no pin last) order correctly; unapproved companies never show.
 - **Reminder:** a confirmed appointment gets one reminder inside the 15-minute window, never twice, and none before it.
 - **Login keeps the booking:** a wrong code keeps the visitor on the code page; the right code holds the chosen time and lands on step 3.
-- **Transaction numbers:** a number already used is refused; a transfer without a receipt image is accepted for review; nothing is confirmed without the admin.
+- **The Whish Pay adapter:** requests carry `channel` / `secret` / `websiteUrl` headers and exactly the payment fields to the two endpoints; answers map to success / failed / pending (anything unknown never pays); a refusal becomes an error; without credentials it never calls out.
 - **Services after a consultation:** not bookable from public pages (direct link → 404); an offer only after a confirmed or completed visit, once, invisible to other patients and companies, with the price kept; booking it in cash confirms it.
 - **Requests and refunds:** approve, reject and withdraw; two requests on the same last time; times released exactly once; a request expires at the start; refunds stay out of settlement and only the admin records them.
 - **Translations:** `en.js` has exactly the keys of `ar.js`.
@@ -322,7 +324,7 @@ approved: the company link and bookings go live and it appears in search
 - **Ownership:** one company per owner, one place per company (no branches), no staff accounts.
 - **Categories** are a fixed list, healthcare first (`COMPANY_CATEGORIES` in `config/constants.js`, names in the locale file).
 - **Map tiles** (without a Google key) come from OpenStreetMap's public servers by default, which are meant for light use only and block requests without a Referer (the tiles send the site's origin; pages send none). Before real traffic, set `MAP_TILE_URL` to a tile provider you have an account with.
-- **Whish Money** is a manual transfer + admin approval until the platform gets Whish Pay merchant credentials (see [Payments](#payments)). The seed uses a **placeholder link**, so set the real one in Admin → Settings.
+- **Whish Pay** is built from community integrations (no public Whish docs) and has not yet been run against Whish's sandbox: check the base URL and fields against Whish's merchant documents (see [Payments](#payments)).
 - **Mocked or untested:** SMS is mocked in development. Twilio is implemented from its REST docs but **not tested against a live account**. Push runs as a mock until the Firebase credentials are set.
 - **Rate limiting** is in memory, which suits one Node process (how shared hosting runs it).
 - **No automated test suite**, as requested; `npm run check` covers the critical flows.
@@ -356,7 +358,7 @@ Hostinger's web hosting and Cloud plans run [Node.js web apps](https://docs.host
    cd ~/domains/DOMAIN/hbuilds/current/nodejs
    /opt/alt/alt-nodejs22/root/usr/bin/node scripts/create-admin.js --email you@example.com --password 'a-long-password'
    ```
-   Then sign in at `/staff/login` and set the real Whish link in Admin → Settings.
+   Then sign in at `/staff/login`. Online payments need the `WHISH_*` values in the settings file (see [Payments](#payments)).
 5. **Cron job** (hPanel → Advanced → Cron Jobs; there is no `crontab` over SSH), every minute:
    `curl -s "https://your-domain/internal/tick?key=CRON_SECRET" > /dev/null`
    This keeps alerts, hold expiry and retries running even when the host pauses an idle app.

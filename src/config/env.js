@@ -59,8 +59,21 @@ const schema = z.object({
   OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
 
   SMS_PROVIDER: z.enum(['mock', 'twilio']).default('mock'),
-  // How bookings are paid (src/integrations/payment). manual = Whish transfer + admin approval.
-  PAYMENT_PROVIDER: z.enum(['manual']).default('manual'),
+  // How bookings are paid online (src/integrations/payment):
+  //   whish = the Whish Pay gateway (WHISH_* below; sandbox first, then the live API)
+  //   mock  = a local stand-in for Whish (development only: pay or fail on a page of this site)
+  // Empty: whish when WHISH_CHANNEL is set, otherwise mock (development) / whish (production).
+  PAYMENT_PROVIDER: z.enum(['whish', 'mock', '']).default(''),
+  // Whish Pay, from Whish's merchant onboarding. The sandbox address is the default; set the live
+  // one (and live credentials) to take real payments. The secret never leaves the server.
+  // Sandbox address as used by community integrations (confirm it in Whish's onboarding documents;
+  // an older Whish spec used https://lb.sandbox.whish.money/itel-service/api).
+  WHISH_BASE_URL: z.string().url().default('https://partner.api.sbx.whish.money/itel-service/api'),
+  WHISH_CHANNEL: z.string().trim().default(''),
+  WHISH_SECRET: z.string().trim().default(''),
+  // The website registered with Whish for these credentials (defaults to APP_URL).
+  WHISH_WEBSITE_URL: z.string().trim().default(''),
+  WHISH_TIMEOUT_MS: z.coerce.number().int().min(2000).max(60000).default(15000),
   TWILIO_ACCOUNT_SID: z.string().optional().default(''),
   TWILIO_AUTH_TOKEN: z.string().optional().default(''),
   TWILIO_FROM: z.string().optional().default(''),
@@ -99,9 +112,18 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+const isProduction = parsed.data.NODE_ENV === 'production';
+const paymentProvider = parsed.data.PAYMENT_PROVIDER || (parsed.data.WHISH_CHANNEL || isProduction ? 'whish' : 'mock');
+if (paymentProvider === 'mock' && isProduction) {
+  console.error('❌ PAYMENT_PROVIDER=mock is for development only: set the WHISH_* values.');
+  process.exit(1);
+}
+
 export const env = {
   ...parsed.data,
-  isProduction: parsed.data.NODE_ENV === 'production',
+  isProduction,
+  paymentProvider,
+  whishWebsiteUrl: parsed.data.WHISH_WEBSITE_URL || parsed.data.APP_URL,
   // Origin(s) of the map tiles, allowed as images by the Content-Security-Policy.
   mapTileOrigins: tileOrigins(parsed.data.MAP_TILE_URL),
   // Real FCM is used only when the server credentials are present; otherwise the dev mock.

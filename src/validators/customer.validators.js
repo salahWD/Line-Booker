@@ -30,10 +30,6 @@ export const slotQuery = z.object({
   slot: z.coerce.number().int().min(1).max(2_147_483_647).optional().catch(undefined),
 });
 
-export const transfer = z.object({
-  transactionRef: z.string().trim().min(3, 'validation.transactionRef').max(80),
-});
-
 export const note = z.object({ body: requiredText(1000) });
 
 export const review = z.object({ rating: int(1, 5), comment: optionalText(1000) });

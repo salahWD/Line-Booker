@@ -12,6 +12,7 @@ import { jobRuns } from '../models/schema/index.js';
 import { affected } from '../models/db-helpers.js';
 import { sendDue } from '../services/notification.service.js';
 import { expireDueHolds, expireUndecided, sendDueReminders } from '../services/appointment.service.js';
+import { checkPendingPayments } from '../services/payment.service.js';
 import { expireStale as expireStaleRequests } from '../services/change-request.service.js';
 import { dayClose, hourlyCleanup } from '../services/maintenance.service.js';
 import { refreshStats } from '../models/business.model.js';
@@ -26,6 +27,7 @@ const TASKS = [
     everyMs: TICK_MS,
     run: async () => {
       await sendDue(); // notifications to retry (and ones whose sender died)
+      await checkPendingPayments(); // Whish payments whose callback never came (before holds expire)
       await expireDueHolds(); // unpaid appointment holds whose time is up
       await expireUndecided(); // new bookings the clinic did not accept before their start (refund if paid)
       await sendDueReminders(); // the reminder 15 minutes before each appointment
