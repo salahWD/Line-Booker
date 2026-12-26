@@ -63,7 +63,9 @@ const schema = z.object({
   //   whish = the Whish Pay gateway (WHISH_* below; sandbox first, then the live API)
   //   mock  = a local stand-in for Whish (development only: pay or fail on a page of this site)
   // Empty: whish when WHISH_CHANNEL is set, otherwise mock (development) / whish (production).
-  PAYMENT_PROVIDER: z.enum(['whish', 'mock', '']).default(''),
+  // 'manual' (the removed manual transfer) is still in older settings files: it means "choose".
+  PAYMENT_PROVIDER: z.enum(['whish', 'mock', 'manual', '']).default('')
+    .transform((v) => (v === 'manual' ? '' : v)),
   // Whish Pay, from Whish's merchant onboarding. The sandbox address is the default; set the live
   // one (and live credentials) to take real payments. The secret never leaves the server.
   // Sandbox address as used by community integrations (confirm it in Whish's onboarding documents;
