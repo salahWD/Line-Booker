@@ -27,7 +27,7 @@ export const RESERVED_SLUGS = new Set([
   'js', 'images', 'icons', 'push', 'plans', 'pricing', 'about', 'help', 'contact', 'terms', 'privacy',
   'search', 'api', 'uploads', 'static', 'assets', 'favicon.ico', 'robots.txt', 'manifest.webmanifest',
   'firebase-messaging-sw.js', 'www', 'mail', 'app', 'dawri', 'business', 'businesses', 'companies',
-  'media', 'map', 'explore', 'services', 'lang', 'offers', 'procedures', 'en', 'ar',
+  'media', 'map', 'explore', 'services', 'lang', 'offers', 'procedures', 'en', 'ar', 'pay',
 ]);
 
 // ── Appointments ──────────────────────────────────────

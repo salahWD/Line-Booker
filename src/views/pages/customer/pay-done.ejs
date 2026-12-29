@@ -1,0 +1,6 @@
+<%# Whish sent its frame back to the site: the whole window goes to the booking (js/frame.js). %>
+<div class="mx-auto max-w-sm py-8 text-center" data-top-go="<%= next %>">
+  <span class="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-gold/10 text-gold"><%- icon('hourglass', 'size-6') %></span>
+  <p class="font-semibold"><%= t('payment.checking') %></p>
+  <a class="btn btn-secondary mt-5" href="<%= next %>" target="_top"><%= t('payment.continue') %></a>
+</div>

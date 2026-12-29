@@ -1,89 +1,124 @@
 <%#
   Booking, step 3: how to pay. The time is held until the countdown ends.
+  Side: what is booked, the price and the hold. Panel: the payment method.
+  • Whish: Whish's payment page opens INSIDE the panel (a frame; js/components/whishPay.js), and
+    the page asks /pay/status until Whish's status API answers (payment.service). Without
+    JavaScript the form posts and the browser goes to Whish's page instead.
   • Cash at the clinic (when the clinic accepts it): one button, the booking goes to the clinic.
-  • Online: Whish Pay. The patient pays on Whish's page and comes back; Whish's status API decides
-    (payment.service). A link allows one try: while one is open, the button waits (retryAt).
 %>
-<% const tz = view.timezone; const gw = checkout.gateway; %>
-<div class="mx-auto max-w-2xl">
+<% const tz = view.timezone; const gw = checkout.gateway; const base = `/me/appointments/${a.reference}`; %>
+<div class="mx-auto max-w-5xl">
   <%- include('../../partials/book-company', { business: { slug: view.businessSlug, name: view.businessName }, logo }) %>
   <%- include('../../partials/book-steps', { steps }) %>
 
   <h1 class="page-title"><%= t('book.payTitle') %></h1>
   <p class="mb-5 mt-1.5 text-sm leading-6 text-muted"><%= t(acceptCash ? 'book.payLeadChoice' : 'book.payLead') %></p>
 
-  <% if (a.holdExpiresAt) { %>
-    <div class="alert alert-warning mb-5" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
-      <%- icon('hourglass') %>
-      <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
-    </div>
-  <% } %>
-
-  <section class="mb-5 rounded-[var(--radius-card)] border border-line bg-surface px-5 py-4" aria-labelledby="summary-title">
-    <h2 id="summary-title" class="sr-only"><%= t('book.summary') %></h2>
-    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
-      <div class="col-span-2 sm:col-span-2">
-        <dt class="text-muted"><%= a.offerId ? t('common.service') : t('common.department') %></dt>
-        <dd class="mt-0.5 font-semibold"><%= a.serviceName || view.departmentName %></dd>
-      </div>
-      <div>
-        <dt class="text-muted"><%= t('book.dayLabel') %></dt>
-        <dd class="mt-0.5 font-semibold"><%= fmt.date(a.localDate, tz) %></dd>
-      </div>
-      <div>
-        <dt class="text-muted"><%= t('book.timeLabel') %></dt>
-        <dd class="num mt-0.5 font-semibold"><%= fmt.hhmm(a.localTime) %></dd>
-      </div>
-    </dl>
-  </section>
-
-  <% if (acceptCash) { %>
-    <section class="card mb-5 sm:p-6" aria-labelledby="cash-title">
-      <div class="flex items-start gap-4">
-        <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold"><%- icon('banknote', 'size-5') %></span>
-        <div class="min-w-0 flex-1">
-          <h2 id="cash-title" class="section-title"><%= t('book.cashTitle') %></h2>
-          <p class="mt-1 text-sm leading-6 text-muted"><%= t(a.offerId ? 'book.cashLeadService' : 'book.cashLead', { amount: checkout.amount }) %></p>
+  <%# Phones: summary, payment, notes. Wide screens: summary and notes beside the payment panel. %>
+  <div class="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8">
+    <aside class="space-y-4 lg:col-start-1 lg:row-start-1" aria-labelledby="summary-title">
+      <% if (a.holdExpiresAt) { %>
+        <div class="alert alert-warning" x-data="countdown" data-until="<%= new Date(a.holdExpiresAt).toISOString() %>">
+          <%- icon('hourglass') %>
+          <p class="flex-1"><%= t('appointment.holdExpiresIn') %> <strong class="num" x-text="clock"></strong></p>
         </div>
+      <% } %>
+
+      <section class="rounded-[var(--radius-card)] border border-line bg-surface px-5 py-4">
+        <h2 id="summary-title" class="sr-only"><%= t('book.summary') %></h2>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <div class="col-span-2">
+            <dt class="text-muted"><%= a.offerId ? t('common.service') : t('common.department') %></dt>
+            <dd class="mt-0.5 font-semibold" dir="auto"><%= a.serviceName || view.departmentName %></dd>
+          </div>
+          <div>
+            <dt class="text-muted"><%= t('book.dayLabel') %></dt>
+            <dd class="mt-0.5 font-semibold"><%= fmt.date(a.localDate, tz) %></dd>
+          </div>
+          <div>
+            <dt class="text-muted"><%= t('book.timeLabel') %></dt>
+            <dd class="num mt-0.5 font-semibold"><%= fmt.hhmm(a.localTime) %></dd>
+          </div>
+        </dl>
+        <div class="pay-total mt-4 border-t border-line pt-4">
+          <span class="text-sm text-muted"><%= checkout.priceLabel %></span>
+          <span class="num font-display text-3xl font-semibold text-gold"><%= checkout.amount %></span>
+        </div>
+      </section>
+    </aside>
+
+    <section class="card space-y-5 sm:p-6 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-labelledby="method-title"
+      x-data="whishPay"
+      data-start="<%= base %>/pay/whish"
+      data-status="<%= base %>/pay/status"
+      data-return="<%= base %>/pay/return"
+      data-method="<%= gw.ready || !acceptCash ? 'whish' : 'cash' %>"
+      <% if (checkout.open) { %>data-open-url="<%= checkout.open.url %>" data-open-pid="<%= checkout.open.pid %>"<% } %>>
+      <h2 id="method-title" class="section-title"><%= t('payment.methodTitle') %></h2>
+
+      <% if (acceptCash) { %>
+        <div class="pay-methods" role="group" aria-label="<%= t('payment.methodTitle') %>">
+          <button type="button" class="pay-method" @click="choose('whish')" :aria-pressed="method === 'whish'" aria-pressed="true"><%- icon('wallet') %><%= t('payment.methodWhish') %></button>
+          <button type="button" class="pay-method" @click="choose('cash')" :aria-pressed="method === 'cash'" aria-pressed="false"><%- icon('banknote') %><%= t('payment.methodCash') %></button>
+        </div>
+      <% } %>
+
+      <div class="space-y-4" x-show="method === 'whish'">
+        <% if (!gw.ready) { %>
+          <p class="alert alert-warning"><%- icon('alert') %><span><%= t('payment.gatewayUnavailable') %></span></p>
+        <% } else if (checkout.retryAt && !checkout.open) { %>
+          <div class="alert alert-info"><%- icon('hourglass') %><span><%= t('payment.inProgress') %></span></div>
+          <form method="post" action="<%= base %>/pay/check">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-secondary btn-lg w-full"><%- icon('search') %><%= t('payment.checkAgain') %></button>
+          </form>
+        <% } else { %>
+          <form method="post" action="<%= base %>/pay/whish" class="space-y-4" @submit.prevent="start" x-show="phase === 'idle' || phase === 'starting'">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <p class="text-sm leading-7 text-ink-2"><%= t('payment.onlineHowTo') %></p>
+            <p class="alert alert-error" x-show="error" x-cloak><%- icon('alert') %><span x-text="error"></span></p>
+            <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="phase === 'starting'">
+              <%- icon('wallet') %>
+              <span x-show="phase !== 'starting'"><%= t('payment.payWithWhish') %> · <span class="num"><%= checkout.amount %></span></span>
+              <span x-show="phase === 'starting'" x-cloak><%= t('payment.opening') %></span>
+            </button>
+          </form>
+
+          <%# The frame is made by the script (Alpine's CSP build may not bind attributes of an iframe). %>
+          <div class="space-y-3" x-show="frameUrl" x-cloak>
+            <div x-ref="frameBox" data-title="<%= t('payment.frameTitle') %>"></div>
+            <p class="flex items-start gap-2 text-sm leading-6 text-muted" x-show="phase === 'open'"><%- icon('hourglass', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('payment.frameWaiting') %></span></p>
+            <a class="link text-sm" :href="frameUrl" target="_blank" rel="noopener" x-show="phase === 'open'"><%= t('payment.openInWindow') %></a>
+          </div>
+
+          <div class="alert alert-success" x-show="phase === 'done'" x-cloak><%- icon('check') %><span><%= t('payment.doneOpening') %></span></div>
+          <div class="space-y-3" x-show="phase === 'failed'" x-cloak>
+            <p class="alert alert-error"><%- icon('alert') %><span><%= t('payment.failed') %></span></p>
+            <button type="button" class="btn btn-primary btn-lg w-full" @click="retry"><%- icon('wallet') %><%= t('payment.tryAgain') %></button>
+          </div>
+        <% } %>
+        <p class="hint flex items-start gap-1.5"><%- icon('shield', 'mt-0.5 size-4 shrink-0') %><%= t('payment.secure') %></p>
+        <% if (gw.test) { %><p class="hint flex items-center gap-1.5"><%- icon('flask', 'size-4') %><%= t('payment.testMode') %></p><% } %>
       </div>
-      <form method="post" action="/me/appointments/<%= a.reference %>/cash" class="mt-4">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-secondary btn-lg w-full"><%- icon('check') %><%= t('book.cashButton') %></button>
-      </form>
+
+      <% if (acceptCash) { %>
+        <div class="space-y-4" x-show="method === 'cash'" x-cloak>
+          <p class="text-sm leading-7 text-ink-2"><%= t(a.offerId ? 'book.cashLeadService' : 'book.cashLead', { amount: checkout.amount }) %></p>
+          <form method="post" action="<%= base %>/cash">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-secondary btn-lg w-full"><%- icon('check') %><%= t('book.cashButton') %></button>
+          </form>
+        </div>
+      <% } %>
     </section>
-    <h2 class="mb-3 flex items-center gap-3 text-sm font-semibold text-muted"><span class="h-px flex-1 bg-line"></span><%= t('book.orPayOnline') %><span class="h-px flex-1 bg-line"></span></h2>
-  <% } %>
 
-  <section class="card space-y-5 border-gold/30 sm:p-6" aria-labelledby="online-title">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h2 id="online-title" class="section-title"><%= t('payment.onlineTitle') %></h2>
-        <p class="mt-1 text-sm text-muted"><%= checkout.priceLabel %></p>
-      </div>
-      <p class="num font-display text-4xl font-semibold text-gold"><%= checkout.amount %></p>
+    <div class="space-y-2 lg:col-start-1 lg:row-start-2">
+      <p class="flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('shield', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t(a.offerId ? 'book.afterPayService' : 'book.afterPay') %></span></p>
+      <p class="flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('bell', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
+      <p class="flex flex-wrap items-center justify-between gap-2 text-sm text-faint">
+        <span><%= t('book.payLater') %></span>
+        <a href="<%= base %>" class="link"><%= t('book.viewBooking') %></a>
+      </p>
     </div>
-    <p class="text-sm leading-7 text-ink-2"><%= t('payment.onlineHowTo') %></p>
-    <% if (!gw.ready) { %>
-      <p class="alert alert-warning"><%- icon('alert') %><span><%= t('payment.gatewayUnavailable') %></span></p>
-    <% } else if (checkout.retryAt) { %>
-      <div class="alert alert-info"><%- icon('hourglass') %><span><%= t('payment.inProgress') %></span></div>
-      <form method="post" action="/me/appointments/<%= a.reference %>/pay/check">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-secondary btn-lg w-full"><%- icon('search') %><%= t('payment.checkAgain') %></button>
-      </form>
-    <% } else { %>
-      <form method="post" action="/me/appointments/<%= a.reference %>/pay/whish">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-primary btn-lg w-full"><%- icon('wallet') %><%= t('payment.payWithWhish') %></button>
-      </form>
-    <% } %>
-    <% if (gw.test) { %><p class="hint flex items-center gap-1.5"><%- icon('flask', 'size-4') %><%= t('payment.testMode') %></p><% } %>
-  </section>
-
-  <p class="mt-4 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('shield', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t(a.offerId ? 'book.afterPayService' : 'book.afterPay') %></span></p>
-  <p class="mt-1 flex items-start gap-2 text-sm leading-6 text-muted"><%- icon('bell', 'mt-1 size-4 shrink-0 text-gold') %><span><%= t('appointment.reminderHint', { minutes: reminderMinutes }) %></span></p>
-  <p class="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-faint">
-    <span><%= t('book.payLater') %></span>
-    <a href="/me/appointments/<%= a.reference %>" class="link"><%= t('book.viewBooking') %></a>
-  </p>
+  </div>
 </div>

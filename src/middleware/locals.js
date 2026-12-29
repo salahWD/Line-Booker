@@ -26,7 +26,7 @@ export function locals(req, res, next) {
   res.locals.currentUrl = req.method === 'GET' ? req.originalUrl : req.path;
   res.locals.csrfToken = ensureCsrfToken(req);
   res.locals.isDev = !env.isProduction;
-  res.locals.mockNotifications = !env.isProduction && (env.SMS_PROVIDER === 'mock' || env.pushProvider === 'mock');
+  res.locals.mockNotifications = !env.isProduction && env.SMS_PROVIDER === 'mock'; // real SMS: no test inbox
   res.locals.clientStrings = safeJson({ ...messagesFor('ar').client, ...messagesFor(lang).client });
   res.locals.safeJson = safeJson;
   res.locals.timezone = env.DEFAULT_TIMEZONE;

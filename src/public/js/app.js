@@ -3,9 +3,11 @@
 import Alpine from '/vendor/alpine/module.esm.js';
 import { t } from './lib/i18n.js';
 import reportCharts from './components/reportCharts.js';
+import whishPay from './components/whishPay.js';
 import { countdown, copyText, hoursEditor, devInbox, profileTabs, servicePrice, pushOptIn, offerForm } from './components/small.js';
 
 Alpine.data('reportCharts', reportCharts);
+Alpine.data('whishPay', whishPay);
 Alpine.data('countdown', countdown);
 Alpine.data('copyText', copyText);
 Alpine.data('hoursEditor', hoursEditor);

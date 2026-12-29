@@ -4,8 +4,17 @@ import { env } from '../../config/env.js';
 import { mockPushProvider } from './mock.provider.js';
 import { fcmPushProvider } from './fcm.provider.js';
 
+// No push configured while SMS is real: every push "fails", so the alert falls back to SMS.
+const noPushProvider = {
+  name: 'none',
+  async send() {
+    return { ok: false, error: 'push not configured' };
+  },
+};
+
 export function getPushProvider() {
-  return env.pushProvider === 'fcm' ? fcmPushProvider : mockPushProvider;
+  if (env.pushProvider === 'fcm') return fcmPushProvider;
+  return env.pushProvider === 'mock' ? mockPushProvider : noPushProvider;
 }
 
 /** Public Firebase web config for the browser (null when push runs in mock mode). */

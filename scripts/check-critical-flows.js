@@ -182,8 +182,8 @@ function browser(base) {
   const cookies = new Map();
   return {
     cookies,
-    async request(path, { method = 'GET', form, referer } = {}) {
-      const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
+    async request(path, { method = 'GET', form, referer, headers: extra = {} } = {}) {
+      const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; '), ...extra };
       if (referer) headers.referer = base + referer; // a browser sends the page the form was on
       let body;
       if (form) {
@@ -201,7 +201,7 @@ function browser(base) {
         const id = decodeURIComponent(sid).replace(/^s:/, '').replace(/\.[^.]*$/, '');
         if (!created.sessions.includes(id)) created.sessions.push(id);
       }
-      return { status: res.status, location: res.headers.get('location'), html: await res.text() };
+      return { status: res.status, location: res.headers.get('location'), headers: res.headers, html: await res.text() };
     },
   };
 }
@@ -471,8 +471,11 @@ try {
     await rejectsWith(payments.handleCallback(attempt.externalId, payments.callbackToken(attempt.externalId + 1)), 404);
     assert.equal((await appointmentModel.findById(sample.id)).paymentStatus, 'unpaid');
   });
-  await check('while its Whish link is open, paying again or choosing cash is refused (400)', async () => {
-    await rejectsWith(payments.startOnlinePayment(customers[0], sample.reference), 400);
+  await check('while its Whish link is open, paying again reopens the same Whish page (no second try) and cash is refused (400)', async () => {
+    const again = await payments.startOnlinePayment(customers[0], sample.reference);
+    assert.equal(String(again.externalId), String(attempt.externalId), 'the same attempt');
+    const rows = await query('select count(*) as n from payments where appointment_id = ?', [sample.id]);
+    assert.equal(Number(rows[0].n), 1, 'no second attempt');
     await rejectsWith(appointments.chooseCash(customers[0], sample.reference), 400);
   });
   await check("another customer can't check or pay someone else's booking (404)", async () => {
@@ -693,24 +696,49 @@ try {
       assert.equal(row.status, 'held');
       payPath = done.location;
     });
-    await check("HTTP: step 3 offers cash and Whish; paying on Whish's page and coming back sends the booking to the clinic", async () => {
+    await check("HTTP: step 3 offers cash and Whish; Whish's page opens inside the pay page, and paying there sends the booking to the clinic", async () => {
       const pay = await visitor.request(payPath);
       assert.equal(pay.status, 200);
       assert.ok(pay.html.includes('x-data="countdown"'), 'hold countdown');
       assert.ok(pay.html.includes(`action="${payPath.replace(/\/pay$/, '/cash')}"`), 'cash choice');
+      assert.ok(pay.html.includes('x-data="whishPay"'), 'the Whish panel');
       assert.ok(!pay.html.includes('transactionRef'), 'no transfer form any more');
+      assert.match(pay.headers.get('content-security-policy'), /frame-src 'self'[^;]*whish\.money/, "Whish's page may be framed");
       const reference = payPath.split('/')[3];
+      // Without JavaScript: the form posts and a hand-over page sends the browser to Whish.
       const go = await visitor.request(`${payPath}/whish`, { method: 'POST', form: { _csrf: csrfOf(pay.html) } });
       assert.equal(go.status, 200, 'a hand-over page, not a redirect (CSP form-action)');
       const whishUrl = go.html.match(/data-go-to="([^"]+)"/)?.[1];
       assert.ok(whishUrl, 'Whish page link');
+      // With JavaScript: the same try comes back as JSON for the frame; the page shows it again on reload.
+      const json = { accept: 'application/json', 'x-csrf-token': csrfOf(pay.html) };
+      const started = await visitor.request(`${payPath}/whish`, { method: 'POST', headers: json });
+      assert.equal(started.status, 200);
+      const { url, pid } = JSON.parse(started.html);
+      assert.equal(url, whishUrl, 'the open try, not a second one');
+      assert.ok((await visitor.request(payPath)).html.includes(`data-open-pid="${pid}"`), 'reload shows the frame again');
+      const asked = await visitor.request(`${payPath}/status?pid=${pid}`, { headers: { accept: 'application/json' } });
+      assert.equal(JSON.parse(asked.html).status, 'pending');
       const page = await visitor.request(new URL(whishUrl).pathname);
       assert.equal(page.status, 200);
+      assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'self'/, 'shown in our frame');
       const paid = await visitor.request(new URL(whishUrl).pathname, { method: 'POST', form: { _csrf: csrfOf(page.html), outcome: 'success' } });
       assert.equal(paid.status, 303);
-      const back = new URL(paid.location);
-      assert.equal(back.pathname, `${payPath}/return`);
-      const done = await visitor.request(back.pathname + back.search);
+      const framed = new URL(paid.location);
+      assert.equal(framed.pathname, '/pay/done', 'Whish sends the frame back to the site');
+      const handOver = await browser(base).request(framed.pathname + framed.search); // no session
+      assert.equal(handOver.status, 200, 'works without the session (a frame after a cross-site redirect)');
+      assert.match(handOver.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+      const next = handOver.html.match(/data-top-go="([^"]+)"/)?.[1];
+      assert.equal(next, `${payPath}/return?pid=${pid}`);
+      // The page asks every few seconds; Whish's status API is asked at most once per 3 s.
+      let answer = 'pending';
+      for (let i = 0; i < 12 && answer === 'pending'; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        answer = JSON.parse((await visitor.request(`${payPath}/status?pid=${pid}`, { headers: { accept: 'application/json' } })).html).status;
+      }
+      assert.equal(answer, 'success');
+      const done = await visitor.request(next);
       assert.equal(done.status, 302);
       assert.equal(done.location, `/me/appointments/${reference}`);
       const [row] = await query('select status, payment_status, payment_method, customer_id from appointments where reference = ?', [reference]);

@@ -423,6 +423,41 @@
   .p-panel { padding-top: 1.5rem; }
   .p-panel[hidden] { display: none; }
 
+  /* ── Pay step: the payment panel (Whish's page in a frame, or cash) ── */
+  .pay-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  .pay-method {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3.25rem;
+    padding: 0.625rem 0.75rem;
+    border: 1.5px solid var(--color-line);
+    border-radius: 0.875rem;
+    background: var(--color-surface);
+    font-weight: 600;
+    color: var(--color-ink-2);
+    transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
+  }
+  .pay-method .l-icon { width: 1.15rem; height: 1.15rem; }
+  .pay-method:hover { border-color: color-mix(in srgb, var(--color-gold) 45%, var(--color-line)); }
+  .pay-method[aria-pressed="true"] {
+    border-color: var(--color-gold);
+    background: color-mix(in srgb, var(--color-gold) 6%, var(--color-surface));
+    color: var(--color-gold-hi);
+  }
+  .pay-method:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  .pay-frame {
+    display: block;
+    width: 100%;
+    height: min(42rem, 78dvh);
+    min-height: 32rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-surface);
+  }
+  .pay-total { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+
   /* Photos: the square grid of a social profile. */
   .p-photos {
     display: grid;

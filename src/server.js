@@ -19,6 +19,7 @@ const server = http.createServer((req, res) => {
 server.listen(env.PORT, () => {
   logger.info(`${env.APP_NAME} is running on ${env.APP_URL} (port ${env.PORT}, ${env.NODE_ENV})`);
   if (env.SMS_PROVIDER === 'mock') logger.warn('SMS provider: MOCK — no real SMS is sent. See /dev/notifications');
+  else logger.info(`SMS provider: ${env.SMS_PROVIDER} (real SMS; /dev/notifications is closed)`);
   if (env.pushProvider === 'mock') logger.warn('Push provider: MOCK — set FIREBASE_* env vars for real push notifications.');
   if (!env.RUN_JOBS && !env.CRON_SECRET) logger.warn('RUN_JOBS=false and no CRON_SECRET: background jobs will not run.');
 });

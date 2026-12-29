@@ -3,8 +3,10 @@
 //
 // • The money goes to the PLATFORM's Whish merchant account; the admin settles each company's
 //   share minus the commission later (settlement report).
-// • "Pay with Whish" creates a payment attempt (a `payments` row with a new external id) and sends
-//   the patient to Whish's payment page. The hold is stretched so Whish's answer arrives in time.
+// • "Pay with Whish" creates a payment attempt (a `payments` row with a new external id) and shows
+//   Whish's payment page INSIDE the pay page (a frame; the patient never leaves the site). The page
+//   asks /pay/status until the answer comes. When Whish sends the frame back to the site (/pay/done),
+//   that page hands the whole window to /pay/return. The hold is stretched so the answer arrives in time.
 // • A booking is paid ONLY when Whish's status API answers "success" (verify). Whish's callback, the
 //   patient coming back to the site and the job sweep are three ways of asking; none is proof alone.
 // • Paid, a consultation goes to the clinic to accept (pending); a service the doctor offered is
@@ -54,8 +56,9 @@ export function validCallbackToken(externalId, token) {
 
 const callbackUrl = (externalId, result) =>
   notifications.absoluteUrl(`/webhooks/payment/whish?ref=${externalId}&token=${callbackToken(externalId)}&result=${result}`);
+// Public: loaded inside the frame, where the session cookie may not be sent (a cross-site redirect).
 const returnUrl = (reference, externalId, result) =>
-  notifications.absoluteUrl(`/me/appointments/${reference}/pay/return?pid=${externalId}&result=${result}`);
+  notifications.absoluteUrl(`/pay/done?ref=${reference}&pid=${externalId}&result=${result}`);
 
 const inProgress = (payment) => payment && payment.status === 'pending' && Date.now() - new Date(payment.createdAt).getTime() < LINK_TTL_MS;
 
@@ -71,6 +74,8 @@ export async function checkout(detail) {
     holdExpiresAt: a.holdExpiresAt,
     gateway: gatewayInfo(),
     retryAt: inProgress(pending) ? new Date(new Date(pending.createdAt).getTime() + LINK_TTL_MS) : null,
+    // A try still open: the page shows its Whish frame again (a reload, or back from another page).
+    open: inProgress(pending) && pending.collectUrl ? { url: pending.collectUrl, pid: String(pending.externalId) } : null,
   };
 }
 
@@ -96,13 +101,18 @@ export async function startOnlinePayment(customer, reference) {
   if (earlier) {
     const status = await verify(earlier);
     if (status === 'success') return { paid: true };
-    if (status === 'pending' && inProgress(earlier)) throw badRequest(t('payment.inProgress'));
+    if (status === 'pending' && inProgress(earlier)) {
+      if (earlier.collectUrl) return { url: earlier.collectUrl, externalId: earlier.externalId, holdExpiresAt: a.holdExpiresAt };
+      throw badRequest(t('payment.inProgress'));
+    }
   }
 
   const externalId = newExternalId();
+  let holdExpiresAt = a.holdExpiresAt;
   const payment = await transaction(async (tx) => {
     const until = new Date(Date.now() + HOLD_GRACE_MS);
     if (a.holdExpiresAt && new Date(a.holdExpiresAt) < until) {
+      holdExpiresAt = until;
       const held = await appointmentModel.transition(a.id, { from: ['held'], paymentFrom: ['unpaid'] }, { holdExpiresAt: until }, tx);
       if (!held) throw conflict(t('payment.cannotPay'));
     }
@@ -126,7 +136,7 @@ export async function startOnlinePayment(customer, reference) {
       failureRedirectUrl: returnUrl(a.reference, externalId, 'failure'),
     });
     await paymentModel.update(payment.id, { collectUrl: url });
-    return { url };
+    return { url, externalId, holdExpiresAt };
   } catch (err) {
     logger.warn(`Payment ${externalId} could not start: ${err.message}`);
     await paymentModel.resolve(payment.id, 'failed', { lastError: String(err.message).slice(0, 255) });
@@ -212,7 +222,7 @@ export async function handleCallback(externalId, token) {
 }
 
 /** The patient is back from Whish's page (or pressed "check again"): ask, then say what happened. */
-export async function checkForCustomer(customer, reference, externalId = null) {
+export async function checkForCustomer(customer, reference, externalId = null, { minGapMs = 0 } = {}) {
   const { appointment: a } = await payableDetail(customer, reference);
   const payment = externalId ? await paymentModel.findByExternalId(externalId) : await paymentModel.latestPending(a.id);
   if (externalId && (!payment || payment.appointmentId !== a.id)) throw notFound();
@@ -221,7 +231,9 @@ export async function checkForCustomer(customer, reference, externalId = null) {
     const after = await appointmentModel.findById(a.id);
     return { status: after.paymentStatus === 'confirmed' ? 'success' : 'none', appointment: after };
   }
-  const status = await verify(payment);
+  // The pay page asks every few seconds: Whish's status API is asked at most once per minGapMs.
+  const recent = minGapMs && payment.status === 'pending' && payment.checkedAt && Date.now() - new Date(payment.checkedAt).getTime() < minGapMs;
+  const status = recent ? 'pending' : await verify(payment);
   return { status, appointment: await appointmentModel.findById(a.id) };
 }
 

@@ -6,14 +6,20 @@ import { enablePush, pushSupported, registerServiceWorker } from '../lib/push.js
 /**
  * Countdown. Either data-seconds="60" (counts down from N) or data-until="ISO date".
  * Exposes `remaining` (seconds) and `clock` (mm:ss). Reloads the page when it reaches 0
- * if data-until is used (e.g. an appointment hold expiring).
+ * if data-until is used (e.g. an appointment hold expiring). A "hold-extended" window event (detail:
+ * ISO date) moves the end, e.g. when a Whish payment starts and the hold is stretched.
  */
 export const countdown = () => ({
   remaining: 0,
   clock: '',
   init() {
     const { seconds, until } = this.$el.dataset;
-    const end = until ? new Date(until).getTime() : Date.now() + Number(seconds || 0) * 1000;
+    let end = until ? new Date(until).getTime() : Date.now() + Number(seconds || 0) * 1000;
+    this.onExtend = (event) => {
+      const later = new Date(event.detail).getTime();
+      if (until && later > end) end = later;
+    };
+    window.addEventListener('hold-extended', this.onExtend);
     const tick = () => {
       const ms = end - Date.now();
       this.remaining = Math.max(0, Math.ceil(ms / 1000));
@@ -28,6 +34,7 @@ export const countdown = () => ({
   },
   destroy() {
     clearInterval(this.timer);
+    window.removeEventListener('hold-extended', this.onExtend);
   },
 });
 

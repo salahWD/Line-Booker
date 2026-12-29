@@ -8,17 +8,20 @@ import { getPaymentProvider } from '../integrations/payment/index.js';
 import { formatMoney } from '../utils/money.js';
 import { logger } from '../utils/logger.js';
 import { notFound } from '../utils/errors.js';
+import { allowSameOriginFrame } from '../utils/http.js';
 import { tick } from '../jobs/index.js';
 import { t } from '../locales/index.js';
 
-/** DEVELOPMENT ONLY: shows the messages the mock providers "sent" (including OTP codes). */
+/** DEVELOPMENT ONLY, and only while SMS is mocked: the messages the mock providers "sent" (OTP codes). */
+const devInboxOpen = () => !env.isProduction && env.SMS_PROVIDER === 'mock';
+
 export function devInbox(req, res) {
-  if (env.isProduction) throw notFound();
+  if (!devInboxOpen()) throw notFound();
   res.render('pages/dev/notifications', { title: t('dev.title'), messages: readDevInbox() });
 }
 
 export function devInboxJson(req, res) {
-  if (env.isProduction) throw notFound();
+  if (!devInboxOpen()) throw notFound();
   res.json({ messages: readDevInbox().slice(0, 20) });
 }
 
@@ -44,7 +47,8 @@ export function devWhishPage(req, res) {
   if (env.isProduction || provider.id !== 'mock') throw notFound();
   const payment = provider.find(req.params.externalId);
   if (!payment) throw notFound();
-  res.render('pages/dev/whish', { title: t('dev.whishTitle'), payment, amount: formatMoney(payment.amount, payment.currency), externalId: req.params.externalId });
+  allowSameOriginFrame(res); // shown inside the pay page's frame, like Whish's page
+  res.render('pages/dev/whish', { layout: 'layouts/frame', title: t('dev.whishTitle'), payment, amount: formatMoney(payment.amount, payment.currency), externalId: req.params.externalId });
 }
 
 export function devWhishSettle(req, res) {

@@ -86,6 +86,8 @@ app.use(
         workerSrc: ["'self'"],
         manifestSrc: ["'self'"],
         objectSrc: ["'none'"],
+        // The pay page shows Whish's payment page in a frame (and the local stand-in, 'self').
+        frameSrc: ["'self'", ...env.whishFrameOrigins],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],

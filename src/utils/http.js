@@ -5,6 +5,16 @@ export function wantsJson(req) {
   return req.xhr || req.get('accept')?.includes('application/json') || req.is('application/json') === 'application/json';
 }
 
+/**
+ * Lets this one page be shown in a frame of our own pages (the Whish frame of the pay page loads
+ * /pay/done, and the local Whish stand-in). Every other page refuses frames (frame-ancestors 'none').
+ */
+export function allowSameOriginFrame(res) {
+  const csp = res.getHeader('Content-Security-Policy');
+  if (typeof csp === 'string') res.setHeader('Content-Security-Policy', csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+}
+
 /** Same-site "back" URL from the Referer header (never redirects to another site). */
 export function backUrl(req, fallback = '/') {
   const referer = req.get('referer');

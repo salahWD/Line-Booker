@@ -17,6 +17,8 @@ customerRoutes.get('/me/appointments/:ref/pay', requireCustomer, me.payPage); //
 customerRoutes.post('/me/appointments/:ref/pay/whish', requireCustomer, bookingLimiter, me.payOnline); // → Whish's page
 customerRoutes.get('/me/appointments/:ref/pay/return', requireCustomer, me.payReturn); // back from Whish
 customerRoutes.post('/me/appointments/:ref/pay/check', requireCustomer, me.payCheck); // "check again"
+customerRoutes.get('/me/appointments/:ref/pay/status', requireCustomer, me.payStatus); // asked while Whish's frame is open
+customerRoutes.get('/pay/done', me.payDone); // Whish's frame comes back here (public), hands the window to /pay/return
 customerRoutes.post('/me/appointments/:ref/cash', requireCustomer, me.chooseCash); // pay at the clinic instead
 
 // My area

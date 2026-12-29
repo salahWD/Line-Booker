@@ -1,0 +1,19 @@
+<%#
+  Pages shown INSIDE the pay page's Whish frame: /pay/done (Whish sends the frame back here) and the
+  local stand-in for Whish's page. No header or footer; js/frame.js hands the whole window over.
+%>
+<!doctype html>
+<html lang="<%= lang %>" dir="<%= dir %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= typeof title !== 'undefined' && title ? `${title} · ${appName}` : appName %></title>
+  <meta name="robots" content="noindex">
+  <meta name="csrf-token" content="<%= csrfToken %>">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/frame.js"></script>
+</head>
+<body class="min-h-dvh bg-bg">
+  <main class="px-4 py-6 sm:px-6"><%- body %></main>
+</body>
+</html>

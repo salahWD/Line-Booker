@@ -14,6 +14,7 @@ import { env } from '../config/env.js';
 import { mediaUrl } from '../middleware/media.js';
 import { firebaseWebConfig } from '../integrations/push/index.js';
 import { t } from '../locales/index.js';
+import { wantsJson, allowSameOriginFrame } from '../utils/http.js';
 
 export async function dashboard(req, res) {
   const [list, openOffers] = await Promise.all([appointments.listForCustomer(req.user), offers.openForCustomer(req.user)]);
@@ -88,6 +89,11 @@ export async function payPage(req, res) {
 /** Step 3, online: a new payment at Whish Pay, then the patient pays on Whish's page. */
 export async function payOnline(req, res) {
   const result = await payments.startOnlinePayment(req.user, req.params.ref);
+  if (wantsJson(req)) {
+    // The pay page shows Whish's page in its frame (js/components/whishPay.js).
+    if (result.paid) return res.json({ paid: true, next: `/me/appointments/${req.params.ref}/pay/return` });
+    return res.json({ url: result.url, pid: String(result.externalId), holdExpiresAt: result.holdExpiresAt ?? null });
+  }
   if (result.paid) return afterPayment(req, res, 'success');
   // Not a redirect: the CSP's form-action would stop a form from landing on Whish's site.
   res.render('pages/customer/pay-redirect', { title: t('payment.toWhish'), url: result.url });
@@ -98,6 +104,25 @@ export async function payReturn(req, res) {
   const pid = typeof req.query.pid === 'string' ? req.query.pid : null;
   const { status } = await payments.checkForCustomer(req.user, req.params.ref, pid);
   afterPayment(req, res, status);
+}
+
+/** The pay page asks while Whish's page is open: { status: pending | success | failed | none }. */
+export async function payStatus(req, res) {
+  const pid = typeof req.query.pid === 'string' && /^\d{1,20}$/.test(req.query.pid) ? req.query.pid : null;
+  const { status } = await payments.checkForCustomer(req.user, req.params.ref, pid, { minGapMs: 3000 });
+  res.set('Cache-Control', 'no-store').json({ status });
+}
+
+/**
+ * Whish sends its frame back here after the payment (public: the frame may carry no session).
+ * It only hands the whole window to /pay/return, which checks with Whish and says what happened.
+ */
+export function payDone(req, res) {
+  const ref = typeof req.query.ref === 'string' && /^AP-[A-Z2-9]{6}$/.test(req.query.ref) ? req.query.ref : null;
+  const pid = typeof req.query.pid === 'string' && /^\d{1,20}$/.test(req.query.pid) ? req.query.pid : null;
+  const next = ref ? `/me/appointments/${ref}/pay/return${pid ? `?pid=${pid}` : ''}` : '/me';
+  allowSameOriginFrame(res);
+  res.render('pages/customer/pay-done', { layout: 'layouts/frame', title: t('payment.checking'), next });
 }
 
 export async function payCheck(req, res) {

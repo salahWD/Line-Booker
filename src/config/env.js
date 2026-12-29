@@ -58,7 +58,9 @@ const schema = z.object({
   OTP_MAX_PER_HOUR: z.coerce.number().int().min(1).default(5),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
 
-  SMS_PROVIDER: z.enum(['mock', 'twilio']).default('mock'),
+  // twilio = real SMS (TWILIO_* below); mock = nothing is sent, codes appear on /dev/notifications
+  // (development only). Empty: twilio when TWILIO_ACCOUNT_SID is set, otherwise mock.
+  SMS_PROVIDER: z.enum(['mock', 'twilio', '']).default(''),
   // How bookings are paid online (src/integrations/payment):
   //   whish = the Whish Pay gateway (WHISH_* below; sandbox first, then the live API)
   //   mock  = a local stand-in for Whish (development only: pay or fail on a page of this site)
@@ -75,6 +77,9 @@ const schema = z.object({
   WHISH_SECRET: z.string().trim().default(''),
   // The website registered with Whish for these credentials (defaults to APP_URL).
   WHISH_WEBSITE_URL: z.string().trim().default(''),
+  // Where Whish's payment page may be shown in the pay page's frame (Content-Security-Policy
+  // frame-src). Empty: the gateway's own site and whish.money. Comma-separated https origins.
+  WHISH_FRAME_ORIGINS: z.string().optional().default(''),
   WHISH_TIMEOUT_MS: z.coerce.number().int().min(2000).max(60000).default(15000),
   TWILIO_ACCOUNT_SID: z.string().optional().default(''),
   TWILIO_AUTH_TOKEN: z.string().optional().default(''),
@@ -121,13 +126,30 @@ if (paymentProvider === 'mock' && isProduction) {
   process.exit(1);
 }
 
+const twilio = parsed.data;
+const smsProvider = parsed.data.SMS_PROVIDER || (twilio.TWILIO_ACCOUNT_SID ? 'twilio' : 'mock');
+if (smsProvider === 'twilio' && !(twilio.TWILIO_ACCOUNT_SID && twilio.TWILIO_AUTH_TOKEN && twilio.TWILIO_FROM)) {
+  console.error('⚠️  SMS_PROVIDER=twilio needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM: no SMS can be sent.');
+}
+
+function frameOrigins(list, baseUrl) {
+  const given = list.split(',').map((s) => s.trim()).filter((s) => /^https:\/\/[a-z0-9.*-]+(:\d+)?$/i.test(s));
+  if (given.length) return given;
+  const origins = new Set(['https://whish.money', 'https://*.whish.money']);
+  try { origins.add(new URL(baseUrl).origin); } catch { /* default only */ }
+  return [...origins];
+}
+
 export const env = {
   ...parsed.data,
+  SMS_PROVIDER: smsProvider,
   isProduction,
   paymentProvider,
   whishWebsiteUrl: parsed.data.WHISH_WEBSITE_URL || parsed.data.APP_URL,
+  whishFrameOrigins: frameOrigins(parsed.data.WHISH_FRAME_ORIGINS, parsed.data.WHISH_BASE_URL),
   // Origin(s) of the map tiles, allowed as images by the Content-Security-Policy.
   mapTileOrigins: tileOrigins(parsed.data.MAP_TILE_URL),
-  // Real FCM is used only when the server credentials are present; otherwise the dev mock.
-  pushProvider: parsed.data.FIREBASE_PROJECT_ID ? 'fcm' : 'mock',
+  // Real FCM when its server credentials are present. Without them: the dev mock while SMS is mocked
+  // too; with real SMS, no push at all, so every alert goes by SMS (a mock "delivery" would swallow it).
+  pushProvider: parsed.data.FIREBASE_PROJECT_ID ? 'fcm' : smsProvider === 'mock' ? 'mock' : 'none',
 };
