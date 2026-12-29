@@ -75,9 +75,9 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 
 ### Things to try
 
-- **Search:** `/` → type "أسنان", "مستشفى" or "جونية", switch between "الأكثر حجزاً", "الأعلى تقييماً" and "الأقرب إليك" (asks for the location), filter by category, and point at a row to light its pin on the map. "موقعي" on the map shows where you are and the nearest clinics. On a phone the map is behind the "الخريطة" button.
+- **Search:** `/` → type "أسنان", "مستشفى" or "جونية", switch between "الأعلى تقييماً", "الأكثر حجزاً" and "الأقرب إليك" (asks for the location), filter by category or by city (the "لبنان" pill in the header), tap a heart to save a clinic (kept in the browser; the "المفضلة" chip lists them), and point at a card to light its pin on the map. "موقعي" on the map shows where you are and the nearest clinics. On a phone the map is behind the "الخريطة" button.
 - **Company page:** `/arz-hospital` → departments with their consultation prices, photos, reviews and info (hours, map, directions). "احجز موعداً" starts the booking.
-- **Book a visit:** `/book/arz-hospital` → step 1 a department → step 2 a day and a time → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3: "سأدفع في العيادة" (cash), or "ادفع عبر Whish" (Whish's page; locally the test page). Either way the booking then waits for the clinic.
+- **Book a visit:** `/book/arz-hospital` → step 1 a department → step 2 a day, then drag the clock's hour hand to a lit dot (or tap a time under the clock) → "تابع إلى الدفع" (log in with any Lebanese number; the time stays selected) → step 3: "سأدفع في العيادة" (cash), or "ادفع عبر Whish" (Whish's page; locally the test page). Either way the booking then waits for the clinic.
 - **The clinic accepts:** Owner (`owner@arz.test`) → the overview lists "بانتظار قبولك" (the menu badge counts them; a toast appears when a new one arrives) → "قبول" or "رفض".
 - **Departments and times:** Owner → "الأقسام والأوقات" → a department → its consultation price, and "أنشئ الأوقات" for a date range, weekdays and hours; close a single time or a whole day. "قسم جديد" adds a department.
 - **Services:** Owner → "الخدمات": the clinic's private list the doctor picks from after a consultation.
@@ -91,6 +91,7 @@ Deploying to Hostinger (or any Node host with MySQL): see **[Deploying to Hostin
 - **Cancel and change requests:** Owner → "طلبات الإلغاء والتغيير" (the badge counts them) → approve or reject with a reason. As the patient, a confirmed booking shows "اطلب الإلغاء" / "اطلب تغيير الموعد"; an unpaid hold is cancelled at once (after a confirmation dialog).
 - **Pay with Whish (test mode):** on step 3 → "ادفع عبر Whish" → the local Whish page → "ادفع (نجاح)" → back on the booking, paid and waiting for the clinic. Admin → "المدفوعات" lists it.
 - **Refunds:** Admin → "مبالغ للإرجاع": cancelled paid bookings, the full amount to send back through Whish, then the transfer number.
+- **Notifications and account (patient, on a phone the bottom tab bar):** "الإشعارات" lists the messages the patient received (the count shows what is new since the last visit); "حسابي" changes the name and the language.
 - **English:** the globe button in any header switches the whole site (`/lang/en`, `/lang/ar`).
 
 ---
@@ -165,7 +166,7 @@ scripts/                    migrate, reset, create-admin, check-critical-flows
 | Step | URL | What happens |
 |---|---|---|
 | 1. Department | `/book/<company>` | The departments with their consultation prices and next free day. Skipped when there is one department. |
-| 2. Day and time | `/book/<company>/<departmentId>?date=` | Free days as chips, then free times grouped into morning / afternoon / evening, an optional note, and a bar with the total and "تابع إلى الدفع". Posting it holds the time. A visitor goes to `/login?next=…` and comes back with `&slot=` preselected. |
+| 2. Day and time | `/book/<company>/<departmentId>?date=` | Free days as chips, then the free times on a clock (drag the hour hand to a lit dot; a صباحاً / مساءً switch when both have times; the same times as buttons under it), an optional note, and a bar with the total and "تابع إلى الدفع". Posting it holds the time. A visitor goes to `/login?next=…` and comes back with `&slot=` preselected. |
 | 3. Pay | `/me/appointments/<ref>/pay` | The price, the hold countdown, "pay cash at the clinic" (when the clinic accepts cash) and the payment provider's panel, plus the 15-minute reminder note. After either choice the page closes and the booking waits (for the admin's payment check, then the clinic). |
 
 A stepper on top shows where the patient is; done steps link back. "حجوزاتي" (`/me`) shows the next visit as a large card (with "ادفع الآن" while it is unpaid), the other upcoming bookings, and the past ones folded away.
@@ -297,7 +298,7 @@ approved: the company link and bookings go live and it appears in search
 
 ## Critical-workflow checks
 
-`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **82 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
+`npm run check` (`scripts/check-critical-flows.js`) creates its own isolated companies, departments, services, times and users, runs **85 checks** through the same services the routes use (plus a real HTTP run on a random local port), and deletes everything afterwards:
 
 - **Company isolation:** another company's owner gets 404 on a department, its times, an appointment (view, cancel, attendance) and its notes; an owner reaches only their company's one place and departments; a patient can't open someone else's booking.
 - **Simultaneous bookings:** 20 parallel bookings on a capacity-1 time → exactly 1 succeeds; on capacity 3 → exactly 3. Expired holds, rejected payments and cancellations (by the patient or the company) release the time.
@@ -309,7 +310,8 @@ approved: the company link and bookings go live and it appears in search
 - **Booking steps over HTTP:** the company page lists departments; step 1 and step 2 render with the stepper and the free time; one department skips step 1; the pay page offers cash; a visitor is sent to the login with the day and time kept; after the SMS code the time is still selected and the hold leads to step 3; paying on the (mock) Whish page and coming back sends the booking to the clinic and closes step 3; the callback URL answers OK with the right token and 404 otherwise; old links redirect (301) and take-a-number pages are 404; search finds a company by a department name, never by a private service.
 - **Prices and commission:** the patient pays the price only; a booking keeps its price and commission after changes; a free consultation goes to the clinic without payment; another company's owner can't open or edit a service or use someone else's department; settlement net = online − commission on kept bookings, and only the admin sees it; the owner's report is per department and never shows another company's data.
 - **The clinic's decision:** accept and decline (404 for another clinic's owner, 409 twice); declining a paid booking makes it refund_due; cash is refused when the clinic turned it off; an undecided booking is cancelled at its start; `/owner/live` is for owners only.
-- **Search ranking:** stats count paid bookings and ratings; "most booked", "top rated" (Bayesian, unrated last) and "nearest" (no pin last) order correctly; unapproved companies never show.
+- **Search ranking:** stats count paid bookings and ratings; "most booked", "top rated" (Bayesian, unrated last) and "nearest" (no pin last) order correctly; unapproved companies never show; the city filter and the saved-clinics filter (an empty list finds nothing); each card's first free time skips times that are too soon, closed or full.
+- **Notifications inbox:** newest first, never login codes, an SMS that only repeated a push is hidden, links leave the text and become the row's link; the count of new ones drops to 0 once the page is seen.
 - **Reminder:** a confirmed appointment gets one reminder inside the 15-minute window, never twice, and none before it.
 - **Login keeps the booking:** a wrong code keeps the visitor on the code page; the right code holds the chosen time and lands on step 3.
 - **The Whish Pay adapter:** requests carry `channel` / `secret` / `websiteUrl` headers and exactly the payment fields to the two endpoints; answers map to success / failed / pending (anything unknown never pays); a refusal becomes an error; without credentials it never calls out.

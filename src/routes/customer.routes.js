@@ -23,6 +23,9 @@ customerRoutes.post('/me/appointments/:ref/cash', requireCustomer, me.chooseCash
 
 // My area
 customerRoutes.get('/me', requireCustomer, me.dashboard);
+customerRoutes.get('/me/notifications', requireCustomer, me.notificationsPage);
+customerRoutes.get('/me/account', requireCustomer, me.accountPage);
+customerRoutes.post('/me/account', requireCustomer, me.saveAccount);
 customerRoutes.get('/me/appointments/:ref', requireCustomer, me.appointmentPage);
 customerRoutes.post('/me/appointments/:ref/cancel', requireCustomer, me.cancel);
 customerRoutes.get('/me/appointments/:ref/reschedule', requireCustomer, me.rescheduleForm);

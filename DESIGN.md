@@ -1,11 +1,14 @@
 # Design: one visual world for the whole app
 
-Every screen shares one light medical world: a cool white ground, clinical blue for action, teal for
-success, Cairo for every word. (Client feedback round 2, 2026-12-24, replaced the earlier dark
-green-black and brass world; the token names `gold`/`gold-hi`/`gold-ink` stayed so the classes did not
-change, but they now hold the primary blue.) The page for clinics and centres (`/business`) plays it loud
-(a Persuade page); the search page (`/`), the company profiles, the booking steps, the customer screens
-and the staff dashboards play it quietly (screens people operate).
+Every screen shares one night-navy medical world: a deep navy ground lit by the brand blue (soft blue
+glows behind the hero and the clock, a blue glow under primary buttons), white text, teal for success,
+Cairo for every word. The client sent a mock-up of the home page on 2026-12-29 (the search page, dark navy,
+blue pills, photo cards, a tab bar): **the home page follows it closely; every other screen takes its look
+from it.** History: dark green-black and brass until round 2, light white-and-blue in round 2
+(2026-12-24), this navy since 2026-12-29. The token names `gold`/`gold-hi`/`gold-ink` stayed so the
+classes did not change; they hold the blue. The page for clinics and centres (`/business`) plays it loud
+(a Persuade page); the search page, the company profiles, the booking steps, the customer screens and the
+staff dashboards play it quietly (screens people operate).
 
 Files:
 - Tokens and app components: `src/public/css/input.css` (`@theme static` holds every value once).
@@ -15,7 +18,12 @@ Files:
 - Search, profiles, maps: `src/public/css/pages.css` (`x-` search page, `p-` company profile, `o-` owner
   profile editor, `map-` maps), `src/views/pages/public/home.ejs`, `profile.ejs`, `src/public/js/maps.js`
   (+ `maps-google.js` / `maps-leaflet.js`).
-- Headers: `partials/site-nav.ejs` (public pages and `/business`), `partials/staff-nav.ejs` (dashboards).
+- Headers: `partials/header.ejs` (public, patient and `/business` pages: logo tile, the home page's city
+  filter, `partials/site-nav.ejs` links + ☰), `partials/staff-nav.ejs` (dashboards). Phones:
+  `partials/tab-bar.ejs` (Home, My bookings, Notifications with its count, Account) for visitors and
+  patients.
+- Home picture: `partials/hero-art.ejs` (SVG calendar + clock). Time picker: `partials/clock-picker.ejs` +
+  `js/components/clockPicker.js`. Saved clinics: `js/favourites.js`.
 - Booking steps: `src/views/pages/customer/book-department.ejs` (1), `book-slot.ejs` (2), `pay.ejs` (3),
   with `partials/book-steps.ejs` (the stepper) and `partials/book-company.ejs` (the company chip).
 - Icons: `src/utils/icons.js`, available in every view as `icon(name, cls)` and `stars(rating)`.
@@ -30,24 +38,28 @@ life size, so the promise and the product look alike.
 ## Tokens (`input.css`, `@theme static`)
 | Role | Token | Value |
 |---|---|---|
-| Ground / ground 2 | `ground`, `ground-2` | `#f5f8fc` / `#edf3fa` (cool clinical white) |
-| Surfaces | `surface`, `surface-2`, `surface-3` | `#ffffff`, `#f1f6fc`, `#e2ebf6` |
-| Lines | `line`, `line-strong` | navy `rgb(16 42 84)` at 11% / 20% |
-| Text | `ink`, `ink-2`, `muted`, `faint` | `#0d1b30`, `#24354f`, `#4f5f77` (6:1), `#5f6e85` (4.9:1, placeholders) |
-| Primary blue (action, selection) | `gold`, `gold-hi`, `gold-ink` | `#1a62d6`, hover `#124fb5`, text on blue `#ffffff` |
-| Success (confirmed, attended) | `teal` = `ok` | `#0b8577` |
-| Attention (held, unpaid) | `warn` | `#a86200` |
-| Danger (no-show, rejected) | `danger` | `#c2362b` |
-| Info (awaiting verification) | `info` | `#1f5fc4` |
-| Bone (landing pricing band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#e8f1fc`, `#0d1b30`, `#41526b` |
+| Ground / ground 2 | `ground`, `ground-2` | `#050b1a` / `#081127` (night navy) |
+| Surfaces | `surface`, `surface-2`, `surface-3` | `#0b1631`, `#10203f`, `#182b52` |
+| Lines | `line`, `line-strong` | blue `rgb(120 160 255)` at 13% / 24% |
+| Text | `ink`, `ink-2`, `muted`, `faint` | `#f4f7ff`, `#d3ddf2`, `#a3b3d1` (7.6:1), `#8597ba` (5.2:1) |
+| Blue as text (links, prices, icons) | `gold`, `gold-hi` | `#4d92ff` (5.8:1 on surface), hover `#84b4ff` |
+| Blue that carries white text (buttons, current choice) | `brand`, `brand-hi`, `--grad-brand`, `--glow-brand` | `#1d63ec` (5.2:1 with white), a top-lit gradient and a blue glow below |
+| Success (confirmed, attended) | `teal` = `ok` | `#3dd6c0` |
+| Attention (held, unpaid) | `warn` | `#f5b041` |
+| Danger (no-show, rejected) | `danger` | `#ff8a8a` |
+| Info | `info` | `#7fb0ff` |
+| Rating star | `star` | `#ffb830` |
+| Bone (a light band, QR backing) | `bone`, `bone-ink`, `bone-muted` | `#e9f1ff`, `#0a1530`, `#3d4f70` |
 
 Use the tokens as Tailwind utilities (`bg-surface`, `text-muted`, `border-line`, `bg-gold/10`). Never
 reach for Tailwind's stock palette (`slate`, `emerald`…) in views.
 
-Light everywhere: the client asked for the blue and white of a clinic (2026-12-24). Text keeps 4.5:1 or
-more on every surface; shadows are soft navy, never black. The landing page's mockups that are meant to
-look like a phone notification or a toast stay navy (`#13284a`) with white text. No violet, no gradient
-text, no glass blur, no emoji or Unicode glyphs as icons.
+Blue on navy, two ways: `gold` is the blue you read (it is too light to carry white text), `brand` /
+`--grad-brand` is the blue you press (white text on it). A fill that holds white text never uses `gold`.
+Text keeps 4.5:1 or more on every surface; shadows are near-black navy (`rgb(0 4 16)`). Light comes from
+blue radial glows (hero, clock stage, primary buttons), never from gradient text. Blur only where
+something floats over content (the sticky header, the tab bar, the heart on a photo). No violet, no
+emoji or Unicode glyphs as icons.
 
 ## Type
 - One family: **Cairo Variable** (self-hosted, `@fontsource-variable/cairo`, weights 200–1000, Arabic +
@@ -60,7 +72,8 @@ text, no glass blur, no emoji or Unicode glyphs as icons.
   and the hover nudges go the other way. Text people wrote keeps its own direction with `dir="auto"`
   (or `<bdi>` after a label) but lines up with the page.
 - Digits stay Western (`latn`). `.num` isolates codes, times and amounts left-to-right; never put it on
-  a mixed Arabic + number string ("20 دقيقة") or on Arabic words. Don't end a sentence with a number and
+  a mixed Arabic + number string ("20 دقيقة"), on Arabic words, or on a time said with ص/م ("10:30 ص",
+  `fmt.time12`): those use `.tnum` (tabular digits, the sentence's direction), or they read backwards. Don't end a sentence with a number and
   a full stop where it can wrap: the stop jumps to the start of the line.
 
 ## Layout: minimal, user-first
@@ -86,15 +99,32 @@ Every screen answers "what does this person want to do here?" and puts that firs
 - `.stepper` (booking steps): `li.is-done` (a check, links back), `.is-current` (blue dot with a glow),
   `.is-next`; labels of other steps hide under 380px.
 - `.meta-row` under a public title.
-- Search page: `.x-search` (the pill search box), `.x-cat` category chips (a scrolling strip on
-  phones), `.x-sort` tabs, `.x-result` rows (avatar, name, category · city · km, rating/bookings,
-  "from $X" on the end side), and the sticky `.map-frame` beside the list (a toggle on phones).
+- Home / search page (the client's mock-up): `.x-hero` (headline with the blue `.x-accent` "من هاتفك"
+  and its glowing swoosh, the lead, `hero-art` bleeding off the edge on phones), `.x-search` (pill:
+  magnifier, words, the blue "بحث" button), `.x-cat` chips with category icons (`categoryIcon(key)`;
+  the current one is the blue gradient with a glow; "المفضلة" appears once a heart is set), `.x-sortbar`
+  (one framed bar, choices split by hairlines; the "ترتيب حسب" label hides under 440px), `.x-count`
+  ("8 نتائج" with a glowing underline), then `.x-card` per clinic: photo (cover, else logo, else the
+  category icon on a blue glow) with the `.x-fav` heart, the `.x-rate` box (star, score, count), name,
+  departments split by dots, city and km, `.x-card__next` (the first free time, "غداً - 10:30 ص"), and the
+  `.x-card__cta` "عرض المواعيد" to step 1. Wide screens: the sticky `.map-frame` beside the list;
+  phones: the "الخريطة" button on the list's (or the map's) top corner.
+- Header: the logo tile with a blue glow, the name in weight 800, a rounded-square ☰ button, and on the
+  home page the `.city-pick` pill ("لبنان ⌄") opening the cities with clinics.
+- Tab bar (`.tabbar`, phones only): four tabs, the current one blue with a glowing bar under it, a red
+  count on Notifications. Bars that stick to the bottom (`.book-bar`) sit above it.
+- Clock time picker (`.clock`): a navy dial with a blue bezel; free times are glowing dots on a ring
+  (`.is-on` white, `.is-off` the other half of the day, faint); the hour hand ends in a knob and is
+  dragged (pointer capture, it follows the finger, the readout and the lit dot show where it lands, then it
+  springs onto the time); the minute hand follows the chosen minutes; a صباحاً / مساءً switch when the
+  day has both; the chosen time large under the dial; the same times as `.clock__chip` radios below
+  (the real field, and the picker without script). Arrow keys step through the times on the focused dial.
 - Company profile: `.p-cover` + `.p-avatar` (logo or the name's first letter), `.p-stats` (bookings,
   rating, next free time), `.p-contacts` pills, `.p-tab` tabs (Alpine `profileTabs`, links without
   script), `.p-photo` grid.
 - Maps: `.map-frame` (rounded, hairline, ground-2 behind the tiles). Google Maps when a key is set
-  (SVG blue drop pins, teal when hot), otherwise OpenStreetMap tiles, slightly muted
-  (`saturate(.85) contrast(.98)`). Leaflet pins are CSS blue drops (`.map-pin`), teal when their row is
+  (a night style, SVG blue drop pins, teal when hot), otherwise OpenStreetMap tiles turned to night
+  (inverted, hue turned back, desaturated). Leaflet pins are CSS blue drops (`.map-pin`), teal when their row is
   pointed at; popups are surface cards. The patient's position is `.map-me__dot` (blue dot, white ring,
   soft halo); `.map-locate` ("موقعي") floats on the map's start corner. Prices in a sentence use
   `fmt.moneyInText` so "$1" never flips to "1$".
@@ -123,11 +153,14 @@ Every screen answers "what does this person want to do here?" and puts that firs
    pay → confirmed, 3.2 s a step) and one pinned, scroll-scrubbed moment (`#flow`, four stages). The
    moment's free times arrive as the agenda scrolls in. Loops stop off-screen or in a hidden tab.
 2. **Search and company pages:** one entrance only, the title settling in (`.rise-in`, 520 ms). The map
-   fits its pins once; no fly-to animations.
-3. **Everything else:** no load choreography. State changes only: 150 ms transitions on hover, focus and
+   fits its pins once; no fly-to animations. The home picture's minute hand turns once a minute.
+   The heart pops when set.
+3. **The clock picker** is the one playful interaction: the hand follows the finger, then springs onto
+   the chosen time (460 ms, a slight overshoot); a tiny vibration on phones when it passes a free time.
+4. **Everything else:** no load choreography. State changes only: 150 ms transitions on hover, focus and
    press; the hold countdown ticking.
 Easing: `--ease-soft` `cubic-bezier(.2,.8,.2,1)` for UI, `--ease-enter` `cubic-bezier(.22,1,.36,1)` for
-entrances; no bounce. Pages cross-fade on navigation (`@view-transition`, 220 ms). Reduced motion turns
+entrances; no bounce except the clock hand's spring. Pages cross-fade on navigation (`@view-transition`, 220 ms). Reduced motion turns
 all of it off: no entrances, no loops, the hero phone stays on the picked time, the landing moment shows
 its last stage, no cross-fade.
 

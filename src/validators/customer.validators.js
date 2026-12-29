@@ -56,6 +56,14 @@ export const search = z.object({
   lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
   lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(50).optional().catch(undefined).transform((v) => v ?? 1),
+  city: z.string().trim().max(80).optional().catch('').transform((v) => v ?? ''),
+  // The visitor's saved clinics (hearts kept in their browser): "3,8,12".
+  fav: z
+    .string()
+    .max(400)
+    .optional()
+    .catch('')
+    .transform((v) => [...new Set(String(v ?? '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 50)),
 });
 
 // A confirmed booking: the customer asks the company (optional reason).

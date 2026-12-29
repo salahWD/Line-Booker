@@ -1,6 +1,7 @@
 /* Tailwind v4 entry. Build: npm run css:build (or css:watch during development).
-   One visual world for the whole app (see DESIGN.md): a light, clinical white-and-blue ground, blue for
-   action and selection, teal for success, amber for attention, Cairo for text and titles (AR and EN). */
+   One visual world for the whole app (see DESIGN.md): a deep night-navy ground lit by the brand blue (the
+   client's mock-up, 2026-12-29), blue for action and selection, teal for success, amber for attention,
+   Cairo for text and titles (AR and EN). */
 @import "tailwindcss";
 @import "./landing.css";
 @import "./pages.css";
@@ -34,42 +35,49 @@
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.6;
 
-  /* Grounds and surfaces, darkest to lightest. */
-  --color-ground: #f5f8fc;
-  --color-ground-2: #edf3fa;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1f6fc;
-  --color-surface-3: #e2ebf6;
-  --color-line: rgb(16 42 84 / 0.11);
-  --color-line-strong: rgb(16 42 84 / 0.2);
+  /* Grounds and surfaces, darkest to lightest: a deep night navy, lit by the brand blue. */
+  --color-ground: #050b1a;
+  --color-ground-2: #081127;
+  --color-surface: #0b1631;
+  --color-surface-2: #10203f;
+  --color-surface-3: #182b52;
+  --color-line: rgb(120 160 255 / 0.13);
+  --color-line-strong: rgb(120 160 255 / 0.24);
 
-  /* Text: ink 15:1, ink-2 12:1, muted 7:1, faint 4.6:1 on the surface. */
-  --color-ink: #0d1b30;
-  --color-ink-2: #24354f;
-  --color-muted: #4f5f77;
-  --color-faint: #5f6e85;
+  /* Text: ink 17:1, ink-2 13:1, muted 7.6:1, faint 5.2:1 on the surface. */
+  --color-ink: #f4f7ff;
+  --color-ink-2: #d3ddf2;
+  --color-muted: #a3b3d1;
+  --color-faint: #8597ba;
 
-  /* Brass: primary action, current selection, the brand's highlights. */
-  --color-gold: #1a62d6;
-  --color-gold-hi: #124fb5;
+  /* Brand blue ("gold" is the old token name, kept so every view stays as it is).
+     gold = blue that reads as text on navy (links, prices, icons); brand = the deeper blue that
+     carries white text (buttons, the current choice), drawn as a gradient with a glow. */
+  --color-gold: #4d92ff;
+  --color-gold-hi: #84b4ff;
   --color-gold-ink: #ffffff;
+  --color-brand: #1d63ec;
+  --color-brand-hi: #2f74ff;
 
   /* States. Teal also means success (a confirmed booking or payment). */
-  --color-teal: #0b8577;
-  --color-ok: #0b8577;
-  --color-warn: #a86200;
-  --color-danger: #c2362b;
-  --color-info: #1f5fc4;
+  --color-teal: #3dd6c0;
+  --color-ok: #3dd6c0;
+  --color-warn: #f5b041;
+  --color-danger: #ff8a8a;
+  --color-info: #7fb0ff;
+  --color-star: #ffb830;
 
-  /* Bone: the light band of the landing page, and the backing of QR codes. */
-  --color-bone: #e8f1fc;
-  --color-bone-2: #d9e7f8;
-  --color-bone-ink: #0d1b30;
-  --color-bone-muted: #41526b;
+  /* Bone: the light band of the landing page (kept for the commission band), and QR backings. */
+  --color-bone: #e9f1ff;
+  --color-bone-2: #d6e4fb;
+  --color-bone-ink: #0a1530;
+  --color-bone-muted: #3d4f70;
 
   --radius-card: 1.25rem;
-  --shadow-card: 0 1px 2px rgb(16 42 84 / 0.06), 0 14px 32px -20px rgb(16 42 84 / 0.28);
-  --shadow-pop: 0 24px 56px -24px rgb(16 42 84 / 0.38);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 18px 40px -24px rgb(0 4 16 / 0.9);
+  --shadow-pop: 0 28px 64px -28px rgb(0 4 16 / 0.95);
+  --grad-brand: linear-gradient(180deg, #3a86ff 0%, #1d63ec 55%, #1957dc 100%);
+  --glow-brand: 0 10px 28px -10px rgb(40 115 255 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.2);
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -115,7 +123,7 @@
   html, body { overflow-x: clip; }
   html {
     -webkit-text-size-adjust: 100%;
-    color-scheme: light;
+    color-scheme: dark;
     background: var(--color-ground);
   }
   *,
@@ -135,7 +143,7 @@
     scrollbar-color: var(--color-surface-3) var(--color-ground);
   }
   ::selection {
-    background: var(--color-gold);
+    background: var(--color-brand);
     color: var(--color-gold-ink);
   }
   /* Numbers (ticket codes, times, amounts) never flip direction inside Arabic text. */
@@ -144,6 +152,8 @@
     unicode-bidi: isolate;
     font-variant-numeric: tabular-nums;
   }
+  /* Times said in words ("7:30 ص", "7:30 AM") keep the sentence's direction; only the digits line up. */
+  .tnum { font-variant-numeric: tabular-nums; }
   :focus-visible {
     outline: 2px solid var(--color-gold);
     outline-offset: 3px;
@@ -209,7 +219,7 @@
     a.card:hover,
     .card-link:hover {
       transform: translateY(-2px);
-      border-color: rgb(26 98 214 / 0.45);
+      border-color: rgb(59 130 255 / 0.56);
     }
   }
   .panel {
@@ -250,7 +260,7 @@
     text-decoration-line: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.35em;
-    text-decoration-color: rgb(26 98 214 / 0.4);
+    text-decoration-color: rgb(59 130 255 / 0.5);
     transition: color 150ms var(--ease-soft), text-decoration-color 150ms var(--ease-soft);
   }
   .link:hover {
@@ -301,33 +311,34 @@
     opacity: 0.45;
   }
   .btn-primary {
-    background: var(--color-gold);
+    background: var(--grad-brand);
     color: var(--color-gold-ink);
+    box-shadow: var(--glow-brand);
   }
-  .btn-primary:not(:disabled):hover { background: var(--color-gold-hi); }
+  .btn-primary:not(:disabled):hover { background: var(--color-brand-hi); box-shadow: 0 14px 32px -10px rgb(40 115 255 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.22); }
   .btn-secondary {
     border-color: var(--color-line-strong);
     color: var(--color-ink);
   }
   .btn-secondary:not(:disabled):hover {
     border-color: var(--color-gold);
-    background: rgb(26 98 214 / 0.1);
+    background: rgb(59 130 255 / 0.13);
   }
   .btn-danger {
-    border-color: rgb(194 54 43 / 0.45);
-    background: rgb(194 54 43 / 0.12);
+    border-color: rgb(248 113 113 / 0.5);
+    background: rgb(248 113 113 / 0.13);
     color: var(--color-danger);
   }
-  .btn-danger:not(:disabled):hover { background: rgb(194 54 43 / 0.2); }
+  .btn-danger:not(:disabled):hover { background: rgb(248 113 113 / 0.22); }
   .btn-warning {
     background: var(--color-warn);
-    color: var(--color-gold-ink);
+    color: #1d1200;
   }
-  .btn-warning:not(:disabled):hover { background: #8f5300; }
+  .btn-warning:not(:disabled):hover { background: #ffc15e; }
   .btn-ghost {
     color: var(--color-gold);
   }
-  .btn-ghost:not(:disabled):hover { background: rgb(26 98 214 / 0.1); }
+  .btn-ghost:not(:disabled):hover { background: rgb(59 130 255 / 0.13); }
   .btn-sm {
     min-height: 2.25rem;
     padding: 0.3rem 0.95rem;
@@ -366,11 +377,11 @@
     transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
   }
   .input::placeholder { color: var(--color-faint); }
-  .input:hover { border-color: rgb(16 42 84 / 0.3); }
+  .input:hover { border-color: rgb(150 180 255 / 0.36); }
   .input:focus {
     outline: none;
     border-color: var(--color-gold);
-    box-shadow: 0 0 0 3px rgb(26 98 214 / 0.18);
+    box-shadow: 0 0 0 3px rgb(59 130 255 / 0.22);
   }
   .input[aria-invalid="true"] { border-color: var(--color-danger); }
   .input:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -422,7 +433,7 @@
     cursor: pointer;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft);
   }
-  .file-input::file-selector-button:hover { border-color: var(--color-gold); background: rgb(26 98 214 / 0.1); }
+  .file-input::file-selector-button:hover { border-color: var(--color-gold); background: rgb(59 130 255 / 0.13); }
 
   /* Status badges: a tint, its own colour for the text, a quiet edge. */
   .badge {
@@ -481,11 +492,11 @@
     font-size: 0.875rem;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), transform 150ms var(--ease-soft);
   }
-  .chip:hover { border-color: rgb(26 98 214 / 0.6); }
+  .chip:hover { border-color: rgb(59 130 255 / 0.75); }
   .chip-active,
   .chip-active:hover {
     border-color: var(--color-gold);
-    background: var(--color-gold);
+    background: var(--grad-brand);
     color: var(--color-gold-ink);
   }
 
@@ -497,7 +508,7 @@
     flex: none;
     place-items: center;
     border-radius: 999px;
-    border: 1px solid rgb(26 98 214 / 0.5);
+    border: 1px solid rgb(59 130 255 / 0.63);
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--color-gold);
@@ -525,7 +536,7 @@
     background: var(--color-line-strong);
   }
   .stepper > li.is-done + li::before,
-  .stepper > li.is-current + li.is-done::before { background: rgb(26 98 214 / 0.5); }
+  .stepper > li.is-current + li.is-done::before { background: rgb(59 130 255 / 0.63); }
   .stepper__item {
     display: flex;
     align-items: center;
@@ -546,15 +557,15 @@
   }
   .stepper__dot .l-icon { width: 0.95rem; height: 0.95rem; }
   .is-done .stepper__item { color: var(--color-muted); }
-  .is-done .stepper__dot { border-color: rgb(26 98 214 / 0.5); color: var(--color-gold); }
+  .is-done .stepper__dot { border-color: rgb(59 130 255 / 0.63); color: var(--color-gold); }
   a.stepper__item { transition: color 150ms var(--ease-soft); }
   a.stepper__item:hover { color: var(--color-gold-hi); }
   .is-current .stepper__item { font-weight: 600; color: var(--color-ink); }
   .is-current .stepper__dot {
     border-color: var(--color-gold);
-    background: var(--color-gold);
+    background: var(--grad-brand);
     color: var(--color-gold-ink);
-    box-shadow: 0 0 0 4px rgb(26 98 214 / 0.14);
+    box-shadow: 0 0 0 4px rgb(59 130 255 / 0.18);
   }
   @media (max-width: 379px) {
     .stepper > li:not(.is-current) .stepper__label { display: none; }
@@ -573,10 +584,10 @@
     padding: 0.4rem 0.5rem;
     transition: border-color 150ms var(--ease-soft), background-color 150ms var(--ease-soft), color 150ms var(--ease-soft);
   }
-  .slot:hover { border-color: rgb(26 98 214 / 0.6); }
+  .slot:hover { border-color: rgb(59 130 255 / 0.75); }
   .peer:checked + .slot {
     border-color: var(--color-gold);
-    background: var(--color-gold);
+    background: var(--grad-brand);
     color: var(--color-gold-ink);
   }
   .peer:focus-visible + .slot {
@@ -615,7 +626,7 @@
   [dir="ltr"] .table th.num { text-align: left; }
   .table tbody tr:last-child td { border-bottom-color: transparent; }
   .table tbody tr { transition: background-color 150ms var(--ease-soft); }
-  .table tbody tr:hover { background: rgb(16 42 84 / 0.025); }
+  .table tbody tr:hover { background: rgb(150 180 255 / 0.03); }
 
   .stat {
     display: flex;
@@ -648,7 +659,7 @@
     height: 0.5rem;
     border-radius: 999px;
     background: var(--color-teal);
-    box-shadow: 0 0 0 3px rgb(11 133 119 / 0.16);
+    box-shadow: 0 0 0 3px rgb(45 212 191 / 0.18);
   }
 
   /* Staff navigation (sidebar on wide screens, a scrolling strip on phones). */
@@ -668,7 +679,7 @@
   .nav-link:hover { background: var(--color-surface-2); color: var(--color-ink); }
   .nav-link-active,
   .nav-link-active:hover {
-    background: rgb(26 98 214 / 0.12);
+    background: rgb(59 130 255 / 0.15);
     color: var(--color-gold-hi);
   }
   .nav-link-active .l-icon { color: var(--color-gold); }
@@ -701,7 +712,7 @@
     overflow-y: auto;
     border-bottom: 1px solid var(--color-line);
     background: var(--color-ground);
-    box-shadow: 0 18px 40px -18px rgb(15 35 70 / 0.35);
+    box-shadow: 0 18px 40px -18px rgb(0 4 16 / 0.56);
     padding: 1rem;
   }
   .staff-menu__panel .nav-link { padding: 0.7rem 0.8rem; }
@@ -725,12 +736,12 @@
     margin-inline: auto;
     max-width: 22rem;
     border-radius: 999px;
-    background: var(--color-gold);
+    background: var(--grad-brand);
     padding: 0.8rem 1.2rem;
     text-align: center;
     font-weight: 700;
     color: var(--color-gold-ink);
-    box-shadow: 0 16px 40px -16px rgb(15 35 70 / 0.5);
+    box-shadow: 0 16px 40px -16px rgb(0 4 16 / 0.8);
   }
   .live-notice[hidden] { display: none; }
   @media (min-width: 1024px) {
@@ -789,7 +800,7 @@
     color: var(--color-ink);
     box-shadow: var(--shadow-pop);
   }
-  .confirm-dialog::backdrop { background: rgb(13 27 48 / 0.45); backdrop-filter: blur(2px); }
+  .confirm-dialog::backdrop { background: rgb(2 6 18 / 0.72); backdrop-filter: blur(2px); }
   .confirm-dialog[open] { animation: confirm-in 160ms ease-out; }
   .confirm-dialog__body { display: grid; gap: 1.25rem; padding: 1.4rem 1.4rem 1.2rem; }
   .confirm-dialog__text { font-size: 1.0625rem; line-height: 1.75; }
@@ -823,7 +834,7 @@
     color: var(--color-ink-2);
     transition: color 160ms ease, background-color 160ms ease;
   }
-  .lang-switch:hover { background: rgb(16 42 84 / 0.06); color: var(--color-gold-hi); }
+  .lang-switch:hover { background: rgb(150 180 255 / 0.07); color: var(--color-gold-hi); }
   .lang-switch:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
 
   /* How many things wait behind a menu link. */
@@ -831,7 +842,7 @@
     margin-inline-start: auto;
     min-width: 1.35rem;
     border-radius: 999px;
-    background: var(--color-gold);
+    background: var(--grad-brand);
     padding: 0.05rem 0.4rem;
     text-align: center;
     font-size: 0.75rem;
@@ -853,8 +864,8 @@
     transition: border-color 160ms ease, background-color 160ms ease;
   }
   .choice:hover { border-color: var(--color-line-strong); }
-  .choice:has(input:checked) { border-color: var(--color-gold); background: rgb(26 98 214 / 0.07); }
-  .choice:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(26 98 214 / 0.25); }
+  .choice:has(input:checked) { border-color: var(--color-gold); background: rgb(59 130 255 / 0.09); }
+  .choice:has(input:focus-visible) { box-shadow: 0 0 0 3px rgb(59 130 255 / 0.31); }
   .choice > input { margin-top: 0.3rem; accent-color: var(--color-gold); }
 
   /* What a booking costs: service line, site fee, then the total in brass (partials/price-lines). */
@@ -888,7 +899,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(28rem 16rem at 88% -30%, rgb(26 98 214 / 0.17), transparent 65%);
+    background: radial-gradient(28rem 16rem at 88% -30%, rgb(59 130 255 / 0.21), transparent 65%);
   }
   .ticket__num {
     font-family: var(--font-display);
@@ -907,7 +918,7 @@
     background: var(--color-ground-2);
     transition: border-color 150ms var(--ease-soft), box-shadow 150ms var(--ease-soft);
   }
-  .prefix-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(26 98 214 / 0.18); }
+  .prefix-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(59 130 255 / 0.22); }
   .prefix-field > span { display: flex; align-items: center; padding-inline: 0.85rem; background: var(--color-surface-2); font-size: 0.875rem; color: var(--color-muted); }
   .prefix-field > input { min-width: 0; flex: 1; border: 0; background: transparent; padding: 0.55rem 0.85rem; color: var(--color-ink); outline: none; }
 
@@ -946,7 +957,7 @@
   @media (min-width: 640px) {
     .row-link { padding: 1.15rem 1.4rem; }
   }
-  .row-link:hover { background: rgb(16 42 84 / 0.03); }
+  .row-link:hover { background: rgb(150 180 255 / 0.04); }
   .row-link > .l-icon:last-child { color: var(--color-faint); transition: transform 150ms var(--ease-soft), color 150ms var(--ease-soft); }
   .row-link:hover > .l-icon:last-child { color: var(--color-gold); transform: translateX(-3px); }
 

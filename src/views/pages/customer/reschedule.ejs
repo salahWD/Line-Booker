@@ -19,15 +19,7 @@
     <% if (!slots.length) { %>
       <p class="muted"><%= t('appointment.noSlots') %></p>
     <% } else { %>
-      <fieldset class="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        <legend class="sr-only"><%= t('appointment.chooseTime') %></legend>
-        <% slots.forEach((s) => { %>
-          <label class="cursor-pointer">
-            <input type="radio" name="slotId" value="<%= s.id %>" class="peer sr-only" required>
-            <span class="slot num text-lg font-semibold"><%= s.time %></span>
-          </label>
-        <% }) %>
-      </fieldset>
+      <%- include('../../partials/clock-picker', { slots, name: 'slotId', preselect: null, legend: t('appointment.chooseTime') }) %>
       <% if (asksCompany) { %>
         <%- include('../../partials/field', { name: 'reason', label: t('requests.reasonLabel'), type: 'textarea', value: '', attrs: 'maxlength="300" rows="2"' }) %>
       <% } %>

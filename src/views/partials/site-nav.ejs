@@ -2,13 +2,14 @@
   The public / patient header's links (client feedback round 2: the bar did not fit a phone and
   pushed every page sideways). Wide screens: the language switch, the links and one main button.
   Phones: the main button and a ☰ menu (a <details>, so it works without script) with the rest.
-  locals: links [[href, label, current?]], primary [href, label] or null, logout (bool)
+  locals: links [[href, label, current?]], primary [href, label] or null, logout (bool).
+  The notifications link carries the patient's count of new messages (unreadCount).
 %>
 <nav class="l-nav" aria-label="<%= t('nav.menu') %>">
   <span class="l-nav__wide">
     <%- include('lang-switch') %>
     <% links.forEach(([href, label, current]) => { %>
-      <a class="l-nav__link" href="<%= href %>" <%= current ? 'aria-current=page' : '' %>><%= label %></a>
+      <a class="l-nav__link" href="<%= href %>" <%= current ? 'aria-current=page' : '' %>><%= label %><% if (href === '/me/notifications' && unreadCount) { %> <b class="nav-count num"><%= unreadCount %></b><% } %></a>
     <% }) %>
     <% if (logout) { %>
       <form method="post" action="/logout">

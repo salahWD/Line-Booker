@@ -45,6 +45,8 @@ import * as reviews from '../src/services/review.service.js';
 import * as availability from '../src/services/availability.service.js';
 import * as offers from '../src/services/offer.service.js';
 import * as changeRequests from '../src/services/change-request.service.js';
+import * as inbox from '../src/services/inbox.service.js';
+import * as notificationModel from '../src/models/notification.model.js';
 import ar from '../src/locales/ar.js';
 import en from '../src/locales/en.js';
 import { registerBusiness } from '../src/validators/customer.validators.js';
@@ -659,6 +661,8 @@ try {
       const step2 = await visitor.request(`/book/${bizA.slug}/${depA1.id}?date=${stepDate}`);
       assert.equal(step2.status, 200);
       assert.ok(step2.html.includes(`name="slotId" value="${stepTime}"`), 'the free time is offered');
+      assert.ok(step2.html.includes('data-clock') && step2.html.includes(`data-dot="${stepTime}"`), 'the time is a dot on the clock');
+      assert.match(step2.html, /data-h="9" data-m="0" data-half="am" data-label="9:00 ص"/, 'the clock knows the time and says it on a 12-hour dial');
     });
     await check('HTTP: a company with one department skips step 1', async () => {
       const res = await visitor.request(`/book/${bizB.slug}`);
@@ -879,6 +883,28 @@ try {
   await check('"nearest" sorts by distance from the visitor; companies without a pin come last', async () => {
     const fromTripoli = await order({ sort: 'near', near: { lat: 34.4, lng: 35.84 } });
     assert.deepEqual(fromTripoli, [ranked.loved.id, ranked.busy.id, ranked.fresh.id]);
+  });
+  await check('the city filter and the saved clinics (hearts) narrow the search', async () => {
+    await pool.query('update branches set city = ? where business_id = ?', [`طرابلس${tag}`, ranked.loved.id]);
+    assert.deepEqual(await order({ sort: 'popular', city: `طرابلس${tag}` }), [ranked.loved.id]);
+    assert.ok((await businessModel.liveCities()).some((c) => c.city === `طرابلس${tag}` && c.count === 1), 'the city is offered with its count');
+    assert.deepEqual(await order({ sort: 'popular', ids: [ranked.fresh.id, ranked.busy.id] }), [ranked.busy.id, ranked.fresh.id]);
+    assert.deepEqual(await order({ sort: 'popular', ids: [] }), [], 'no saved clinic, no result');
+  });
+  await check("a result card's first free time skips full, closed and too-soon times", async () => {
+    const [br] = await query('select id from branches where business_id = ?', [ranked.fresh.id]);
+    const dep = await department({ id: br.id, businessId: ranked.fresh.id });
+    const soon = await slotAt(dep, new Date(Date.now() + 10 * 60_000));
+    await pool.query('update branches set min_notice_minutes = 60 where id = ?', [br.id]);
+    const closed = await slotAt(dep, dayAt(2, 9));
+    await pool.query('update appointment_slots set is_open = false where id = ?', [closed]);
+    const full = await slotAt(dep, dayAt(2, 10));
+    await pool.query('update appointment_slots set reserved_count = capacity where id = ?', [full]);
+    await slotAt(dep, dayAt(2, 11, 30));
+    const next = (await businessModel.nextFreeSlots([ranked.fresh.id]))[ranked.fresh.id];
+    assert.ok(soon, 'the too-soon time exists');
+    assert.equal(next.localTime, '11:30');
+    assert.equal(next.localDate, DateTime.fromJSDate(dayAt(2)).setZone(TZ).toISODate());
   });
   await check('an unapproved or suspended company never shows in search', async () => {
     assert.ok(!(await order({ sort: 'popular' })).includes(hidden.id), 'not approved yet');
@@ -1101,6 +1127,27 @@ try {
     const [row2] = await query('select status from change_requests where id = ?', [req2.id]);
     assert.equal(row2.status, 'expired');
     assert.equal((await slotModel.findById(target2)).reservedCount, 0);
+  });
+
+  // ─── 16. The patient's notifications (tab bar) ─────────────────────────────
+  console.log("16. The patient's notifications");
+  await check('the inbox lists only their own messages, never login codes, and one copy of a push that fell back to SMS', async () => {
+    const me = await user('customer', { phone: `+9617${String(Date.now()).slice(-7)}` });
+    const other = customers[0];
+    const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60_000);
+    await notificationModel.create({ channel: 'sms', kind: 'otp', userId: me.id, toPhone: me.phone, body: 'code ******', createdAt: at(30) });
+    await notificationModel.create({ channel: 'push', kind: 'reminder', userId: me.id, title: 'تذكير', body: 'موعدك بعد 15 دقيقة', createdAt: at(20) });
+    await notificationModel.create({ channel: 'sms', kind: 'reminder', userId: me.id, toPhone: me.phone, body: `موعدك بعد 15 دقيقة ${env.APP_URL}/me`, createdAt: at(19) });
+    await notificationModel.create({ channel: 'sms', kind: 'appointment_confirmed', userId: me.id, toPhone: me.phone, body: `تم تأكيد موعدك ${env.APP_URL}/me/offers/1`, createdAt: at(5) });
+    await notificationModel.create({ channel: 'sms', kind: 'appointment_confirmed', userId: other.id, toPhone: other.phone, body: 'لغيرك', createdAt: at(5) });
+    const fresh = await userModel.findById(me.id);
+    const items = await inbox.list(fresh);
+    assert.deepEqual(items.map((i) => i.kind), ['appointment_confirmed', 'reminder']);
+    assert.equal(items[0].text, 'تم تأكيد موعدك', 'the link is the item, not text');
+    assert.equal(items[0].href, '/me/offers/1', 'links stay on this site');
+    assert.equal(await inbox.unreadCount(fresh), 2);
+    await inbox.markSeen(fresh);
+    assert.equal(await inbox.unreadCount(await userModel.findById(me.id)), 0, 'opening the inbox clears the count');
   });
 
   // ─── 15. Translations ──────────────────────────────────────────────────────

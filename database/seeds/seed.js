@@ -13,6 +13,9 @@ import * as s from '../../src/models/schema/index.js';
 import { insertOne, rows as rawRows, utcDate } from '../../src/models/db-helpers.js';
 import { refreshStats } from '../../src/models/business.model.js';
 import { appointmentReference } from '../../src/utils/codes.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { mediaDir } from '../../src/middleware/media.js';
 
 // The demo accounts have published passwords, so this must never run on a live site.
 if (env.isProduction) {
@@ -44,6 +47,15 @@ const chance = (p) => rand() < p;
 const hash = (password) => bcrypt.hashSync(password, 10);
 const local = (date, hhmm) => DateTime.fromISO(`${date}T${hhmm}`, { zone: TZ });
 const money = (n) => Number(n).toFixed(2);
+
+/** A demo cover photo (database/seeds/media/<slug>.jpg, free Unsplash stand-ins) copied into the media folder. */
+function coverFor(slug) {
+  const source = path.resolve(import.meta.dirname, 'media', `${slug}.jpg`);
+  if (!fs.existsSync(source)) return null;
+  const name = `seed-cover-${slug}.jpg`;
+  fs.copyFileSync(source, path.join(mediaDir, name));
+  return name;
+}
 
 // ── Safety check ─────────────────────────────────────────────────
 const [{ n }] = await rawRows(sql`select count(*) as n from users`);
@@ -332,7 +344,7 @@ const demoCustomer = customers[0];
 const allDepartments = []; // { department, branch, business, owner, hours, slots, services, perDay, company }
 const owners = {};
 for (const data of companiesData) {
-  const business = await insert(s.businesses, { ...data.business, approvedAt: NOW.minus({ days: data.approvedDaysAgo }).toJSDate(), createdAt: NOW.minus({ days: data.approvedDaysAgo, hours: 3 }).toJSDate() });
+  const business = await insert(s.businesses, { ...data.business, coverPath: coverFor(data.business.slug), approvedAt: NOW.minus({ days: data.approvedDaysAgo }).toJSDate(), createdAt: NOW.minus({ days: data.approvedDaysAgo, hours: 3 }).toJSDate() });
   const owner = await insert(s.users, { role: 'business_owner', ...data.owner, passwordHash: hash('Owner@2026'), businessId: business.id });
   owners[business.slug] = owner;
   // The company's one place of business (named like the company; customers never see "branch").
@@ -752,7 +764,7 @@ async function offerFor(consultation, entry, procedure, customer, { status = 'pr
 
 // The demo patient saw the cardiologist 3 days ago; the doctor then set an echo. It waits for them.
 const heartVisit = await pastVisit(cardiology, demoCustomer, 3, '15:00');
-await offerFor(heartVisit, cardiology, cardiology.procedures[0], demoCustomer, { daysAgo: 2 });
+const heartOffer = await offerFor(heartVisit, cardiology, cardiology.procedures[0], demoCustomer, { daysAgo: 2 });
 // At the dentist: a root canal set after a check-up, waiting for the patient.
 const toothVisit = await pastVisit(dental, customers[3], 4, '17:00');
 await offerFor(toothVisit, dental, dental.procedures[0], customers[3], { daysAgo: 3 });
@@ -793,6 +805,19 @@ async function cancelledPaid(entry, customer, daysAhead, nth, { refunded = false
 await cancelledPaid(cardiology, customers[2], 3, 3);
 await cancelledPaid(internal, customers[11], 2, 5);
 await cancelledPaid(eyes, customers[4], 4, 1, { refunded: true });
+
+// ── The demo patient's inbox (the tab bar's "Notifications"): what the site sent them lately ──
+{
+  const sent = (kind, body, hoursAgo, extra = {}) => {
+    const at = NOW.minus({ hours: hoursAgo }).toJSDate();
+    return { channel: 'sms', kind, userId: demoCustomer.id, toPhone: demoCustomer.phone, body, status: 'sent', provider: 'mock', sentAt: at, createdAt: at, ...extra };
+  };
+  await db.insert(s.notifications).values([
+    sent('appointment_confirmed', `دوري: أكّد ${cardiology.business.name} موعدك في ${cardiology.department.name}.`, 76, { appointmentId: heartVisit.id }),
+    sent('reminder', `دوري: تذكير: موعدك في ${cardiology.department.name} بعد 15 دقيقة.`, 72.3, { appointmentId: heartVisit.id }),
+    sent('offer_created', `دوري: اقترح طبيبك «${cardiology.procedures[0].name}». افتح الاقتراح لتوافق وتختار موعداً.`, 46, { link: `/me/offers/${heartOffer.id}` }),
+  ]);
+}
 
 // The search ranking reads these numbers (the job sweep keeps them fresh afterwards).
 await refreshStats();

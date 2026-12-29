@@ -1,0 +1,93 @@
+<%#
+  Choosing a time on a clock (client feedback, 2026-12-29): the day's free times are lit dots on the
+  dial; the patient drags the hand (or taps the dial) and it snaps to the nearest free time; a
+  morning / evening switch shows the other half of the day. The same times stay listed under the
+  clock as radio chips, which is what the form submits: without script, or for a screen reader or
+  the keyboard, the chips are the picker and the clock only follows them (js/components/clockPicker.js).
+  include('clock-picker', { slots: [{ id, time: 'HH:mm' }], name: 'slotId', preselect: id or null, legend })
+%>
+<%
+  const CX = 150, CY = 150, DOT_R = 84, NUM_R = 113;
+  const point = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [+(CX + r * Math.cos(a)).toFixed(2), +(CY + r * Math.sin(a)).toFixed(2)]; };
+  const timed = slots.map((s) => {
+    const [h, m] = s.time.split(':').map(Number);
+    const deg = (((h % 12) * 60 + m) / 720) * 360;
+    return { ...s, h, m, deg, half: h < 12 ? 'am' : 'pm', label: fmt.time12(s.time) };
+  });
+  const halves = ['am', 'pm'].filter((half) => timed.some((s) => s.half === half));
+  const chosen = timed.find((s) => s.id === preselect) || null;
+  const startHalf = chosen ? chosen.half : halves[0];
+  const fieldName = typeof name === 'string' ? name : 'slotId';
+%>
+<fieldset class="clock" data-clock data-start-half="<%= startHalf %>">
+  <legend class="label flex w-full items-baseline justify-between gap-3">
+    <span><%= legend %></span>
+    <span class="text-xs font-normal text-faint"><%= t('book.freeCount', { count: slots.length }) %></span>
+  </legend>
+
+  <div class="clock__stage" hidden>
+    <% if (halves.length > 1) { %>
+      <div class="clock__halves" role="group" aria-label="<%= t('book.clockHalves') %>">
+        <% halves.forEach((half) => { %>
+          <button type="button" class="clock__half" data-half="<%= half %>" aria-pressed="<%= half === startHalf %>"><%- icon(half === 'am' ? 'sparkle' : 'clock') %><%= t(`book.${half}Half`) %></button>
+        <% }) %>
+      </div>
+    <% } %>
+
+    <div class="clock__dial">
+      <svg class="clock__face" viewBox="0 0 300 300" data-clock-face tabindex="0" role="slider"
+           aria-label="<%= t('book.clockLabel') %>" aria-valuemin="1" aria-valuemax="<%= timed.length %>" aria-valuenow="1" aria-valuetext="">
+        <defs>
+          <radialGradient id="ck-face" cx="50%" cy="42%" r="62%">
+            <stop offset="0" stop-color="#14295a"/>
+            <stop offset="1" stop-color="#091634"/>
+          </radialGradient>
+          <linearGradient id="ck-bezel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#3a7dff"/>
+            <stop offset="1" stop-color="#16348a"/>
+          </linearGradient>
+        </defs>
+        <circle cx="150" cy="150" r="146" fill="url(#ck-bezel)"/>
+        <circle cx="150" cy="150" r="139" fill="url(#ck-face)"/>
+        <circle cx="150" cy="150" r="<%= DOT_R %>" class="clock__track"/>
+        <g class="clock__ticks">
+          <% for (let i = 0; i < 60; i++) { const [x1, y1] = point(i * 6, i % 5 ? 132 : 128); const [x2, y2] = point(i * 6, 136); %>
+            <line x1="<%= x1 %>" y1="<%= y1 %>" x2="<%= x2 %>" y2="<%= y2 %>" class="<%= i % 5 ? '' : 'is-hour' %>"/>
+          <% } %>
+        </g>
+        <g class="clock__numbers" aria-hidden="true">
+          <% for (let n = 1; n <= 12; n++) { const [x, y] = point(n * 30, NUM_R); %>
+            <text x="<%= x %>" y="<%= y %>"><%= n %></text>
+          <% } %>
+        </g>
+        <g class="clock__dots">
+          <% timed.forEach((s) => { const [x, y] = point(s.deg, DOT_R); %>
+            <circle cx="<%= x %>" cy="<%= y %>" r="6" class="clock__dot" data-dot="<%= s.id %>" data-half="<%= s.half %>"/>
+          <% }) %>
+        </g>
+        <g class="clock__hand is-minute" data-hand="minute"><line x1="150" y1="162" x2="150" y2="44"/></g>
+        <g class="clock__hand is-hour" data-hand="hour">
+          <line x1="150" y1="164" x2="150" y2="<%= CY - DOT_R + 12 %>"/>
+          <circle cx="150" cy="<%= CY - DOT_R %>" r="13" class="clock__knob"/>
+        </g>
+        <circle cx="150" cy="150" r="8" class="clock__pin"/>
+      </svg>
+    </div>
+
+    <p class="clock__readout" aria-live="polite">
+      <span class="clock__readout-label"><%= t('book.pickedTime') %></span>
+      <b class="tnum" data-clock-readout><%= chosen ? chosen.label : '—' %></b>
+    </p>
+    <p class="clock__hint"><%- icon('clock') %><span><%= t('book.clockHint') %></span></p>
+  </div>
+
+  <div class="clock__list">
+    <% timed.forEach((s) => { %>
+      <label class="cursor-pointer">
+        <input type="radio" name="<%= fieldName %>" value="<%= s.id %>" class="peer sr-only" required <%= chosen && chosen.id === s.id ? 'checked' : '' %>
+               data-h="<%= s.h %>" data-m="<%= s.m %>" data-half="<%= s.half %>" data-label="<%= s.label %>">
+        <span class="slot clock__chip"><span class="tnum"><%= s.label %></span></span>
+      </label>
+    <% }) %>
+  </div>
+</fieldset>

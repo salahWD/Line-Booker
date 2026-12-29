@@ -93,7 +93,7 @@
         <% [1, 2, 3, 4, 5, 6, 7].forEach((d) => { %>
           <label class="cursor-pointer">
             <input type="checkbox" name="weekdays" value="<%= d %>" class="peer sr-only" <%= oldDays.includes(d) ? 'checked' : '' %>>
-            <span class="inline-flex rounded-lg border border-line-strong px-3 py-1 text-sm peer-checked:border-gold peer-checked:bg-gold peer-checked:text-ink peer-focus-visible:ring-2 peer-focus-visible:ring-gold"><%= t(`weekdays.${d}`) %></span>
+            <span class="inline-flex rounded-lg border border-line-strong px-3 py-1 text-sm peer-checked:border-gold peer-checked:bg-brand peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-gold"><%= t(`weekdays.${d}`) %></span>
           </label>
         <% }) %>
       </div>

@@ -1,21 +1,46 @@
-<%# Customer / public header: the landing page's bar. Staff see a link to their dashboard. %>
+<%#
+  The site header for patients, visitors and the /business page (both public layouts use it):
+  the logo tile and name on the reading start; on the other end the city filter (home page only,
+  `cityPicker`), the wide-screen links and the ☰ menu. Staff see one link to their dashboard.
+  locals: wrapClass (the layout's width), cityPicker? { label, options: [{ href, label, current }] }
+%>
 <%
-  const staffHome = currentUser && currentUser.role !== 'customer'
-    ? { platform_admin: ['/admin', t('nav.admin')], business_owner: ['/owner', t('nav.owner')] }[currentUser.role]
+  const role = currentUser ? currentUser.role : null;
+  const isCustomer = role === 'customer';
+  const staffHome = role && !isCustomer
+    ? { platform_admin: ['/admin', t('nav.admin')], business_owner: ['/owner', t('nav.owner')] }[role]
     : null;
-  const isCustomer = currentUser && currentUser.role === 'customer';
-  // The patient's home is the clinic search; "my bookings" is one tap away.
-  const navLinks = isCustomer
-    ? [['/', t('nav.findClinic'), currentPath === '/'], ['/me', t('nav.myArea'), currentPath.startsWith('/me')]]
-    : staffHome ? [] : [['/', t('nav.findClinic'), currentPath === '/'], ['/business', t('nav.forBusinesses')]];
-  const primary = isCustomer ? ['/me', t('nav.myArea')] : staffHome || ['/login', t('nav.login')];
+  const navLinks = currentPath === '/business'
+    ? [['/', t('landing.navExplore')], ['#flow', t('landing.navHow')], ['#pricing', t('landing.navPlans')]]
+    : isCustomer
+      ? [['/', t('nav.home'), currentPath === '/'], ['/me', t('nav.myBookings'), currentPath === '/me' || currentPath.startsWith('/me/appointments')], ['/me/notifications', t('nav.notifications'), currentPath === '/me/notifications']]
+      : staffHome ? [] : [['/', t('nav.home'), currentPath === '/'], ['/business', t('nav.forBusinesses')]];
+  const primary = isCustomer ? ['/me/account', t('nav.account')] : staffHome || ['/login', t('nav.login')];
+  const picker = locals.cityPicker || null;
 %>
 <header class="l-header">
-  <div class="container-app l-header__bar">
+  <div class="<%= locals.wrapClass || 'l-wrap' %> l-header__bar">
     <a href="/" class="l-brand" aria-label="<%= appName %>">
-      <img src="/images/icon.svg" alt="" width="32" height="32">
+      <img src="/images/icon.svg" alt="" width="40" height="40">
       <span><%= appName %></span>
     </a>
-    <%- include('site-nav', { links: navLinks, primary, logout: Boolean(isCustomer) }) %>
+    <div class="l-header__end">
+      <% if (picker) { %>
+        <details class="city-pick">
+          <summary class="city-pick__button" aria-label="<%= t('home.cityLabel') %>: <%= picker.label %>">
+            <%- icon('pin') %><span class="city-pick__label"><%= picker.label %></span><%- icon('chevron-down', 'city-pick__chev') %>
+          </summary>
+          <div class="city-pick__panel">
+            <p class="city-pick__title"><%= t('home.cityLabel') %></p>
+            <ul>
+              <% picker.options.forEach((o) => { %>
+                <li><a href="<%= o.href %>" <%= o.current ? 'aria-current=true' : '' %>><%= o.label %><% if (o.count != null) { %> <small class="num"><%= o.count %></small><% } %></a></li>
+              <% }) %>
+            </ul>
+          </div>
+        </details>
+      <% } %>
+      <%- include('site-nav', { links: navLinks, primary, logout: false }) %>
+    </div>
   </div>
 </header>

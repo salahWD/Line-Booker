@@ -94,7 +94,7 @@ const likePattern = (text) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  *   sort       popular (bookings) | rating | near (needs `near`)
  *   near       { lat, lng } of the visitor
  */
-export async function searchPublic({ q = '', categories = [], category = null, sort = 'popular', near = null, limit = 500 } = {}, tx) {
+export async function searchPublic({ q = '', categories = [], category = null, city = '', ids = null, sort = 'popular', near = null, limit = 500 } = {}, tx) {
   const where = [sql`bu.is_active and bu.approved_at is not null`];
   if (q) {
     const p = likePattern(q);
@@ -109,6 +109,8 @@ export async function searchPublic({ q = '', categories = [], category = null, s
     where.push(sql`(${sql.join(matches, sql` or `)})`);
   }
   if (category) where.push(sql`bu.category = ${category}`);
+  if (city) where.push(sql`b.city = ${city}`);
+  if (ids) where.push(ids.length ? sql`bu.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})` : sql`false`);
 
   const distance = near
     ? sql`sqrt(pow(b.latitude - ${near.lat}, 2) + pow((b.longitude - ${near.lng}) * cos(radians(${near.lat})), 2)) * ${KM_PER_DEGREE}`
@@ -121,10 +123,11 @@ export async function searchPublic({ q = '', categories = [], category = null, s
 
   const result = await rows(
     sql`
-      select bu.id, bu.name, bu.slug, bu.description, bu.category, bu.logo_path,
+      select bu.id, bu.name, bu.slug, bu.description, bu.category, bu.logo_path, bu.cover_path,
              bu.bookings_count, bu.rating_avg, bu.rating_count,
              b.id as branch_id, b.city, b.address, b.latitude, b.longitude, b.timezone,
              (select min(d.consultation_price) from departments d where d.business_id = bu.id and d.is_active) as min_price,
+             (select group_concat(d.name order by d.id separator '\n') from departments d where d.business_id = bu.id and d.is_active) as department_names,
              ${distance} as distance_km
       from businesses bu
       join branches b on b.id = (select min(b2.id) from branches b2 where b2.business_id = bu.id and b2.is_active)
@@ -134,6 +137,49 @@ export async function searchPublic({ q = '', categories = [], category = null, s
     tx,
   );
   return numbers(result, ['bookings_count', 'rating_avg', 'rating_count', 'latitude', 'longitude', 'min_price', 'distance_km']);
+}
+
+/**
+ * The first free time of each company (open, not full, past its minimum notice, inside its booking
+ * window), for the result cards: { [businessId]: { localDate, localTime } }.
+ */
+export async function nextFreeSlots(businessIds, tx) {
+  if (!businessIds.length) return {};
+  const result = await rows(
+    sql`
+      select s.business_id, s.local_date, s.local_time
+      from appointment_slots s
+      join (
+        select s2.business_id, min(s2.starts_at) as starts_at
+        from appointment_slots s2
+        join departments d on d.id = s2.department_id and d.is_active
+        join branches b on b.id = s2.branch_id
+        where s2.business_id in (${sql.join(businessIds.map((id) => sql`${id}`), sql`, `)})
+          and s2.is_open and s2.reserved_count < s2.capacity
+          and s2.starts_at >= utc_timestamp(3) + interval b.min_notice_minutes minute
+          and s2.starts_at < utc_timestamp(3) + interval (least(b.booking_window_days, 60) + 1) day
+        group by s2.business_id
+      ) first on first.business_id = s.business_id and first.starts_at = s.starts_at
+      join departments d on d.id = s.department_id and d.is_active
+      where s.is_open and s.reserved_count < s.capacity`,
+    tx,
+  );
+  return Object.fromEntries(result.map((r) => [r.business_id, { localDate: String(r.local_date).slice(0, 10), localTime: String(r.local_time).slice(0, 5) }]));
+}
+
+/** Cities that have live companies, with how many (the home page's city filter). */
+export async function liveCities(tx) {
+  const result = await rows(
+    sql`
+      select b.city, count(distinct bu.id) as n
+      from businesses bu
+      join branches b on b.id = (select min(b2.id) from branches b2 where b2.business_id = bu.id and b2.is_active)
+      where bu.is_active and bu.approved_at is not null and b.city <> ''
+      group by b.city
+      order by n desc, b.city`,
+    tx,
+  );
+  return result.map((r) => ({ city: r.city, count: Number(r.n) }));
 }
 
 /** Companies per category among the live ones (category chips show only categories that exist). */

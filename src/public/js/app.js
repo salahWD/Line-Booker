@@ -4,6 +4,7 @@ import Alpine from '/vendor/alpine/module.esm.js';
 import { t } from './lib/i18n.js';
 import reportCharts from './components/reportCharts.js';
 import whishPay from './components/whishPay.js';
+import { initClockPickers } from './components/clockPicker.js';
 import { countdown, copyText, hoursEditor, devInbox, profileTabs, servicePrice, pushOptIn, offerForm } from './components/small.js';
 
 Alpine.data('reportCharts', reportCharts);
@@ -127,6 +128,7 @@ function startLiveCounts() {
   document.addEventListener('visibilitychange', () => !document.hidden && poll());
 }
 startLiveCounts();
+initClockPickers();
 
 // "Pay with Whish": the server answers with a page that hands the browser over to Whish's payment
 // page (a form may not redirect to another site under the CSP's form-action).

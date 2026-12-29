@@ -1,6 +1,6 @@
 // Notification outbox rows and customers' push tokens.
 import { and, eq, desc, isNull, inArray, lt, lte, or, sql } from 'drizzle-orm';
-import { notifications, pushTokens } from './schema/index.js';
+import { appointments, notifications, pushTokens } from './schema/index.js';
 import { exec, one, insertOne, updateOne } from './db-helpers.js';
 
 /** How long a "sending" row is reserved before the sweep assumes the sender died. */
@@ -63,6 +63,36 @@ export async function listRecent({ limit = 200, channel } = {}, tx) {
     .from(notifications)
     .where(channel ? eq(notifications.channel, channel) : undefined)
     .orderBy(desc(notifications.createdAt))
+    .limit(limit);
+}
+
+/**
+ * A patient's own messages, newest first (their inbox): never login codes. `since` keeps only the
+ * ones that came after it (the tab bar's count). Each row carries its booking's reference.
+ */
+export async function inbox(userId, { limit = 60, since = null } = {}, tx) {
+  return exec(tx)
+    .select({
+      id: notifications.id,
+      channel: notifications.channel,
+      kind: notifications.kind,
+      title: notifications.title,
+      body: notifications.body,
+      link: notifications.link,
+      appointmentId: notifications.appointmentId,
+      createdAt: notifications.createdAt,
+      reference: appointments.reference,
+    })
+    .from(notifications)
+    .leftJoin(appointments, eq(appointments.id, notifications.appointmentId))
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        sql`${notifications.kind} <> 'otp'`,
+        since ? sql`${notifications.createdAt} > ${since}` : undefined,
+      ),
+    )
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
 }
 

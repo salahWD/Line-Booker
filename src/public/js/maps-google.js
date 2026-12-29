@@ -29,14 +29,26 @@ function load(key) {
   return loading;
 }
 
+// The night-navy world on Google's map too (styled map, no Map ID needed).
+const NIGHT = [
+  { elementType: 'geometry', stylers: [{ color: '#0b1631' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#a3b3d1' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#050b1a' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#18305f' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#1f3f7d' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#06101f' }] },
+  { featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{ color: '#2a4478' }] },
+];
 // The pins as small SVG images (data: URLs, so no inline styles are needed).
 const svgUrl = (svg) => `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 const PIN = (fill) => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="30" height="38" viewBox="0 0 30 38"><path d="M15 37s13-12.4 13-22A13 13 0 0 0 2 15c0 9.6 13 22 13 22z" fill="${fill}" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>`);
-const ME = svgUrl('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="#1a62d6" fill-opacity="0.18"/><circle cx="11" cy="11" r="6" fill="#1a62d6" stroke="#fff" stroke-width="2.5"/></svg>');
+const ME = svgUrl('<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="#3b82ff" fill-opacity="0.25"/><circle cx="11" cy="11" r="6" fill="#1d63ec" stroke="#fff" stroke-width="2.5"/></svg>');
 
 export async function engine(key) {
   const maps = await load(key);
-  const icon = (hot) => ({ url: PIN(hot ? '#0b8577' : '#1a62d6'), scaledSize: new maps.Size(30, 38), anchor: new maps.Point(15, 37) });
+  const icon = (hot) => ({ url: PIN(hot ? '#14b8a6' : '#1d63ec'), scaledSize: new maps.Size(30, 38), anchor: new maps.Point(15, 37) });
   return {
     create(el, { center, scrollZoom = true, staticOnPhones = false }) {
       const phone = window.matchMedia('(pointer: coarse)').matches;
@@ -44,6 +56,8 @@ export async function engine(key) {
         center: { lat: center.lat, lng: center.lng },
         zoom: center.zoom ?? 15,
         clickableIcons: false,
+        styles: NIGHT,
+        backgroundColor: '#0b1631',
         mapTypeControl: false,
         streetViewControl: false,
         fullscreenControl: false,

@@ -4,28 +4,9 @@
   <%- include('../partials/head') %>
 </head>
 <%# Full-bleed layout for the search home (/) and the page for companies (/business). %>
-<body class="l-body flex min-h-dvh flex-col">
-  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-ink"><%= t('nav.skipToContent') %></a>
-  <%
-    const dashboardPath = currentUser ? { platform_admin: '/admin', business_owner: '/owner', customer: '/me' }[currentUser.role] : null;
-    const dashboardLabel = currentUser ? { platform_admin: t('nav.admin'), business_owner: t('nav.owner'), customer: t('nav.myArea') }[currentUser.role] : null;
-  %>
-  <header class="l-header">
-    <div class="l-wrap l-header__bar">
-      <a href="/" class="l-brand" aria-label="<%= appName %>">
-        <img src="/images/icon.svg" alt="" width="32" height="32">
-        <span><%= appName %></span>
-      </a>
-      <%
-        const landingLinks = currentPath === '/business'
-          ? [['/', t('landing.navExplore')], ['#flow', t('landing.navHow')], ['#pricing', t('landing.navPlans')]]
-          : !currentUser || currentUser.role === 'customer'
-            ? [...(currentUser ? [['/me', t('nav.myArea')]] : []), ['/business', t('nav.forBusinesses')]]
-            : [];
-      %>
-      <%- include('../partials/site-nav', { links: landingLinks, primary: currentUser ? [dashboardPath, dashboardLabel] : ['/login', t('nav.login')], logout: Boolean(currentUser && currentUser.role === 'customer') }) %>
-    </div>
-  </header>
+<body class="l-body flex min-h-dvh flex-col has-tabbar">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-white"><%= t('nav.skipToContent') %></a>
+  <%- include('../partials/header', { wrapClass: 'l-wrap' }) %>
 
   <main id="main" class="flex-1">
     <% if (flash.length) { %><div class="l-wrap pt-4"><%- include('../partials/flash') %></div><% } %>
@@ -60,6 +41,7 @@
       <p class="l-footer__base"><%= appName %> — <%= t('app.tagline') %></p>
     </div>
   </footer>
+  <%- include('../partials/tab-bar') %>
   <%- script %>
   <%- include('../partials/scripts') %>
 </body>

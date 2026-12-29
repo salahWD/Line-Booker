@@ -54,5 +54,6 @@ export const notifications = mysqlTable(
     index('notifications_appointment_idx').on(t.appointmentId),
     index('notifications_created_idx').on(t.createdAt),
     index('notifications_provider_msg_idx').on(t.providerMessageId),
+    index('notifications_user_idx').on(t.userId, t.createdAt), // a patient's inbox
   ],
 );

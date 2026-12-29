@@ -2,7 +2,7 @@
 //   - instants (timestamps) are stored in UTC (timestamptz)
 //   - calendar days and wall-clock times are stored in the BRANCH's timezone ('YYYY-MM-DD', 'HH:mm')
 import { DateTime, Settings } from 'luxon';
-import { currentLang } from '../locales/index.js';
+import { currentLang, t } from '../locales/index.js';
 
 // Machine formats (toFormat('HH:mm'), ISO dates sent to SQL) must always use Western digits,
 // so Luxon's defaults stay neutral; Arabic is applied only to human-readable dates below.
@@ -43,6 +43,13 @@ export function formatDate(value, tz) {
 export function dayChip(isoDate, tz) {
   const dt = DateTime.fromISO(isoDate, { zone: tz }).reconfigure(human());
   return { weekday: dt.toFormat('cccc'), day: dt.toFormat('d LLLL') };
+}
+
+/** A wall-clock time on a 12-hour dial, as people say it: "10:30 ص" / "10:30 AM". */
+export function time12(value) {
+  const [h, m] = hhmm(value).split(':').map(Number);
+  if (Number.isNaN(h)) return '';
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? t('time.am') : t('time.pm')}`;
 }
 
 /** "23/11/2026 10:45" */

@@ -61,9 +61,31 @@ const PATHS = {
   tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.4 8.4a1.4 1.4 0 0 1 0 2l-6.6 6.6a1.4 1.4 0 0 1-2 0Z"/><circle cx="8" cy="8" r="1.5"/>',
   upload: '<path d="M12 15.5v-12M7 8.5l5-5 5 5M4.5 20.5h15"/>',
   trending: '<path d="M21 7.5 13.5 15l-4-4L3 17.5"/><path d="M15 7.5h6v6"/>',
+  heart: '<path d="M12 20s-7.5-4.6-9-9.6C2 7 4.3 4.5 7.2 4.5c2 0 3.5 1.1 4.8 2.9 1.3-1.8 2.8-2.9 4.8-2.9 2.9 0 5.2 2.5 4.2 5.9-1.5 5-9 9.6-9 9.6Z"/>',
+  car: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/><path d="M6 17.5V19M18 17.5V19M7 14.5h1.5M15.5 14.5H17"/>',
+  flame: '<path d="M12 21.5c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-7.8.4 1.6 1.3 2.7 2.4 3.3-.2-3 1-5.7 3.3-7.3-.3 3.1 1.2 4.8 2.6 6.6 1 1.3 1.6 2.9 1.6 4.9 0 3.9-2.8 6.5-7 6.5Z"/><path d="M12 21.5c-1.7 0-2.8-1.1-2.8-2.7 0-1.8 1.6-2.6 2.3-4.3.8 1 2 1.6 2.6 2.6.4.6.6 1.1.6 1.7 0 1.6-1.1 2.7-2.7 2.7Z"/>',
+  home: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5a1 1 0 0 0 1 1h3.5v-6h4v6h3.5a1 1 0 0 0 1-1V9"/>',
+  hospital: '<path d="M3.5 21V7.5A1.5 1.5 0 0 1 5 6h4V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6h4a1.5 1.5 0 0 1 1.5 1.5V21"/><path d="M2 21h20M12 7.5v5M9.5 10h5M7 15h2M15 15h2M7 18h2M15 18h2M10.5 21v-3.5h3V21"/>',
+  clinic: '<path d="M3 11 12 3.5l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M12 10.5v6M9 13.5h6"/>',
+  sort: '<path d="M7.5 4v16M4 7.5 7.5 4 11 7.5M16.5 20V4M13 16.5l3.5 3.5 3.5-3.5"/>',
+  'calendar-days': '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/><path d="M7.5 13.5h.01M12 13.5h.01M16.5 13.5h.01M7.5 17h.01M12 17h.01M16.5 17h.01" stroke-width="2.6"/>',
+  'grid-4': '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+  tooth: '<path d="M7.5 3.5c-2.6 0-4 2-4 4.6 0 2.2 1 3.6 1.6 5.4.6 2 .9 6.9 2.7 6.9 1.5 0 1.6-2.6 2.2-4.5.4-1.3 1-1.9 2-1.9s1.6.6 2 1.9c.6 1.9.7 4.5 2.2 4.5 1.8 0 2.1-4.9 2.7-6.9.6-1.8 1.6-3.2 1.6-5.4 0-2.6-1.4-4.6-4-4.6-1.9 0-2.9 1-4.5 1s-2.6-1-4.5-1Z"/>',
+  eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  activity: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  sparkle: '<path d="M11 4.5 12.7 10.3 18.5 12l-5.8 1.7L11 19.5l-1.7-5.8L3.5 12l5.8-1.7Z"/><path d="M19 3v4M17 5h4"/>',
+  scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3.5"/>',
+  leaf: '<path d="M5 19c0-8 5.5-13.5 15-14-.5 9.5-6 15-14 15"/><path d="M5 19l7-7"/>',
 };
 
 export const iconNames = Object.keys(PATHS);
+
+/** The icon of each company category (search chips, result cards). */
+const CATEGORY_ICONS = {
+  hospital: 'hospital', medical_center: 'stethoscope', clinic: 'clinic', dental: 'tooth', lab: 'flask', radiology: 'scan',
+  physiotherapy: 'activity', eye: 'eye', dermatology: 'sparkle', mental_health: 'heart', nutrition: 'leaf', beauty: 'sparkle', other: 'grid-4',
+};
+export const categoryIcon = (key) => CATEGORY_ICONS[key] ?? 'grid-4';
 
 /** <svg> markup for one icon. Unknown names render nothing (so a typo never breaks a page). */
 const DIRECTIONAL = new Set(['arrow', 'back', 'chevron-fwd', 'chevron-back']);

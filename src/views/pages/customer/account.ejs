@@ -1,0 +1,34 @@
+<%# The tab bar's "Account": the patient's name, phone, language and sign-out. %>
+<div class="mx-auto max-w-xl space-y-5">
+  <div class="flex items-center gap-4">
+    <span class="account-avatar" aria-hidden="true"><%= String(currentUser.name || '').trim().charAt(0) || '?' %></span>
+    <div class="min-w-0">
+      <h1 class="page-title" dir="auto"><%= currentUser.name || t('account.title') %></h1>
+      <p class="num text-muted"><%= currentUser.phone %></p>
+    </div>
+  </div>
+
+  <form method="post" action="/me/account" class="card space-y-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="section-title"><%= t('account.details') %></h2>
+    <%- include('../../partials/field', { name: 'name', label: t('common.name'), value: currentUser.name, required: true, attrs: 'autocomplete="name" maxlength="80"' }) %>
+    <div>
+      <p class="label"><%= t('account.phone') %></p>
+      <p class="num rounded-[0.875rem] border border-line bg-ground-2 px-4 py-2.5 text-ink-2"><%= currentUser.phone %></p>
+      <p class="hint"><%= t('account.phoneHint') %></p>
+    </div>
+    <button type="submit" class="btn btn-primary"><%= t('common.save') %></button>
+  </form>
+
+  <ul class="rows">
+    <li><a class="row-link" href="/me"><%- icon('calendar', 'text-gold') %><span class="flex-1 font-semibold"><%= t('nav.myBookings') %></span><%- icon('chevron-fwd') %></a></li>
+    <li><a class="row-link" href="/me/notifications"><%- icon('bell', 'text-gold') %><span class="flex-1 font-semibold"><%= t('nav.notifications') %></span><%- icon('chevron-fwd') %></a></li>
+    <li><a class="row-link" href="/lang/<%= otherLang %>?next=<%= encodeURIComponent(currentUrl) %>" hreflang="<%= otherLang %>"><%- icon('globe', 'text-gold') %><span class="flex-1 font-semibold"><%= t('account.language') %></span><span class="text-muted" lang="<%= otherLang %>"><%= t('nav.switchLanguage') %></span><%- icon('chevron-fwd') %></a></li>
+    <li><a class="row-link" href="/business"><%- icon('building', 'text-gold') %><span class="flex-1 font-semibold"><%= t('nav.forBusinesses') %></span><%- icon('chevron-fwd') %></a></li>
+  </ul>
+
+  <form method="post" action="/logout">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button type="submit" class="btn btn-secondary w-full"><%- icon('logout') %><%= t('nav.logout') %></button>
+  </form>
+</div>

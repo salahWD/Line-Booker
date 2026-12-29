@@ -70,6 +70,8 @@ export const users = mysqlTable(
     language: languageEnum(),
     phoneVerifiedAt: ts(),
     lastLoginAt: ts(),
+    // When the patient last opened their notifications (the tab bar's count is what came after).
+    notificationsSeenAt: ts(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

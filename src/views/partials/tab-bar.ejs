@@ -1,0 +1,24 @@
+<%#
+  Phones: the patient's four places at the bottom of the screen (home, bookings, notifications,
+  account), as in an app. Visitors get the same bar; the patient pages ask them to sign in.
+  Not shown to staff, nor on the page for companies.
+%>
+<% if ((!currentUser || currentUser.role === 'customer') && currentPath !== '/business') { %>
+  <%
+    const signedIn = Boolean(currentUser);
+    const tabs = [
+      ['/', 'home', t('nav.home'), currentPath === '/'],
+      ['/me', 'calendar', t('nav.myBookings'), currentPath === '/me' || currentPath.startsWith('/me/appointments') || currentPath.startsWith('/me/offers')],
+      ['/me/notifications', 'bell', t('nav.notifications'), currentPath === '/me/notifications'],
+      [signedIn ? '/me/account' : '/login', 'user', t('nav.account'), currentPath === '/me/account' || currentPath === '/login'],
+    ];
+  %>
+  <nav class="tabbar" aria-label="<%= t('nav.tabsLabel') %>">
+    <% tabs.forEach(([href, iconName, label, current]) => { %>
+      <a class="tabbar__item" href="<%= href %>" <%= current ? 'aria-current=page' : '' %>>
+        <span class="tabbar__icon"><%- icon(iconName) %><% if (iconName === 'bell' && unreadCount) { %><b class="tabbar__count num" aria-label="<%= t('inbox.newCount', { count: unreadCount }) %>"><%= unreadCount > 9 ? '9+' : unreadCount %></b><% } %></span>
+        <span><%= label %></span>
+      </a>
+    <% }) %>
+  </nav>
+<% } %>

@@ -85,6 +85,13 @@
       "when": 1798311057666,
       "tag": "0011_whish_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1798566366368,
+      "tag": "0012_notification_inbox",
+      "breakpoints": true
     }
   ]
 }

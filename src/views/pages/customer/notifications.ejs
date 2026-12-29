@@ -1,0 +1,31 @@
+<%# The tab bar's "Notifications": the messages the site sent this patient, newest first; new ones marked. %>
+<%
+  const kindIcons = {
+    hold_created: 'hourglass', appointment_pending: 'hourglass', appointment_confirmed: 'check-circle', payment_submitted: 'wallet',
+    payment_rejected: 'alert', hold_expired: 'clock', appointment_cancelled: 'x', reminder: 'bell', offer_created: 'stethoscope',
+    change_decided: 'calendar', refund_sent: 'banknote',
+  };
+%>
+<div class="mx-auto max-w-2xl">
+  <h1 class="page-title mb-6"><%= t('inbox.title') %></h1>
+
+  <% if (!items.length) { %>
+    <%- include('../../partials/empty', { message: t('inbox.empty'), iconName: 'bell', action: { href: '/', label: t('inbox.findClinic') } }) %>
+  <% } else { %>
+    <ul class="rows">
+      <% items.forEach((n) => { const tag = n.href ? 'a' : 'div'; %>
+        <li>
+          <<%= tag %> class="row-link inbox-item <%= n.isNew ? 'is-new' : '' %>" <%- n.href ? `href="${n.href}"` : '' %>>
+            <span class="inbox-item__icon"><%- icon(kindIcons[n.kind] || 'bell') %></span>
+            <span class="min-w-0 flex-1">
+              <span class="inbox-item__title"><%= n.title || t(`inbox.kinds.${n.kind}`) %><% if (n.isNew) { %> <span class="badge badge-brand"><%= t('inbox.new') %></span><% } %></span>
+              <span class="inbox-item__text" dir="auto"><%= n.text %></span>
+              <span class="inbox-item__time num"><%= fmt.dateTime(n.createdAt, timezone) %></span>
+            </span>
+            <% if (n.href) { %><%- icon('chevron-fwd') %><% } %>
+          </<%= tag %>>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</div>

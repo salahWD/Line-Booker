@@ -1,7 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1a62d6"/>
-  <path d="M14 20a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v6a6 6 0 0 0 0 12v6a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4v-6a6 6 0 0 0 0-12z" fill="#fff"/>
-  <path d="M38 18v28" stroke="#1a62d6" stroke-width="2" stroke-dasharray="3 3"/>
-  <circle cx="26" cy="32" r="6" fill="none" stroke="#1a62d6" stroke-width="3"/>
-  <path d="M26 29v3l2 2" stroke="#1a62d6" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <defs>
+    <linearGradient id="d-tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a93ff"/>
+      <stop offset="1" stop-color="#1656dd"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="9" width="56" height="51" rx="14" fill="url(#d-tile)"/>
+  <rect x="16" y="3" width="7" height="14" rx="3.5" fill="#cfe1ff"/>
+  <rect x="41" y="3" width="7" height="14" rx="3.5" fill="#cfe1ff"/>
+  <rect x="11.5" y="22" width="41" height="31" rx="8" fill="#0a1836"/>
+  <path d="M22.5 37.5l6.5 6.5 13-13.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

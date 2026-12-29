@@ -4,10 +4,12 @@ import { env } from '../config/env.js';
 import { translate, messagesFor, dirOf } from '../locales/index.js';
 import { ensureCsrfToken } from './csrf.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
-import { formatDate, formatTime, formatDateTime, hhmm, hoursText } from '../utils/dates.js';
+import { formatDate, formatTime, formatDateTime, hhmm, hoursText, time12 } from '../utils/dates.js';
 import { maskPhone } from '../utils/phone.js';
 import * as links from '../utils/links.js';
-import { icon, stars } from '../utils/icons.js';
+import { icon, stars, categoryIcon } from '../utils/icons.js';
+import { unreadCount } from '../services/inbox.service.js';
+import { logger } from '../utils/logger.js';
 
 /** Escapes JSON for safe embedding inside <script type="application/json">. */
 const safeJson = (value) => JSON.stringify(value ?? null).replace(/</g, '\\u003c');
@@ -37,17 +39,24 @@ export function locals(req, res, next) {
   res.locals.old = session.old ?? {};
   res.locals.errors = session.formErrors ?? {};
   const render = res.render.bind(res);
+  res.locals.unreadCount = null;
   res.render = (...args) => {
     delete session.flash;
     delete session.old;
     delete session.formErrors;
-    return render(...args);
+    // Patients: the tab bar's "Notifications" count, looked up only when a page is drawn.
+    if (req.user?.role !== 'customer' || res.locals.unreadCount !== null || args[1]?.layout === false) return render(...args);
+    unreadCount(req.user)
+      .then((n) => { res.locals.unreadCount = n; })
+      .catch((err) => logger.warn('unread count failed', err.message))
+      .finally(() => render(...args));
   };
 
   res.locals.links = links;
   res.locals.icon = icon;
   res.locals.stars = stars;
-  res.locals.fmt = { money: formatMoney, moneyInText, hours: (rows) => hoursText(rows, t('company.allDay')), date: formatDate, time: formatTime, dateTime: formatDateTime, hhmm, maskPhone };
+  res.locals.categoryIcon = categoryIcon;
+  res.locals.fmt = { money: formatMoney, moneyInText, hours: (rows) => hoursText(rows, t('company.allDay')), date: formatDate, time: formatTime, dateTime: formatDateTime, hhmm, time12, maskPhone };
   next();
 }
 

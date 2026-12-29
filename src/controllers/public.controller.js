@@ -16,7 +16,7 @@ import { COMPANY_CATEGORIES, RESERVED_SLUGS, SERVICE_CURRENCY } from '../config/
 import { env } from '../config/env.js';
 import { notFound } from '../utils/errors.js';
 import { formatMoney, moneyInText } from '../utils/money.js';
-import { nowIn, hhmm, hoursText, todayIn, addDays } from '../utils/dates.js';
+import { nowIn, hhmm, hoursText, todayIn, addDays, dayChip, time12 } from '../utils/dates.js';
 import { companyPath } from '../utils/links.js';
 import { t } from '../locales/index.js';
 
@@ -46,9 +46,10 @@ function categoriesMatching(q) {
 function searchHref(query, changes) {
   const params = new URLSearchParams();
   const merged = { ...query, ...changes };
-  for (const key of ['q', 'category', 'sort', 'lat', 'lng', 'page']) {
+  for (const key of ['q', 'category', 'city', 'sort', 'lat', 'lng', 'page', 'fav']) {
     const value = merged[key];
     if (value === undefined || value === null || value === '' || (key === 'sort' && value === 'popular') || (key === 'page' && value === 1)) continue;
+    if (key === 'fav') { if (value.length) params.set(key, value.join(',')); continue; }
     params.set(key, String(value));
   }
   const text = params.toString();
@@ -58,21 +59,46 @@ function searchHref(query, changes) {
 /** The booking fee for a sentence ("prices include the $1 fee"), or null when there is none. */
 const feeNote = (fee) => (Number(fee) > 0 ? moneyInText(fee, SERVICE_CURRENCY) : null);
 
+/** "Tomorrow · 10:30 AM": a company's first free time, for its result card. */
+function nextFreeLabel(slot, timezone) {
+  if (!slot) return null;
+  const today = todayIn(timezone);
+  const day = slot.localDate === today ? t('common.today') : slot.localDate === addDays(today, 1) ? t('common.tomorrow') : dayChip(slot.localDate, timezone).weekday;
+  return { day, time: time12(slot.localTime) };
+}
+
 /** The home page: search + ranked results + the map of every company found. */
 export async function home(req, res) {
   const query = parse(v.search, req.query);
   const near = query.sort === 'near' && query.lat != null && query.lng != null ? { lat: query.lat, lng: query.lng } : null;
-  const [found, categoryCounts] = await Promise.all([
-    businessModel.searchPublic({ q: query.q, categories: categoriesMatching(query.q), category: query.category, sort: query.sort, near }),
+  const [found, categoryCounts, cities] = await Promise.all([
+    businessModel.searchPublic({
+      q: query.q,
+      categories: categoriesMatching(query.q),
+      category: query.category,
+      city: query.city,
+      ids: query.fav.length ? query.fav : null,
+      sort: query.sort,
+      near,
+    }),
     businessModel.liveCategoryCounts(),
+    businessModel.liveCities(),
   ]);
   const shown = found.slice(0, query.page * PAGE_SIZE);
-  const hours = await branchModel.hoursByBranch(shown.map((r) => r.branch_id));
+  const [hours, nextFree] = await Promise.all([
+    branchModel.hoursByBranch(shown.map((r) => r.branch_id)),
+    businessModel.nextFreeSlots(shown.map((r) => r.id)),
+  ]);
   const results = shown.map((r) => ({
     id: r.id,
     name: r.name,
     href: `/${r.slug}`,
+    slug: r.slug,
     logo: mediaUrl(r.logo_path),
+    cover: mediaUrl(r.cover_path),
+    departments: String(r.department_names ?? '').split('\n').filter(Boolean).slice(0, 3),
+    nextFree: nextFreeLabel(nextFree[r.id], r.timezone),
+    categoryKey: r.category || null,
     category: r.category ? t(`categories.${r.category}`) : null,
     city: r.city || null,
     rating: r.rating_count ? { avg: r.rating_avg, count: r.rating_count } : null,
@@ -103,8 +129,17 @@ export async function home(req, res) {
     total: found.length,
     pins,
     nearRequested: query.sort === 'near',
+    favourites: query.fav.length > 0,
+    cityPicker: {
+      label: query.city || t('home.country'),
+      options: [
+        { href: searchHref(query, { city: '', page: 1 }), label: t('home.allCities'), current: !query.city },
+        ...cities.map((c) => ({ href: searchHref(query, { city: c.city, page: 1 }), label: c.city, count: c.count, current: c.city === query.city })),
+      ],
+    },
     nearMissing: query.sort === 'near' && !near,
     categories: COMPANY_CATEGORIES.filter((key) => categoryCounts[key]).map((key) => ({ key, label: t(`categories.${key}`), count: categoryCounts[key] })),
+    clearHref: '/',
     moreHref: found.length > shown.length ? searchHref(query, { page: query.page + 1 }) : null,
     sortHref: (sort) => searchHref(query, { sort, page: 1 }),
     categoryHref: (category) => searchHref(query, { category, page: 1 }),

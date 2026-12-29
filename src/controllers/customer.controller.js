@@ -7,6 +7,8 @@ import * as changeRequests from '../services/change-request.service.js';
 import * as notes from '../services/note.service.js';
 import * as reviews from '../services/review.service.js';
 import * as availability from '../services/availability.service.js';
+import * as inbox from '../services/inbox.service.js';
+import * as auth from '../services/auth.service.js';
 import { bookingSteps } from './booking.controller.js';
 import { parse } from '../middleware/validate.js';
 import * as v from '../validators/customer.validators.js';
@@ -25,6 +27,26 @@ export async function dashboard(req, res) {
     openOffers,
     reminderMinutes: env.REMINDER_MINUTES_BEFORE,
   });
+}
+
+/** The tab bar's "Notifications": what the site sent this patient. Opening it clears the count. */
+export async function notificationsPage(req, res) {
+  const items = await inbox.list(req.user);
+  await inbox.markSeen(req.user);
+  res.locals.unreadCount = 0;
+  res.render('pages/customer/notifications', { title: t('inbox.title'), items });
+}
+
+/** The tab bar's "Account": name, phone, language, sign out. */
+export function accountPage(req, res) {
+  res.render('pages/customer/account', { title: t('account.title') });
+}
+
+export async function saveAccount(req, res) {
+  const { name } = parse(v.welcome, req.body);
+  await auth.setCustomerName(req.user.id, name);
+  req.flash('success', t('common.saved'));
+  res.redirect('/me/account');
 }
 
 /** Not paid yet: the booking's next step is the pay page. */

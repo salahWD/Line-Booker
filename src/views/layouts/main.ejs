@@ -3,14 +3,15 @@
 <head>
   <%- include('../partials/head') %>
 </head>
-<body class="flex min-h-dvh flex-col">
-  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-full focus:bg-gold focus:px-4 focus:py-2 focus:text-gold-ink"><%= t('nav.skipToContent') %></a>
-  <%- include('../partials/header') %>
+<body class="flex min-h-dvh flex-col has-tabbar">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-gold-ink"><%= t('nav.skipToContent') %></a>
+  <%- include('../partials/header', { wrapClass: 'container-app' }) %>
   <main id="main" class="container-app flex-1 py-6 sm:py-8">
     <%- include('../partials/flash') %>
     <%- body %>
   </main>
   <%- include('../partials/footer') %>
+  <%- include('../partials/tab-bar') %>
   <%- script %>
   <%- include('../partials/scripts') %>
 </body>
